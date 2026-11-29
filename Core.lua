@@ -260,6 +260,7 @@ local DB_FIELDS = {
     cratesOff = "boolean", totalOff = "boolean", tipShift = "table", goldTipOff = "boolean", barsOff = "boolean", recipeCategories = "table", profArt = "table",
     inspectAnvilsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean",
     windows = "table", pinned = "table", hiddenColumns = "table",
+    cooldownsSeen = "number", cooldownNoticeOff = "boolean",
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
     factionGroups = "table", factionHeadings = "table",
@@ -1129,7 +1130,11 @@ end
 
 -- /af cooldowns: every character's profession cooldowns (Professions.lua), in the
 -- overview's order.
-function commands.cooldowns()
+function commands.cooldowns(arg)
+    if arg == "on" or arg == "off" then
+        ns.SetCooldownNotices(arg == "on")
+        return Print(ns.CooldownNoticesOn() and L["Cooldown reminders on."] or L["Cooldown reminders off."])
+    end
     local now, any = time(), false
     for _, key in ipairs(ns.OverviewOrder()) do
         local rows = ns.CooldownRows(ns.db.chars[key], now)
@@ -1190,7 +1195,7 @@ function commands.help()
     Print(L["/af legacy lists each character's Legacy points to spend and Well Rested rank; /af legacy on or off turns the reminders on or off."])
     Print(L["/af mailrules lists which items always go to which character by mail; make rules from the arrow beside the To box at the mailbox."])
     Print(L["/af lockouts opens your characters' raid lockouts and the instances each game account has entered this hour."])
-    Print(L["/af cooldowns lists your characters' profession cooldowns (Mooncloth, transmutes...) and when each is ready."])
+    Print(L["/af cooldowns lists your characters' profession cooldowns (Mooncloth, transmutes...) and when each is ready; /af cooldowns on or off turns the reminders on or off."])
     Print(L["/af sync and the name of your character on another game account swaps characters with it, so both accounts see all of them. Both need to be online at the same time, on the same ruleset and faction."])
     Print(L["/af sync auto turns syncing by itself on or off."])
     Print(L["/af rulesets shows or hides your characters on other rulesets (Normal, PvP...) or the other faction in tooltips; they can't trade with this one."])

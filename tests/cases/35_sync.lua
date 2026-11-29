@@ -151,7 +151,8 @@ test("/af sync: hello, then each side asks for what it lacks or has older, and t
     syncFrom(ns, "Bob Smith-Realm", { k = "char", key = "Bob Smith",
         c = alt("Bob Smith", "WARRIOR", { updated = NOW, bags = { [2589] = 3 },
             gear = { [1] = link }, saves = { ["Molten Core"] = NOW + DAY }, recipes = { Tailoring = { ["bolt of linen cloth"] = true } },
-            account = "theirs", runs = { { at = NOW - 600, left = NOW - 60, map = 389, zone = 53, name = "Ragefire Chasm" } } }),
+            account = "theirs", runs = { { at = NOW - 600, left = NOW - 60, map = 389, zone = 53, name = "Ragefire Chasm" } },
+            cooldowns = { Tailoring = { Mooncloth = NOW + 5 * HOUR } } }),
         ri = { Tailoring = { ["bolt of linen cloth"] = "75;Bolt of Linen Cloth;2996,2589:2" } }, fn = { [72] = "Stormwind" } })
     syncFrom(ns, "Bob Smith-Realm", { k = "char", key = "New Alt", rs = "pvp",
         c = alt("New Alt", "MAGE", { realm = "Other", faction = "Horde", updated = NOW - HOUR }) })
@@ -173,6 +174,12 @@ test("/af sync: hello, then each side asks for what it lacks or has older, and t
     eq(ns.db.recipeInfo.Tailoring["bolt of linen cloth"], "75;Bolt of Linen Cloth;2996,2589:2")
     eq(ns.db.factions[72], "Stormwind")
     eq(ns.db.rulesets["Other"], "pvp")
+    -- Their cooldowns: the chat reminder waits for the one coming ready.
+    local waits = false
+    for _, fn in ipairs(wow.timers) do
+        if wow.delays[fn] == NOW + 5 * HOUR - wow.now + 1 then waits = true end
+    end
+    assert(waits, "a wait for Bob's Mooncloth")
     eq(ns.db.rulesets["Forever-9"], "rppvp", "RP-PvP kept")
     eq(ns.RulesetLabel("Forever-9"), "RP-PvP")
 
