@@ -791,10 +791,31 @@ local function TimeLeft(left)
     return text
 end
 
--- "ready" (green) or "ready in 2d 4h" / "3h 20m" / "15 min".
+-- The clock time something is ready at, in the game clock's 12/24-hour choice (the
+-- timeMgrUseMilitaryTime CVar, as its clock; 24-hour when it can't be read), with the
+-- weekday when it isn't today: "20:19", "Tue 8:19 PM". A player's suggestion, 2026-11-30.
+local function Clock(at, now)
+    local t = date("*t", at)
+    local h, m, text = t.hour, t.min, nil
+    local ok, mil = false, nil
+    if GetCVarBool then ok, mil = pcall(GetCVarBool, "timeMgrUseMilitaryTime") end
+    if ok and not issecretvalue(mil) and mil == false then
+        text = ("%d:%02d %s"):format((h + 11) % 12 + 1, m, h < 12 and (TIMEMANAGER_AM or "AM") or (TIMEMANAGER_PM or "PM"))
+    else
+        text = ("%02d:%02d"):format(h, m)
+    end
+    if date("%Y%j", at) ~= date("%Y%j", now) then
+        local days = CALENDAR_WEEKDAY_NAMES
+        local day = type(days) == "table" and days[t.wday] or date("%a", at)
+        text = day .. " " .. text
+    end
+    return text
+end
+
+-- "ready" (green) or "ready in 2d 4h (at Tue 20:19)" / "3h 20m (at 20:19)" / "15 min (at 18:44)".
 function ns.CooldownText(ready, now)
     if ready <= now then return READY .. L["ready"] .. "|r" end
-    return L["ready in %s"]:format(TimeLeft(ready - now))
+    return L["ready in %s (at %s)"]:format(TimeLeft(ready - now), Clock(ready, now))
 end
 
 -- For the overview's Cooldowns column, without building rows: how many cooldowns are
@@ -862,19 +883,9 @@ local function ByReady(a, b)
     return a[1] < b[1]
 end
 
--- A character's cooldowns, soonest ready first, as { name, ready at, more, profession }:
--- recipes of one profession ready together (a shared cooldown, as Classic's transmutes, or
--- all of them ready) make one row named after the first, with how many more. nil when none.
--- Built only when asked for (a tooltip or /af cooldowns).
-function ns.CooldownRows(c, now)
-    if type(c.cooldowns) ~= "table" then return nil end
-    local all = {}
-    for prof, t in pairs(c.cooldowns) do
-        for name, ready in pairs(t) do
-            all[#all + 1] = { name, ready > now and ready or now, 0, prof }
-        end
-    end
-    if not all[1] then return nil end
+-- Entries { name, ready at, 0, profession } sorted, one profession's ready within 60 s of
+-- each other folded into the first (its third value counts the rest).
+local function Group(all)
     sort(all, ByReady)
     local rows, last = {}, nil
     for _, e in ipairs(all) do
@@ -888,9 +899,98 @@ function ns.CooldownRows(c, now)
     return rows
 end
 
+-- A character's cooldowns, soonest ready first, as { name, ready at, more, profession }:
+-- recipes of one profession ready together (a shared cooldown, as Classic's transmutes, or
+-- all of them ready) make one row named after the first, with how many more. nil when none.
+-- Built only when asked for (a tooltip or /af cooldowns).
+function ns.CooldownRows(c, now)
+    if type(c.cooldowns) ~= "table" then return nil end
+    local all = {}
+    for prof, t in pairs(c.cooldowns) do
+        for name, ready in pairs(t) do
+            all[#all + 1] = { name, ready > now and ready or now, 0, prof }
+        end
+    end
+    if not all[1] then return nil end
+    return Group(all)
+end
+
 -- "Transmute: Arcanite Bar +5 more"
 function ns.CooldownName(row)
     return row[3] > 0 and (row[1] .. " " .. L["+%d more"]:format(row[3])) or row[1]
+end
+
+-- Cooldowns coming ready (a player's suggestion, 2026-11-30): a chat line per character
+-- whose cooldowns came ready, while playing and at login for any that came ready while
+-- logged out. db.cooldownsSeen = when this was last checked (account-wide; set at every
+-- check, notices on or not, so nothing older is ever announced); one C_Timer waits for the
+-- soonest cooldown of any character, set again whenever cooldowns change (numbered, so
+-- only the latest acts). On unless db.cooldownNoticeOff.
+function ns.CooldownNoticesOn() return not ns.db.cooldownNoticeOff end
+
+function ns.SetCooldownNotices(on)
+    ns.db.cooldownNoticeOff = not on or nil
+    ns.db.cooldownsSeen = time() -- turned on: from now on
+    ns.WatchReady()
+end
+
+-- Each character's cooldowns that came ready after `since` and by `now`, in the overview's
+-- order: { { key, "Name, Other +2 more" } }; nil when none.
+function ns.CameReady(since, now)
+    local out
+    for _, key in ipairs(ns.OverviewOrder()) do
+        local c = ns.db.chars[key]
+        if type(c.cooldowns) == "table" then
+            local all
+            for prof, t in pairs(c.cooldowns) do
+                for name, at in pairs(t) do
+                    if at > since and at <= now then
+                        all = all or {}
+                        all[#all + 1] = { name, at, 0, prof }
+                    end
+                end
+            end
+            if all then
+                local names = {}
+                for i, r in ipairs(Group(all)) do names[i] = ns.CooldownName(r) end
+                out = out or {}
+                out[#out + 1] = { key, table.concat(names, ", ") }
+            end
+        end
+    end
+    return out
+end
+
+local readyTick = 0
+
+function ns.CheckReady()
+    local db, now = ns.db, time()
+    local since = db.cooldownsSeen
+    db.cooldownsSeen = now
+    if since and since < now and ns.CooldownNoticesOn() then
+        local list = ns.CameReady(since, now)
+        if list then
+            for _, e in ipairs(list) do
+                ns.Print(L["Ready on %s: %s"]:format(ns.ColoredName(e[1], db.chars[e[1]]), e[2]))
+            end
+        end
+    end
+    ns.WatchReady()
+end
+
+function ns.WatchReady()
+    readyTick = readyTick + 1
+    if not (ns.CooldownNoticesOn() and C_Timer and C_Timer.After) then return end
+    local now, soon = time(), nil
+    for _, c in pairs(ns.db.chars) do
+        local _, s = Soonest(c, now)
+        if s and (not soon or s < soon) then soon = s end
+    end
+    if not soon then return end
+    local tick = readyTick
+    C_Timer.After(soon - now + 1, function()
+        if tick == readyTick then ns.CheckReady() end
+    end)
 end
 
 function ns.StartProfessions()
@@ -900,7 +1000,11 @@ function ns.StartProfessions()
     local function Changed()
         ns.version = ns.version + 1
         if ns.RecipesChanged then ns.RecipesChanged() end -- an open profession window showing this character
+        ns.WatchReady() -- a cooldown may have started or moved
     end
+    -- Cooldowns that came ready while logged out, once the login chat has passed; then
+    -- the wait for the next one.
+    if C_Timer and C_Timer.After then C_Timer.After(6, ns.CheckReady) else ns.CheckReady() end
 
     local function TryScan()
         if pending and ns.ScanRecipes(char) then

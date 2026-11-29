@@ -40,10 +40,15 @@ test("profession cooldowns: read when the window opens, only recipes on cooldown
     eq(c.cooldowns.Tailoring.Mooncloth, NOW + 3 * DAY + HOUR)
     eq(c.cooldowns.Tailoring["Bolt of Silk Cloth"], nil, "no cooldown: not kept")
     eq(c.cooldowns.Tailoring["Mooncloth Robe"], nil, "not learned: not kept")
-    -- The text, rounded up to the minute.
-    eq(ns.CooldownText(NOW + 3 * DAY + HOUR, NOW), "ready in 3d 1h")
-    eq(ns.CooldownText(NOW + HOUR + 20 * 60, NOW), "ready in 1h 20m")
-    eq(ns.CooldownText(NOW + 9 * 60 + 1, NOW), "ready in 10 min")
+    -- The text, rounded up to the minute, with the clock time (and weekday when not today).
+    local function at(t)
+        local clock = os.date("%H:%M", t)
+        if os.date("%Y%j", t) ~= os.date("%Y%j", NOW) then clock = os.date("%a", t) .. " " .. clock end
+        return " (at " .. clock .. ")"
+    end
+    eq(ns.CooldownText(NOW + 3 * DAY + HOUR, NOW), "ready in 3d 1h" .. at(NOW + 3 * DAY + HOUR))
+    eq(ns.CooldownText(NOW + HOUR + 20 * 60, NOW), "ready in 1h 20m" .. at(NOW + HOUR + 20 * 60))
+    eq(ns.CooldownText(NOW + 9 * 60 + 1, NOW), "ready in 10 min" .. at(NOW + 9 * 60 + 1))
     eq(ns.CooldownText(NOW, NOW), "|cff20ff20ready|r")
     eq(ns.CooldownText(NOW - DAY, NOW), "|cff20ff20ready|r", "long since: still ready")
     -- Shown in the row tooltip and /af cooldowns.
@@ -495,4 +500,102 @@ test("Dedicated Study: nothing from the global cooldown, a secret, or before its
     wow.gameTime = wow.gameTime + 5
     wow.fire("PLAYER_ENTERING_WORLD")
     eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 22 * HOUR)
+end)
+
+
+-- The clock time follows the game clock's 12/24-hour choice and its weekday names
+-- (a player's suggestion, 2026-11-30).
+test("cooldown times: the clock time in the game clock's 12-hour form, with the game's weekday names", function()
+    local ns = cooldownStart()
+    local saved = { GetCVarBool, TIMEMANAGER_AM, TIMEMANAGER_PM, CALENDAR_WEEKDAY_NAMES }
+    local ok, err = pcall(function()
+        GetCVarBool = function(name) return name ~= "timeMgrUseMilitaryTime" end
+        TIMEMANAGER_AM, TIMEMANAGER_PM = "am", "pm"
+        local t = os.date("*t", NOW)
+        local morning = os.time({ year = t.year, month = t.month, day = t.day, hour = 9, min = 5 })
+        local evening = morning + 11 * HOUR -- 20:05
+        eq(ns.CooldownText(evening, morning), "ready in 11h 0m (at 8:05 pm)")
+        eq(ns.CooldownText(morning + 3 * HOUR - 5 * 60, morning), "ready in 2h 55m (at 12:00 pm)")
+        CALENDAR_WEEKDAY_NAMES = { "Su", "Mo", "Tu", "We", "Th", "Fr", "Sa" }
+        local tomorrow = morning + DAY
+        eq(ns.CooldownText(tomorrow, morning), "ready in 1d 0h (at " .. CALENDAR_WEEKDAY_NAMES[os.date("*t", tomorrow).wday] .. " 9:05 am)")
+        GetCVarBool = function() return true end
+        eq(ns.CooldownText(evening, morning), "ready in 11h 0m (at 20:05)", "24-hour")
+    end)
+    GetCVarBool, TIMEMANAGER_AM, TIMEMANAGER_PM, CALENDAR_WEEKDAY_NAMES = saved[1], saved[2], saved[3], saved[4]
+    assert(ok, err)
+end)
+
+-- A chat line when a cooldown comes ready (a player's suggestion, 2026-11-30): while
+-- playing, by a timer waiting for the soonest; at login for those that came ready offline.
+local function readyLines()
+    local out = {}
+    for _, l in ipairs(wow.printed) do
+        if l:find("Ready on", 1, true) then out[#out + 1] = l end
+    end
+    return table.concat(out, "\n")
+end
+
+test("cooldown reminders: said in chat when one comes ready, and at login for those ready while away", function()
+    local ns, c = studyStart()
+    runTimers() -- the login check: nothing seen before, so nothing said
+    eq(AltsForeverDB.cooldownsSeen, NOW)
+    eq(readyLines(), "")
+    -- Cast: the wait is set for the moment it's ready.
+    wow.timers = {}
+    cast(STUDY)
+    runTimers() -- the read 0.5 s after the cast, which sets the wait
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 23 * HOUR)
+    eq(#wow.timers, 1, "one wait")
+    -- Several changes leave only the latest wait acting.
+    c.cooldowns.Tailoring = { Mooncloth = NOW + 2 * HOUR, ["Mooncloth Robe"] = NOW + 2 * HOUR + 30 }
+    ns.WatchReady()
+    ns.WatchReady()
+    wow.printed = {}
+    wow.now = NOW + 2 * HOUR + 31
+    runTimers()
+    local said = readyLines()
+    assert(said:find("Ready on", 1, true) and said:find("Mooncloth +1 more", 1, true), said)
+    local _, lines = said:gsub("Ready on", "")
+    eq(lines, 1, "said once, one line for the character")
+    eq(#wow.timers, 1, "only the latest wait goes on to set the next")
+    assert(not said:find("Dedicated Study", 1, true), "not ready yet")
+    -- Logged out past Study's time: said at the next login's check.
+    wow.printed = {}
+    wow.now = NOW + 24 * HOUR
+    ns.CheckReady()
+    said = readyLines()
+    assert(said:find("Dedicated Study", 1, true) and not said:find("Mooncloth", 1, true), said)
+    -- Nothing twice.
+    wow.printed = {}
+    ns.CheckReady()
+    eq(readyLines(), "")
+end)
+
+test("cooldown reminders: off says nothing and waits for nothing; on again starts from then", function()
+    local ns, c = studyStart()
+    runTimers()
+    c.cooldowns = { Tailoring = { Mooncloth = NOW + HOUR } }
+    SlashCmdList.ALTSFOREVER("cooldowns off")
+    eq(AltsForeverDB.cooldownNoticeOff, true)
+    assert(table.concat(wow.printed, "\n"):find("Cooldown reminders off.", 1, true))
+    wow.timers = {}
+    ns.WatchReady()
+    eq(#wow.timers, 0, "no wait while off")
+    wow.printed = {}
+    wow.now = NOW + 2 * HOUR
+    ns.CheckReady()
+    eq(readyLines(), "", "off: nothing said")
+    -- Another comes ready while off, with no check between (no wait while off).
+    c.cooldowns.Tailoring.Mooncloth = NOW + 3 * HOUR
+    wow.now = NOW + 4 * HOUR
+    -- Back on: what came ready while off isn't said.
+    SlashCmdList.ALTSFOREVER("cooldowns on")
+    eq(AltsForeverDB.cooldownNoticeOff, nil)
+    wow.printed = {}
+    ns.CheckReady()
+    eq(readyLines(), "")
+    -- The Options page tick box is the same setting.
+    pageBox("Cooldown reminders").setSelected()
+    eq(AltsForeverDB.cooldownNoticeOff, true)
 end)

@@ -561,6 +561,7 @@ local function Changed()
     if ns.LockoutsChanged then ns.LockoutsChanged() end -- their saves and visits this hour
     if ns.ReputationChanged then ns.ReputationChanged() end -- their standings
     if ns.RecipesChanged then ns.RecipesChanged() end -- their professions
+    if ns.WatchReady then ns.WatchReady() end -- their cooldowns
 end
 
 -- Takes in a character the other side sent, if it's newer than ours; returns true if so.
