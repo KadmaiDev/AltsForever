@@ -1,4 +1,4 @@
-## Alts Forever 1.15.0 (not yet released)
+## Alts Forever 1.14.1
 
 - **Dedicated Study:** the Legacy talent's 23-hour cooldown now shows with the profession cooldowns: in the Cooldowns column, the character's tooltip in the overview and `/af cooldowns`. Each character appears once they've used it, and it turns to Ready when the cooldown ends, or after a Legacy respec, which resets it. Thanks to the player who suggested it.
 
