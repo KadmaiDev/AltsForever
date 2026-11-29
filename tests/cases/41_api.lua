@@ -2,7 +2,7 @@
 
 test("AltsForever.Count: before login nil; a non-number item is the caller's mistake", function()
     wow.load(FILES)
-    eq(AltsForever.API_VERSION, 1)
+    eq(AltsForever.API_VERSION, 2)
     eq(AltsForever.Count(2589), nil, "saved data not loaded yet")
     local ok, err = pcall(AltsForever.Count, "2589")
     eq(ok, false)
@@ -45,4 +45,106 @@ test("AltsForever.DataVersion changes when counts may have, so callers can cache
     wow.fire("BAG_UPDATE_DELAYED")
     assert(AltsForever.DataVersion() ~= v, "a bag scan")
     eq((AltsForever.Count(2589)), 6 + 10 + 4)
+end)
+
+-- Saved characters for the functions added in version 2: one in reach with gear,
+-- professions and reputations, one on the other faction.
+local function apiAlts()
+    local saved = rulesetAlts()
+    local tarn = saved.chars["Tarn Moon"]
+    tarn.faction, tarn.updated = "Alliance", NOW - 60
+    tarn.gear = { [1] = "|cff1eff00|Hitem:8208::::::::53:1485:::::::::|h[Tough Scorpid Helm]|h|r",
+        [16] = "|cff0070dd|Hitem:10823:1900:::::::53:::::::::|h[Vanquisher's Sword]|h|r", [3] = 12, bad = "x" }
+    tarn.equip = { [8208] = 1, [10823] = 1 }
+    tarn.mail = { [2589] = 3 }
+    tarn.profs = { Leatherworking = 251, Skinning = 300, Odd = "x" }
+    tarn.profMax = { Leatherworking = 300 }
+    tarn.reps = { [76] = 12552, [87] = -19050, bad = 5 }
+    saved.profArt = { Leatherworking = "165;136247" }
+    saved.chars["Horde Side"] = alt("Horde Side", "ROGUE", { realm = PVE, faction = "Horde", level = 31, bags = { [2589] = 50 } })
+    return saved
+end
+
+local function apiStart()
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.player.realm = PVE
+    wow.setBag(0, 16, { { 2589, 1 } })
+    wow.login(apiAlts())
+    return ns
+end
+
+test("AltsForever.Characters: everyone known, you first then by name, with class, side, level and reach", function()
+    wow.load(FILES)
+    eq(AltsForever.Characters(), nil, "saved data not loaded yet")
+    apiStart()
+    local list = AltsForever.Characters()
+    local names = {}
+    for i, c in ipairs(list) do names[i] = c.name end
+    eq(table.concat(names, ", "), "Aldric, Grim Tusk, Horde Side, Old Timer, Tarn Moon")
+    eq(list[1].you, true); eq(list[1].reach, true)
+    local tarn = list[5]
+    eq(tarn.you, nil); eq(tarn.class, "DRUID"); eq(tarn.faction, "Alliance"); eq(tarn.level, 20)
+    eq(tarn.seen, NOW - 60); eq(tarn.reach, true)
+    eq(list[2].reach, nil, "Grim is on the PvP ruleset")
+    eq(list[3].reach, nil, "Horde Side is on the other faction")
+    eq(list[3].class, "ROGUE"); eq(list[3].level, 31)
+    eq(list[4].reach, true, "ruleset not known yet: counted, as Count does")
+    eq(tarn.gear, nil, "the outline only")
+    -- The caller's to keep.
+    list[5].name = "x"
+    eq(AltsForever.Characters()[5].name, "Tarn Moon")
+end)
+
+test("AltsForever.Character: gear as item IDs, professions with skill lines, reputations", function()
+    wow.load(FILES)
+    eq(AltsForever.Character("Tarn Moon"), nil, "saved data not loaded yet")
+    apiStart()
+    eq(AltsForever.Character("No Body"), nil)
+    local ok, err = pcall(AltsForever.Character, 5)
+    eq(ok, false)
+    assert(tostring(err):find("name must be a string", 1, true), tostring(err))
+    local c = AltsForever.Character("Tarn Moon")
+    eq(c.name, "Tarn Moon"); eq(c.class, "DRUID"); eq(c.level, 20); eq(c.faction, "Alliance"); eq(c.reach, true)
+    eq(c.gear[1], 8208); eq(c.gear[16], 10823, "the item's ID, not its enchant's")
+    eq(c.gear[3], nil, "not a link"); eq(c.gear.bad, nil)
+    eq(#c.professions, 2, "what isn't a skill is left out")
+    eq(c.professions[1].name, "Leatherworking"); eq(c.professions[1].skill, 251)
+    eq(c.professions[1].max, 300); eq(c.professions[1].line, 165)
+    eq(c.professions[2].name, "Skinning"); eq(c.professions[2].skill, 300); eq(c.professions[2].max, nil)
+    eq(c.reputations[76], 12552); eq(c.reputations[87], -19050); eq(c.reputations.bad, nil)
+    -- A character with nothing recorded still has the three tables.
+    local old = AltsForever.Character("Old Timer")
+    eq(next(old.gear), nil); eq(#old.professions, 0); eq(next(old.reputations), nil)
+    -- Out of reach is still known.
+    eq(AltsForever.Character("Horde Side").level, 31)
+    eq(AltsForever.Character("Horde Side").reach, nil)
+    -- You, as last scanned.
+    eq(AltsForever.Character("Aldric").you, true)
+    -- The caller's to keep: changing it changes nothing of ours.
+    c.gear[1], c.professions[1].skill = 1, 1
+    local again = AltsForever.Character("Tarn Moon")
+    eq(again.gear[1], 8208); eq(again.professions[1].skill, 251)
+    assert(AltsForeverDB.chars["Tarn Moon"].gear[1]:find("Tough Scorpid Helm", 1, true), "our links untouched")
+end)
+
+test("AltsForever.CountOn: one character's count by place, in reach or not", function()
+    wow.load(FILES)
+    eq(AltsForever.CountOn("Tarn Moon", 2589), nil, "saved data not loaded yet")
+    apiStart()
+    local have = AltsForever.CountOn("Tarn Moon", 2589)
+    eq(have.name, "Tarn Moon"); eq(have.you, nil)
+    eq(have.count, 13); eq(have.bags, 10); eq(have.mail, 3); eq(have.bank, 0); eq(have.equip, 0)
+    eq(AltsForever.CountOn("Tarn Moon", 8208).equip, 1)
+    eq(AltsForever.CountOn("Horde Side", 2589).count, 50, "reach doesn't matter here")
+    eq(AltsForever.CountOn("Old Timer", 123456).count, 0, "known, has none")
+    eq(AltsForever.CountOn("No Body", 2589), nil, "not known")
+    local mine = AltsForever.CountOn("Aldric", 2589)
+    eq(mine.you, true); eq(mine.bags, 1)
+    local ok, err = pcall(AltsForever.CountOn, "Tarn Moon", "2589")
+    eq(ok, false)
+    assert(tostring(err):find("itemID must be a number", 1, true), tostring(err))
+    ok, err = pcall(AltsForever.CountOn, nil, 2589)
+    eq(ok, false)
+    assert(tostring(err):find("name must be a string", 1, true), tostring(err))
 end)
