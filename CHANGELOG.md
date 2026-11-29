@@ -1,4 +1,4 @@
-## Alts Forever 1.14.2 (not yet released)
+## Alts Forever 1.14.2
 
 - **Cooldown reminders:** a line in chat when one of your characters' cooldowns comes ready (profession cooldowns, the Salt Shaker, Dedicated Study), and at login for any that came ready while you were away. Turn it off under Extras on the Options page, or with `/af cooldowns off`.
 - **When it's ready, by the clock:** cooldown times now also say when they'll be ready, such as "ready in 3h 20m (at 20:19)", in the game clock's 12 or 24-hour form, with the day when it isn't today. Thanks to the player who suggested both.
