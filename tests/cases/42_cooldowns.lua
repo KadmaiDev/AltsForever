@@ -572,6 +572,37 @@ test("cooldown reminders: said in chat when one comes ready, and at login for th
     eq(readyLines(), "")
 end)
 
+test("cooldown reminders: one come ready but not yet said survives a new wait (Codex review)", function()
+    local ns, c = studyStart()
+    runTimers() -- the login check
+    wow.timers = {} -- whatever else login left waiting
+    c.cooldowns = { Tailoring = { Mooncloth = NOW + HOUR } }
+    ns.WatchReady()
+    -- Its time comes; something changes cooldowns before the wait runs, with none to come.
+    wow.now = NOW + HOUR
+    ns.WatchReady()
+    eq(#wow.timers, 2)
+    eq(wow.delays[wow.timers[2]], 6, "a check of its own, soon")
+    wow.printed = {}
+    runTimers()
+    local said = readyLines()
+    assert(said:find("Mooncloth", 1, true), said)
+    local _, lines = said:gsub("Ready on", "")
+    eq(lines, 1, "said once")
+    eq(#wow.timers, 0, "nothing left to wait for")
+    -- A synced character's already-ready cooldown: said too.
+    ns.db.chars["High"].cooldowns = { Alchemy = { ["Transmute: Arcanite"] = NOW + HOUR - 60 } }
+    ns.WatchReady()
+    wow.printed = {}
+    runTimers()
+    eq(readyLines(), "", "came ready before the last check: already past, not said")
+    ns.db.chars["High"].cooldowns = { Alchemy = { ["Transmute: Arcanite"] = NOW + HOUR + 30 } }
+    wow.now = NOW + HOUR + 60
+    ns.WatchReady()
+    runTimers()
+    assert(readyLines():find("Transmute: Arcanite", 1, true), readyLines())
+end)
+
 test("cooldown reminders: off says nothing and waits for nothing; on again starts from then", function()
     local ns, c = studyStart()
     runTimers()

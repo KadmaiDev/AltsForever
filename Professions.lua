@@ -978,17 +978,38 @@ function ns.CheckReady()
     ns.WatchReady()
 end
 
+-- Whether a character has a cooldown that came ready after `seen` and by `now`: not yet said.
+local function Unsaid(c, seen, now)
+    if type(c.cooldowns) ~= "table" then return false end
+    for _, t in pairs(c.cooldowns) do
+        for _, at in pairs(t) do
+            if at > seen and at <= now then return true end
+        end
+    end
+    return false
+end
+
+-- The wait replaces any earlier one, so one that came ready but isn't said yet (the old
+-- wait was still to run, or a sync brought it in) gets a check of its own a few seconds on
+-- (Codex review 2026-11-30: without it the reminder was lost); before the login check
+-- (`seen` nil) that check says them.
+local UNSAID_WAIT = 6
+
 function ns.WatchReady()
     readyTick = readyTick + 1
     if not (ns.CooldownNoticesOn() and C_Timer and C_Timer.After) then return end
-    local now, soon = time(), nil
+    local seen = ns.db.cooldownsSeen
+    local now, soon, unsaid = time(), nil, false
     for _, c in pairs(ns.db.chars) do
         local _, s = Soonest(c, now)
         if s and (not soon or s < soon) then soon = s end
+        if seen and not unsaid then unsaid = Unsaid(c, seen, now) end
     end
-    if not soon then return end
+    local wait = soon and soon - now + 1
+    if unsaid and not (wait and wait < UNSAID_WAIT) then wait = UNSAID_WAIT end
+    if not wait then return end
     local tick = readyTick
-    C_Timer.After(soon - now + 1, function()
+    C_Timer.After(wait, function()
         if tick == readyTick then ns.CheckReady() end
     end)
 end
