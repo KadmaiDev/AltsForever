@@ -416,7 +416,7 @@ local function cast(id)
     wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", id)
 end
 
-test("Dedicated Study: shown once cast, counting down, ready after a respec, gone with the talent", function()
+test("Dedicated Study: shown once cast, counting down, kept through readings of none, gone with the talent", function()
     local ns, c = studyStart()
     eq(c.cooldowns, nil, "never cast: nothing")
     wow.timers = {}
@@ -443,15 +443,29 @@ test("Dedicated Study: shown once cast, counting down, ready after a respec, gon
     wow.profs = { { "Alchemy", 250 } }
     wow.fire("SKILL_LINES_CHANGED")
     eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 23 * HOUR, "not a profession's")
-    -- A respec resets it (Forever bug tracker #342): ready.
+    -- A reading of no cooldown (a loading screen before the game has it; a player saw
+    -- "ready" with hours left in 1.14.1) or of an unknown spell keeps the countdown.
     wow.spellCooldowns[STUDY] = nil
     wow.fire("TRADE_SKILL_CLOSE")
-    wow.fire("TRAIT_CONFIG_UPDATED", 1)
-    eq(c.cooldowns.Legacy["Dedicated Study"], NOW)
-    eq(ns.CooldownCell(c, NOW), "|cff20ff20Ready|r")
-    -- Still ready at the next loading screen; the talent given up: gone.
     wow.fire("PLAYER_ENTERING_WORLD")
-    eq(c.cooldowns.Legacy["Dedicated Study"], NOW)
+    wow.fire("SPELLS_CHANGED")
+    wow.fire("TRAIT_CONFIG_UPDATED", 1)
+    wow.playerSpells[STUDY] = false
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 23 * HOUR, "still counting down")
+    eq(ns.CooldownCell(c, NOW), "23h 0m")
+    -- The real reading arriving later, here with the spellbook: it replaces the stored time.
+    wow.playerSpells[STUDY] = true
+    wow.gameTime = 100000
+    wow.spellCooldowns[STUDY] = { wow.gameTime - 2 * HOUR, 23 * HOUR }
+    wow.fire("SPELLS_CHANGED")
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 21 * HOUR, "read again")
+    -- Once the time has passed it's ready; the talent given up then: gone.
+    wow.spellCooldowns[STUDY] = nil
+    c.cooldowns.Legacy["Dedicated Study"] = NOW - 60
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW - 60, "ready, talent still known")
+    eq(ns.CooldownCell(c, NOW), "|cff20ff20Ready|r")
     wow.playerSpells[STUDY] = false
     wow.fire("TRAIT_CONFIG_UPDATED", 1)
     eq(c.cooldowns, nil)
@@ -463,6 +477,9 @@ test("Dedicated Study: nothing from the global cooldown, a secret, or before its
     wow.spellCooldowns[STUDY] = { wow.gameTime, 1.5 }
     wow.fire("PLAYER_ENTERING_WORLD")
     eq(c.cooldowns, nil, "the global cooldown")
+    wow.spellCooldowns[STUDY] = { wow.gameTime, 30 }
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(c.cooldowns, nil, "a short reading")
     wow.spellCooldowns[STUDY] = { wow.SECRET, 23 * HOUR }
     wow.fire("PLAYER_ENTERING_WORLD")
     eq(c.cooldowns, nil, "a secret")
