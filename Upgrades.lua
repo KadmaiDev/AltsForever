@@ -683,13 +683,315 @@ local CLASSES_LINE = Pattern(ITEM_CLASSES_ALLOWED or "Classes: %s")
 -- "Unique", "Unique-Equipped", "Unique (2)": all start with the game's word for it.
 local UNIQUE = type(ITEM_UNIQUE) == "string" and ITEM_UNIQUE ~= "" and ITEM_UNIQUE or "Unique"
 
+---------------------------------------------------------------------------
+-- Item sets
+---------------------------------------------------------------------------
+-- A set's bonuses count towards an upgrade (the owner, 2026-11-29: Vespera was offered
+-- gloves over a Krol'dok Warplate piece whose swap would cost her the set's Defense +5).
+-- Everything comes from the item's tooltip, the only place the game says it:
+--
+--   Krol'dok Battlegear (3/5)          ITEM_SET_NAME, with how many the player wears
+--     Krol'dok Warplate Helmet         one line per piece
+--     ...
+--   Set: +100 Armor.                   ITEM_SET_BONUS: a bonus the player has
+--   (4) Set: Chance on block to ...    ITEM_SET_BONUS_GRAY: one they haven't, and its pieces
+--
+-- A bonus the player already has is written without its piece count, so on the character
+-- wearing the set the counts are learnt some other way: from any tooltip that showed the
+-- bonus grey (another character's, or before the piece went on; kept in db.setSteps, a
+-- short string per set), else worked out when only one answer fits (bonuses come in rising
+-- order, at 2 pieces or more, so three pieces with two bonuses held are the 2 and 3 piece
+-- ones). A count that still can't be told changes nothing: the item is scored as before.
+--
+-- What a bonus is worth: its text is the bonus spell's description, not a stat the game
+-- reports, so the common ones are read from the English wording (BONUS_TEXT). In another
+-- language, or for a bonus that isn't a plain stat (a proc), nothing is added or taken,
+-- but the row still says a bonus is gained or lost.
+-- Not yet seen in game: the tooltip lines as C_TooltipInfo gives them, the three globals.
+local ATTENTION = "|cffff8000" -- the overview's "needs attention" orange
+local MAX_WORN = 600           -- worn links remembered before the cache starts again
+
+-- A game format string as a pattern, and which capture holds each argument: some languages
+-- write them in another order ("%2$s (%1$d)").
+local function ArgPattern(fmt)
+    local out, at, pos, n = {}, {}, 1, 0
+    while true do
+        local s, e, index, kind = fmt:find("%%(%d*)%$?([sd])", pos)
+        if not s then break end
+        out[#out + 1] = (fmt:sub(pos, s - 1):gsub("%p", "%%%0"))
+        n = n + 1
+        at[tonumber(index) or n] = n
+        out[#out + 1] = kind == "d" and "(%d+)" or "(.+)"
+        pos = e + 1
+    end
+    out[#out + 1] = (fmt:sub(pos):gsub("%p", "%%%0"))
+    return "^" .. table.concat(out) .. "$", at
+end
+local function Format(name, fallback, args)
+    local fmt = _G[name]
+    if type(fmt) == "string" then
+        local pattern, at = ArgPattern(fmt)
+        local whole = true
+        for i = 1, args do whole = whole and at[i] ~= nil end
+        if whole then return pattern, at end
+    end
+    return ArgPattern(fallback)
+end
+local SET_NAME, SET_NAME_AT = Format("ITEM_SET_NAME", "%s (%d/%d)", 3)
+local SET_HELD = Format("ITEM_SET_BONUS", "Set: %s", 1)
+local SET_GREY, SET_GREY_AT = Format("ITEM_SET_BONUS_GRAY", "(%d) Set: %s", 2)
+
+local function Pick(i, a, b, c)
+    if i == 1 then return a elseif i == 2 then return b end
+    return c
+end
+
+-- A bonus's wording (lower case, without its full stop) as a stat and how much of it; crit
+-- and the like in whole percents, which is what their weights are per.
+local BONUS_TEXT = {
+    { "^%+(%d+) armor$", "armor" }, { "^increased defense %+(%d+)$", "def" },
+    { "^%+(%d+) strength$", "str" }, { "^%+(%d+) agility$", "agi" }, { "^%+(%d+) stamina$", "sta" },
+    { "^%+(%d+) intellect$", "int" }, { "^%+(%d+) spirit$", "spi" },
+    { "^%+(%d+) attack power$", "ap" }, { "^%+(%d+) ranged attack power$", "rap" },
+    { "^increases damage and healing done by magical spells and effects by up to (%d+)$", "sp" },
+    { "^increases healing done by spells and effects by up to (%d+)$", "heal" },
+    { "^restores (%d+) mana per 5 sec$", "mp5" },
+    { "^improves your chance to get a critical strike by ([%d%.]+)%%$", "crit" },
+    { "^improves your chance to hit by ([%d%.]+)%%$", "hit" },
+    { "^improves your chance to get a critical strike with spells by ([%d%.]+)%%$", "spellcrit" },
+    { "^improves your chance to hit with spells by ([%d%.]+)%%$", "spellhit" },
+    { "^increases your chance to dodge an attack by ([%d%.]+)%%$", "dodge" },
+    { "^increases your chance to parry an attack by ([%d%.]+)%%$", "parry" },
+    { "^increases your chance to block attacks with a shield by ([%d%.]+)%%$", "block" },
+    { "^increases the block value of your shield by (%d+)$", "blockvalue" },
+}
+
+local function ReadBonus(text)
+    text = text:lower():gsub("%s+$", ""):gsub("%.$", "")
+    for _, entry in ipairs(BONUS_TEXT) do
+        local amount = tonumber(text:match(entry[1]))
+        if amount then return entry[2], amount end
+    end
+end
+
+-- Sets met this session, by name: { name, total, pieces = { [item name] = true },
+-- bonuses = { { at (pieces it takes, when known), most (it takes no more than this), lo, hi
+-- (what `at` can be), text, key, amount (the stat it gives, if read) } } }.
+local sets = {}
+local wornSets, wornCount = {}, 0 -- [link] = its set, or false
+local setIDs = false              -- the game was seen to give a set's ID with its items
+
+local function SetNamed(name)
+    local set = sets[name]
+    if set then return set end
+    set = { name = name, pieces = {}, bonuses = {} }
+    sets[name] = set
+    -- Piece counts learnt in earlier sessions: "2,3,0,5" (0 = not seen yet).
+    local saved = ns.db.setSteps and ns.db.setSteps[name]
+    if type(saved) == "string" then
+        for n in saved:gmatch("%d+") do
+            n = tonumber(n)
+            set.bonuses[#set.bonuses + 1] = { at = n >= 1 and n <= 40 and n or nil }
+        end
+    end
+    return set
+end
+
+-- Narrows down the piece counts the tooltip hid: each bonus takes more pieces than the one
+-- before it (two at least) and fewer than the one after.
+local function Narrow(set)
+    local bonuses = set.bonuses
+    local last = 1
+    for i = 1, #bonuses do
+        local b = bonuses[i]
+        last = b.at or last + 1
+        b.lo = last
+    end
+    local nxt = (set.total or 40) + 1
+    for i = #bonuses, 1, -1 do
+        local b = bonuses[i]
+        local hi = b.at
+        if not hi then
+            hi = nxt - 1
+            if b.most and b.most < hi then hi = b.most end
+        end
+        b.hi = hi
+        nxt = hi
+    end
+end
+
+-- Keeps the piece counts seen so far for next time.
+local function Remember(set)
+    local parts = {}
+    for i, b in ipairs(set.bonuses) do parts[i] = b.at or 0 end
+    ns.db.setSteps = ns.db.setSteps or {}
+    ns.db.setSteps[set.name] = table.concat(parts, ",")
+end
+
+-- The set a tooltip's lines describe, or nil. Adds what these lines say to what's known.
+local function ReadSet(lines)
+    local set, worn, left, index, learnt = nil, 0, 0, 0, false
+    for i = 1, #lines do
+        local text = Plain(lines[i].leftText)
+        if type(text) == "string" then
+            if not set then
+                local a, b, c = text:match(SET_NAME)
+                if a then
+                    local name = Pick(SET_NAME_AT[1], a, b, c):match("^%s*(.-)%s*$")
+                    worn = tonumber(Pick(SET_NAME_AT[2], a, b, c)) or 0
+                    set = SetNamed(name)
+                    set.total = tonumber(Pick(SET_NAME_AT[3], a, b, c)) or set.total
+                    left = set.total or 0
+                end
+            else
+                local x, y = text:match(SET_GREY)
+                local held = not x and text:match(SET_HELD)
+                if x or held then
+                    index = index + 1
+                    local b = set.bonuses[index]
+                    if not b then
+                        b = {}
+                        set.bonuses[index] = b
+                    end
+                    local words = held or Pick(SET_GREY_AT[2], x, y)
+                    if b.text ~= words then
+                        b.text = words
+                        b.key, b.amount = ReadBonus(words)
+                    end
+                    if held then
+                        if not b.most or worn < b.most then b.most = worn end
+                    else
+                        local at = tonumber(Pick(SET_GREY_AT[1], x, y))
+                        if at and b.at ~= at then
+                            b.at = at
+                            learnt = true
+                        end
+                    end
+                elseif index == 0 and left > 0 then
+                    local piece = text:match("^%s*(.-)%s*$")
+                    if piece ~= "" then
+                        set.pieces[piece] = true
+                        left = left - 1
+                    end
+                end
+            end
+        end
+    end
+    if set then
+        Narrow(set)
+        if learnt then Remember(set) end
+    end
+    return set
+end
+
+-- The set a worn item belongs to, or false. Its tooltip is built once per link; once the
+-- game has been seen to give set IDs, an item without one is taken at its word and no
+-- tooltip is built for it.
+local function WornSet(link)
+    local set = wornSets[link]
+    if set ~= nil then return set end
+    if setIDs then
+        local name, _, _, _, _, _, _, _, _, _, _, _, _, _, _, setID = GetItemInfo(link)
+        if Plain(name) ~= nil and Plain(setID) == nil then set = false end
+    end
+    if set == nil then
+        local get = C_TooltipInfo and C_TooltipInfo.GetHyperlink
+        local data = get and get(link)
+        local lines = data and data.lines
+        if type(lines) ~= "table" then return false end -- can't tell this time
+        set = ReadSet(lines) or false
+    end
+    if wornCount >= MAX_WORN then
+        wipe(wornSets)
+        wornCount = 0
+    end
+    wornSets[link] = set
+    wornCount = wornCount + 1
+    return set
+end
+
+-- How many pieces of a set a character wears, by their names.
+local function SetCount(c, set)
+    local n, pieces = 0, set.pieces
+    for _, link in pairs(c.gear) do
+        local name = Plain((GetItemInfo(link)))
+        if name and pieces[name] then n = n + 1 end
+    end
+    return n
+end
+
+-- What going from `before` to `after` pieces of a set is worth by these weights, and
+-- whether a bonus that matters comes or goes: one worth something to the role, or one
+-- there's no number for.
+local function SetSteps(set, w, before, after)
+    local lo, hi = before, after
+    if after < before then lo, hi = after, before end
+    local worth, any = 0, false
+    for _, b in ipairs(set.bonuses) do
+        local at = b.at or (b.lo == b.hi and b.lo)
+        if at and at > lo and at <= hi then
+            if b.key then
+                local weight = w[b.key]
+                if weight and weight > 0 then
+                    worth = worth + b.amount * weight
+                    any = true
+                end
+            elseif b.text then
+                any = true
+            end
+        end
+    end
+    if after < before then worth = -worth end
+    return worth, any
+end
+
+-- For a character putting an item of `newSet` (or of none) where `a` is worn (and `b`, for
+-- a two-hander taking both hands): the score their set bonuses change by, and whether a
+-- bonus is lost and whether one is gained.
+local function SetChange(c, w, newSet, a, b)
+    local setA = a and WornSet(a) or nil
+    local setB = b and WornSet(b) or nil
+    if not (newSet or setA or setB) then return 0, false, false end
+    local delta, lost, gained = 0, false, false
+    for i = 1, 3 do
+        local set
+        if i == 1 then set = newSet
+        elseif i == 2 then set = setA ~= newSet and setA or nil
+        else set = setB ~= newSet and setB ~= setA and setB or nil end
+        if set then
+            local before = SetCount(c, set)
+            local after = before + (set == newSet and 1 or 0) - (set == setA and 1 or 0) - (set == setB and 1 or 0)
+            if after ~= before then
+                local worth, any = SetSteps(set, w, before, after)
+                delta = delta + worth
+                if any then
+                    if after < before then lost = true else gained = true end
+                end
+            end
+        end
+    end
+    return delta, lost, gained
+end
+
+-- What a row says about a set bonus: "gain" (the item brings one), "lose" (it costs one,
+-- and is an upgrade all the same) or "held" (it would be an upgrade, but the bonus it
+-- costs is worth more). `plain`: no colour of its own (inside a greyed row).
+local SET_WORDS = { gain = L["adds set bonus"], lose = L["loses set bonus"], held = L["set bonus worth more"] }
+function ns.SetNote(note, plain)
+    local words = SET_WORDS[note]
+    if not words then return "" end
+    if note == "lose" and not plain then return ATTENTION .. " · " .. words .. "|r" end
+    return " · " .. words
+end
+
 -- What a hovered item is: equip location, item class and subclass, required level, bind
--- type, and from its tooltip lines any "Classes:" list and profession requirements. For a
+-- type, and from its tooltip lines any "Classes:" list, profession requirements and the
+-- set it's part of. For a
 -- recipe the lines are the crafted item's then the recipe's, whose own "Requires" is last.
 local function Describe(link, data, recipe)
     local id, _, _, loc, _, class, sub = GetItemInfoInstant(link)
     if not (id and SLOTS[loc]) then return false end
-    local name, _, _, _, minLevel, _, _, _, _, _, _, _, _, bind = GetItemInfo(link)
+    local name, _, _, _, minLevel, _, _, _, _, _, _, _, _, bind, _, setID = GetItemInfo(link)
     if not name then
         Request(id)
         return nil
@@ -699,6 +1001,8 @@ local function Describe(link, data, recipe)
     -- Taken as unique unless its lines say otherwise: then a second one is never suggested.
     info.unique = type(lines) ~= "table"
     if type(lines) == "table" then
+        info.set = ReadSet(lines)
+        if info.set and type(Plain(setID)) == "number" then setIDs = true end
         local requires
         for _, line in ipairs(lines) do
             local text = Plain(line.leftText)
@@ -755,8 +1059,9 @@ end
 
 -- For one character: the gain, as a % of the score of everything they wear (NEW if nothing
 -- they wear scores yet), whether the slot is empty, the level they can wear it from if
--- that's above theirs, the slot it does best in, and true if they haven't trained its
--- weapon or armour skill; nil if it's no upgrade for them, false
+-- that's above theirs, the slot it does best in, true if they haven't trained its
+-- weapon or armour skill, and what a set bonus has to do with it ("gain", "lose" or "held",
+-- see ns.SetNote; with "held" the gain is 0 or less); nil if it's no upgrade for them, false
 -- if some of their gear isn't loaded yet. Against the whole gear score, not the item it
 -- replaces: low-level gear often has only armour, which scores next to nothing, so +1
 -- Agility over it read as +583% (the owner's report, 2026-10-16).
@@ -777,7 +1082,8 @@ local function Compare(c, info, link)
     role = role and ScoreRole(c, role)
     local new = role and ns.ItemScore(link, role)
     if new == nil then return false end
-    if new <= 0 then return nil end
+    if new <= 0 and not info.set then return nil end -- a set piece may bring a bonus
+    local weights = WEIGHTS[role]
     local loc, slots = info.loc, SLOTS[info.loc]
     -- Already wearing one with this item ID (the same, or another random suffix such as "of
     -- the Owl"): the scores decide whether it's better where it's worn (the same one gains
@@ -801,7 +1107,7 @@ local function Compare(c, info, link)
     -- Weapons only against the kind wielded now (owner, 2026-10-16): with a sword and shield
     -- (or two one-handers) the one-handers show, not two-handers against both together.
     if loc == "INVTYPE_2HWEAPON" and mainLoc and mainLoc ~= "INVTYPE_2HWEAPON" then return nil end
-    local best, empty, bestSlot
+    local best, empty, bestSlot, bestNote
     for _, slot in ipairs(slots) do
         local ok = not onlySlot or slot == onlySlot
         if slot == 17 and (loc == "INVTYPE_WEAPON" or loc == "INVTYPE_WEAPONOFFHAND") then
@@ -821,19 +1127,26 @@ local function Compare(c, info, link)
                 worn = WornScore(gear[slot], role)
                 if worn == nil then return false end
             end
-            local gain = total > 0 and (new - worn) * 100 / total or NEW
+            -- Set bonuses the swap would bring or cost (a two-hander takes both hands' pieces).
+            local delta, lost, gained = SetChange(c, weights, info.set, gear[slot],
+                loc == "INVTYPE_2HWEAPON" and gear[17] or nil)
+            local plain = new - worn
+            local gain = total > 0 and (plain + delta) * 100 / total or NEW
             if not best or gain > best then
                 best, empty, bestSlot = gain, not gear[slot], slot
+                bestNote = lost and (plain > 0 and gain <= 0 and "held" or "lose") or gained and "gain" or nil
             end
         end
     end
+    local at = need > level and need or nil
+    -- Better on its stats, but the set bonus it would cost is worth more: said, not hidden.
+    if best and best <= 0 and bestNote == "held" then return best, false, at, bestSlot, nil, "held" end
     -- Any real gain shows, the small ones as one arrow (a 1% cut-off hid valid boots and
     -- capes on a level 16 alt, the owner's report 2026-10-16).
     if not best or (best <= 0 and not empty) then return nil end -- anything beats an empty slot
     -- Still listed when it needs training first (the owner, 2026-11-25), greyed like a level
     -- they haven't reached; a level not reached is said instead (they can't train it yet).
-    local at = need > level and need or nil
-    return best, empty, at, bestSlot, not at and Untrained(c, info) or nil
+    return best, empty, at, bestSlot, not at and Untrained(c, info) or nil, bestNote
 end
 
 ---------------------------------------------------------------------------
@@ -891,17 +1204,21 @@ local function Build(info, link, onlyYou, recipeID, tt, data)
         local ok = (not onlyYou or key == ns.charKey) and not ns.TipHidden(c)
         if ok and recipeID then ok = ns.RecipeOpenTo(c, tt, recipeID, data) end
         if ok then
-            local gain, empty, at, _, train = Compare(c, info, link)
+            local gain, empty, at, _, train, set = Compare(c, info, link)
             if gain then
                 rows = rows + 1
                 rowKey[rows], rowGain[rows] = key, gain
                 local text = SlotName(info.loc) .. " · " .. ns.GainLabel(gain, empty)
-                if at then
-                    text = GREY .. text .. " · " .. L["at level %d"]:format(at) .. "|r"
+                if set == "held" then
+                    text = GREY .. SlotName(info.loc) .. ns.SetNote(set) .. "|r"
+                elseif at then
+                    text = GREY .. text .. ns.SetNote(set, true) .. " · " .. L["at level %d"]:format(at) .. "|r"
                 elseif train then
-                    text = GREY .. text .. " · " .. L["needs training"] .. "|r"
+                    text = GREY .. text .. ns.SetNote(set, true) .. " · " .. L["needs training"] .. "|r"
+                elseif set == "lose" then
+                    text = GREEN .. text .. "|r" .. ns.SetNote(set)
                 else
-                    text = GREEN .. text .. "|r"
+                    text = GREEN .. text .. ns.SetNote(set) .. "|r"
                 end
                 rowText[rows] = text
             end
@@ -1043,7 +1360,7 @@ local function Better(a, b)
 end
 
 -- Fills `out` with { id, link, gain, empty, at, slot (where it does best), train (its skill
--- isn't trained), boe, key (who
+-- isn't trained), set ("gain" or "lose": a set bonus comes or goes with it), boe, key (who
 -- crafts it), prof }, best gain first, and returns it and whether some item data is still
 -- loading (ask again shortly). slot nil: every slot. Runs when the flyout or character
 -- sheet opens, never per frame. With `who` ({ class, level, gear, spec }: a player being
@@ -1092,12 +1409,12 @@ function ns.CraftableUpgrades(slot, out, who, whoKey)
                             pending = true
                         elseif info and (info.bind == BIND_ON_EQUIP or (key == myKey and not who)) then
                             done[id] = true
-                            local gain, empty, at, best, train = Compare(me, info, link)
+                            local gain, empty, at, best, train, set = Compare(me, info, link)
                             if gain == false then
                                 pending = true
-                            elseif gain then
+                            elseif gain and set ~= "held" then -- what a set bonus outweighs isn't offered
                                 out[#out + 1] = { id = id, link = link, gain = gain, empty = empty, at = at, slot = best,
-                                    train = train, boe = info.bind == BIND_ON_EQUIP, key = key, prof = prof }
+                                    train = train, set = set, boe = info.bind == BIND_ON_EQUIP, key = key, prof = prof }
                             end
                         end
                     end

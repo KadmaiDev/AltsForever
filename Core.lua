@@ -262,7 +262,7 @@ local DB_FIELDS = {
     windows = "table", pinned = "table", hiddenColumns = "table",
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
-    factionGroups = "table", factionHeadings = "table",
+    factionGroups = "table", factionHeadings = "table", setSteps = "table",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -351,6 +351,7 @@ local function Repair(saved)
     if saved.forgotten then KeepOnly(saved.forgotten, "string", "number") end
     if saved.factionGroups then KeepOnly(saved.factionGroups, "number", "number") end
     if saved.factionHeadings then KeepOnly(saved.factionHeadings, "number", "number") end
+    if saved.setSteps then KeepOnly(saved.setSteps, "string", "string") end -- Upgrades.lua
     if saved.goldDaysBy then
         KeepOnly(saved.goldDaysBy, "string", "table")
         for _, days in pairs(saved.goldDaysBy) do KeepOnly(days, "number", "number") end

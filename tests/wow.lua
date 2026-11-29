@@ -40,6 +40,8 @@ function M.load(files)
     M.itemQuality = {} -- [itemID] = quality (nil: not loaded yet)
     M.items = {}       -- [itemID] = { loc = equip location, sub = subclass, level = required level, bind = bind type }
     M.itemStats = {}   -- [itemID or link] = { [ITEM_MOD_..._SHORT] = value }
+    M.itemTips = {}    -- [itemID] = its tooltip lines (strings), as C_TooltipInfo.GetHyperlink gives them
+    M.tipReads = 0     -- how many tooltips were built for a link (C_TooltipInfo.GetHyperlink)
     M.uncached = {}    -- [itemID] = true: the game hasn't loaded it yet
     M.itemSpell = {}   -- [itemID] = spellID: the item has a Use: effect
     -- Talents (class tree nodes as { posX, rank }) and Legacy ranks by node; nil = none.
@@ -122,6 +124,21 @@ function M.load(files)
     ITEM_MIN_SKILL = "Requires %s (%d)"
     ITEM_SOULBOUND = "Soulbound"
     ITEM_CLASSES_ALLOWED = "Classes: %s"
+    -- An item set in a tooltip: its name with how many pieces the player wears, then a bonus
+    -- the player has, or one they haven't with the pieces it takes.
+    ITEM_SET_NAME = "%s (%d/%d)"
+    ITEM_SET_BONUS = "Set: %s"
+    ITEM_SET_BONUS_GRAY = "(%d) Set: %s"
+    -- The tooltip the game would build for a link: only its lines, from M.itemTips.
+    C_TooltipInfo = {
+        GetHyperlink = function(link)
+            local id = tonumber(link:match("item:(%d+)"))
+            M.tipReads = M.tipReads + 1
+            local lines = {}
+            for i, text in ipairs(M.itemTips[id] or {}) do lines[i] = { leftText = text } end
+            return { lines = lines }
+        end,
+    }
     LOCALIZED_CLASS_NAMES_MALE = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue",
         PRIEST = "Priest", SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" }
     LOCALIZED_CLASS_NAMES_FEMALE = LOCALIZED_CLASS_NAMES_MALE
@@ -645,7 +662,9 @@ function M.load(files)
             if not link and M.items[id] and M.itemNames[id] then -- by ID: the game gives the link too
                 link = "|cff1eff00|Hitem:" .. id .. "::::::::|h[" .. M.itemNames[id] .. "]|h|r"
             end
-            return M.itemNames[id], link, nil, nil, it.level, nil, nil, nil, it.loc, nil, nil, M.itemClass[id], it.sub, it.bind
+            -- ..., the item set's ID (16th; nil when the item is in no set)
+            return M.itemNames[id], link, nil, nil, it.level, nil, nil, nil, it.loc, nil, nil, M.itemClass[id], it.sub, it.bind,
+                nil, it.set
         end,
         RequestLoadItemDataByID = function(id)
             M.itemLoads = M.itemLoads or {}
@@ -1029,12 +1048,14 @@ function M.recipeItem(itemID, name, prof, req, craftedReq)
 end
 
 -- Registers an equippable item and returns its link. opts: class (2 weapon, 4 armour),
--- sub (subclass), loc (equip location), level (required), bind (1 pickup, 2 equip), stats.
+-- sub (subclass), loc (equip location), level (required), bind (1 pickup, 2 equip), stats,
+-- tip (its tooltip lines, for an item of a set) and set (the set's ID).
 function M.item(id, name, opts)
     M.itemNames[id] = name
     M.itemClass[id] = opts.class or 4
-    M.items[id] = { loc = opts.loc, sub = opts.sub or 0, level = opts.level or 1, bind = opts.bind or 2 }
+    M.items[id] = { loc = opts.loc, sub = opts.sub or 0, level = opts.level or 1, bind = opts.bind or 2, set = opts.set }
     M.itemStats[id] = opts.stats
+    M.itemTips[id] = opts.tip
     return "|cff1eff00|Hitem:" .. id .. "::::::::|h[" .. name .. "]|h|r"
 end
 
