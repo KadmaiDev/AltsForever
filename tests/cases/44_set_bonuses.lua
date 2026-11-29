@@ -178,6 +178,39 @@ test("set bonus: piece counts that can't be told are left alone, until they've b
     eq(upHover(7011, heavy), "[WARRIOR]Aldric = Hands · set bonus worth more")
 end)
 
+test("set bonus: Krol'dok Battlegear as the game writes it for someone wearing four of its five", function()
+    -- The owner's screenshot, 2026-11-29: three bonuses held (no piece counts), the fifth
+    -- grey, and the last two are procs: "increase your Stamina by 1" is not +1 Stamina.
+    local ns = wow.load(FILES)
+    local pieces = { "Krol'dok Warplate Helmet", "Krol'dok Warplate Pauldrons", "Krol'dok Warplate Chest",
+        "Krol'dok Warplate Legplates", "Krol'dok Warplate Gauntlets" }
+    local bonuses = { { 2, "+100 Armor." }, { 3, "Increased Defense +5." },
+        { 4, "Chance on block to heal for 14 to 22. Healing is doubled in Strongholds and Cities." },
+        { 5, "Taking damage has a high chance to increase your Stamina by 1 for 30 sec, stacking up to 20 times." } }
+    local function piece(id, name, loc)
+        return wow.item(id, name, { sub = 4, loc = loc, level = 41, stats = { ITEM_MOD_STAMINA_SHORT = 14 },
+            tip = sbTip(name, 4, "Krol'dok Battlegear", pieces, bonuses) })
+    end
+    local helmet = piece(7201, pieces[1], "INVTYPE_HEAD")
+    local worn = { [3] = piece(7202, pieces[2], "INVTYPE_SHOULDER"), [5] = piece(7203, pieces[3], "INVTYPE_CHEST"),
+        [7] = piece(7204, pieces[4], "INVTYPE_LEGS"), [10] = piece(7205, pieces[5], "INVTYPE_HAND") }
+    local justicar = wow.item(7206, "Justicar's Pauldrons", { sub = 4, loc = "INVTYPE_SHOULDER", level = 42,
+        stats = { ITEM_MOD_STAMINA_SHORT = 24 } })
+    wow.player.class = "WARRIOR"
+    wow.stats.level = 45
+    for slot, link in pairs(worn) do
+        wow.gearLinks[slot], wow.inventory[slot] = link, tonumber(link:match("item:(%d+)"))
+    end
+    wow.login({ v = 2, chars = { ["Aldric"] = alt("Aldric", "WARRIOR", { level = 45, role = "tank", gear = worn }) } })
+    -- 24 Stamina against 14 is 15 points of the 84 worn; four pieces down to three loses the
+    -- heal on block, which has no number: the gain stands and the row says a bonus goes.
+    eq(upHover(7206, justicar), "[WARRIOR]Aldric = Shoulder · ^^^ · loses set bonus")
+    -- The fifth piece brings the Stamina proc: 21 points for the helmet itself, and the note.
+    eq(upHover(7201, helmet, sbTip(pieces[1], 4, "Krol'dok Battlegear", pieces, bonuses)),
+        "[WARRIOR]Aldric = Head · ^^^ · empty slot · adds set bonus")
+    eq(AltsForeverDB.setSteps["Krol'dok Battlegear"], "0,0,0,5", "only the grey bonus showed its piece count")
+end)
+
 test("set bonus: a worn item's tooltip is read once, and not at all once the game is known to say which items are in a set", function()
     local ns, items = sbStart({ [5] = "chest", [7] = "legs", [10] = "gauntlets" })
     upHover(7010, items.warder)

@@ -1002,7 +1002,8 @@ local function Describe(link, data, recipe)
     info.unique = type(lines) ~= "table"
     if type(lines) == "table" then
         info.set = ReadSet(lines)
-        if info.set and type(Plain(setID)) == "number" then setIDs = true end
+        -- Plain gives no value at all for nil, which type() refuses: hence the brackets.
+        if info.set and type((Plain(setID))) == "number" then setIDs = true end
         local requires
         for _, line in ipairs(lines) do
             local text = Plain(line.leftText)

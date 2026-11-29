@@ -143,6 +143,7 @@ function M.load(files)
         PRIEST = "Priest", SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" }
     LOCALIZED_CLASS_NAMES_FEMALE = LOCALIZED_CLASS_NAMES_MALE
     INVTYPE_HEAD, INVTYPE_CHEST, INVTYPE_HAND, INVTYPE_FINGER = "Head", "Chest", "Hands", "Finger"
+    INVTYPE_SHOULDER = "Shoulder"
     INVTYPE_CLOAK, INVTYPE_WEAPON, INVTYPE_2HWEAPON, INVTYPE_SHIELD = "Back", "One-Hand", "Two-Hand", "Off Hand"
     INVTYPE_RANGED, INVTYPE_WEAPONOFFHAND = "Ranged", "Off Hand"
     -- The trait system: class talents are config 101 (one tree), Legacy config 201.
