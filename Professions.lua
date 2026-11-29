@@ -715,9 +715,12 @@ end
 -- Shaker's spell the same answer as its item (2026-11-28), and kept under
 -- c.cooldowns[STUDY_GROUP][spell name]. As with recipes it shows only once seen on cooldown,
 -- so a wrong ID or a character without the talent shows nothing. Read at each loading
--- screen, after the player's own cast of it, and when the Legacy tree changes (a respec
--- resets its cooldown: Forever bug tracker #342). Not cooling down: ready, or dropped when
--- the game says the spell isn't known (IsPlayerSpell, unchecked for Legacy talents).
+-- screen, when the spellbook or the Legacy tree changes, and after the player's own cast of it.
+-- A reading of no cooldown never ends a countdown (1.14.1 took it as ready: a player saw
+-- "ready" with 3-4 h left, 2026-11-30, presumably read before the game had the cooldown);
+-- a countdown ends when its time passes or a real reading replaces it, so a respec's reset
+-- (Forever bug tracker #342) shows from the next cast. Once ready, it's dropped when the game
+-- says the spell isn't known (IsPlayerSpell, unchecked for Legacy talents).
 local STUDY, STUDY_GROUP = 1225469, "Legacy" -- the group is a key only, never shown
 ns.STUDY_SPELL = STUDY
 
@@ -739,7 +742,7 @@ function ns.ScanStudy(c)
     end
     local now = time()
     local t = c.cooldowns and c.cooldowns[STUDY_GROUP]
-    if start > 0 and duration > 2 then -- 2 seconds or less: the global cooldown
+    if start > 0 and duration > 60 then -- a 23 h cooldown; shorter is the global cooldown or a glitch
         local ok, name = pcall(C_Spell.GetSpellName, STUDY)
         if not ok or issecretvalue(name) or type(name) ~= "string" or name == "" then return false end
         local ready = floor(now + start + duration - GetTime() + 0.5)
@@ -756,18 +759,17 @@ function ns.ScanStudy(c)
         return true
     end
     if not t then return false end
+    for _, at in pairs(t) do
+        if at > now then return false end -- still counting down: kept
+    end
     local ok, known = false, nil
     if IsPlayerSpell then ok, known = pcall(IsPlayerSpell, STUDY) end
-    if ok and known == false then -- the talent was given up
+    if ok and known == false then -- ready, and the talent was given up
         c.cooldowns[STUDY_GROUP] = nil
         if next(c.cooldowns) == nil then c.cooldowns = nil end
         return true
     end
-    local changed = false
-    for name, at in pairs(t) do
-        if at > now then t[name], changed = now, true end -- ready early (a respec resets it)
-    end
-    return changed
+    return false
 end
 
 local DAY, HOUR = 86400, 3600
@@ -928,6 +930,7 @@ function ns.StartProfessions()
         end
     end
     ns.On("PLAYER_ENTERING_WORLD", Study)
+    ns.On("SPELLS_CHANGED", Study)
     ns.On("TRAIT_CONFIG_UPDATED", Study)
     local casts = CreateFrame("Frame")
     if pcall(casts.RegisterUnitEvent, casts, "UNIT_SPELLCAST_SUCCEEDED", "player") then

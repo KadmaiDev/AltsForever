@@ -8,7 +8,7 @@ M.SECRET = SECRET
 
 -- Events this fake client knows; registering anything else throws, like Forever does.
 local KNOWN_EVENTS = {
-    ADDON_LOADED = true, GLOBAL_MOUSE_DOWN = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true,
+    ADDON_LOADED = true, GLOBAL_MOUSE_DOWN = true, SPELLS_CHANGED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true,
     BAG_UPDATE = true, BAG_UPDATE_DELAYED = true, BAG_CONTAINER_UPDATE = true,
     PLAYER_EQUIPMENT_CHANGED = true, INSPECT_READY = true,
     BANKFRAME_OPENED = true, BANKFRAME_CLOSED = true, BAG_UPDATE_COOLDOWN = true, BANK_TABS_CHANGED = true, INPUT_DEVICE_INTERFACE_TRANSITION = true,
