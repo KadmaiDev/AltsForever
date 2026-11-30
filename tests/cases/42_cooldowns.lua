@@ -40,10 +40,15 @@ test("profession cooldowns: read when the window opens, only recipes on cooldown
     eq(c.cooldowns.Tailoring.Mooncloth, NOW + 3 * DAY + HOUR)
     eq(c.cooldowns.Tailoring["Bolt of Silk Cloth"], nil, "no cooldown: not kept")
     eq(c.cooldowns.Tailoring["Mooncloth Robe"], nil, "not learned: not kept")
-    -- The text, rounded up to the minute.
-    eq(ns.CooldownText(NOW + 3 * DAY + HOUR, NOW), "ready in 3d 1h")
-    eq(ns.CooldownText(NOW + HOUR + 20 * 60, NOW), "ready in 1h 20m")
-    eq(ns.CooldownText(NOW + 9 * 60 + 1, NOW), "ready in 10 min")
+    -- The text, rounded up to the minute, with the clock time (and weekday when not today).
+    local function at(t)
+        local clock = os.date("%H:%M", t)
+        if os.date("%Y%j", t) ~= os.date("%Y%j", NOW) then clock = os.date("%a", t) .. " " .. clock end
+        return " (at " .. clock .. ")"
+    end
+    eq(ns.CooldownText(NOW + 3 * DAY + HOUR, NOW), "ready in 3d 1h" .. at(NOW + 3 * DAY + HOUR))
+    eq(ns.CooldownText(NOW + HOUR + 20 * 60, NOW), "ready in 1h 20m" .. at(NOW + HOUR + 20 * 60))
+    eq(ns.CooldownText(NOW + 9 * 60 + 1, NOW), "ready in 10 min" .. at(NOW + 9 * 60 + 1))
     eq(ns.CooldownText(NOW, NOW), "|cff20ff20ready|r")
     eq(ns.CooldownText(NOW - DAY, NOW), "|cff20ff20ready|r", "long since: still ready")
     -- Shown in the row tooltip and /af cooldowns.
@@ -398,4 +403,305 @@ test("the Salt Shaker: nothing without Leatherworking, or before its name loads"
     assert(ns.version > v, "and shown")
     -- Another item arriving does nothing.
     wow.fire("GET_ITEM_INFO_RECEIVED", 2589, true)
+end)
+
+-- Dedicated Study (a Legacy talent; a player's comment, 2026-11-28): a 23 h spell cooldown,
+-- kept apart from the professions' and shown only once seen on cooldown.
+local STUDY = 1225469
+
+local function studyStart()
+    local ns, c = cooldownStart()
+    wow.spellNames[STUDY] = "Dedicated Study"
+    wow.playerSpells[STUDY] = true
+    return ns, c
+end
+
+local function cast(id)
+    wow.spellCooldowns[id] = { wow.gameTime, 23 * HOUR }
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", id)
+end
+
+test("Dedicated Study: shown once cast, counting down, kept through readings of none, gone with the talent", function()
+    local ns, c = studyStart()
+    eq(c.cooldowns, nil, "never cast: nothing")
+    wow.timers = {}
+    cast(12345)
+    eq(#wow.timers, 0, "another spell: nothing read")
+    cast(STUDY)
+    eq(c.cooldowns, nil, "read a moment later")
+    runTimers()
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 23 * HOUR)
+    eq(ns.CooldownCell(c, NOW), "23h 0m")
+    local all = rowLines(ns)
+    assert(all:find("Dedicated Study = ready in 23h 0m", 1, true), all)
+    -- With a profession's cooldown too: the cell's click opens the profession, not "Legacy".
+    tailoring(3 * DAY)
+    wow.fire("TRADE_SKILL_CLOSE")
+    c.cooldowns.Alchemy = { ["Transmute: Arcanite"] = NOW + 2 * DAY } -- after Study, before Mooncloth
+    local b = cooldownButton(rowOf("Aldric"))
+    b.scripts.OnClick(b, "LeftButton")
+    eq(AltsForeverCharacterFrame.titleText, "Alchemy", "the first profession's cooldown")
+    c.cooldowns.Alchemy = nil
+    -- The profession window's reading and a skill change leave it alone.
+    wow.tradeskill.recipes[2001].learned = false
+    wow.fire("TRADE_SKILL_SHOW")
+    wow.profs = { { "Alchemy", 250 } }
+    wow.fire("SKILL_LINES_CHANGED")
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 23 * HOUR, "not a profession's")
+    -- A reading of no cooldown (a loading screen before the game has it; a player saw
+    -- "ready" with hours left in 1.14.1) or of an unknown spell keeps the countdown.
+    wow.spellCooldowns[STUDY] = nil
+    wow.fire("TRADE_SKILL_CLOSE")
+    wow.fire("PLAYER_ENTERING_WORLD")
+    wow.fire("SPELLS_CHANGED")
+    wow.fire("TRAIT_CONFIG_UPDATED", 1)
+    wow.playerSpells[STUDY] = false
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 23 * HOUR, "still counting down")
+    eq(ns.CooldownCell(c, NOW), "23h 0m")
+    -- The real reading arriving later, here with the spellbook: it replaces the stored time.
+    wow.playerSpells[STUDY] = true
+    wow.gameTime = 100000
+    wow.spellCooldowns[STUDY] = { wow.gameTime - 2 * HOUR, 23 * HOUR }
+    wow.fire("SPELLS_CHANGED")
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 21 * HOUR, "read again")
+    -- Once the time has passed it's ready; the talent given up then: gone.
+    wow.spellCooldowns[STUDY] = nil
+    c.cooldowns.Legacy["Dedicated Study"] = NOW - 60
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW - 60, "ready, talent still known")
+    eq(ns.CooldownCell(c, NOW), "|cff20ff20Ready|r")
+    wow.playerSpells[STUDY] = false
+    wow.fire("TRAIT_CONFIG_UPDATED", 1)
+    eq(c.cooldowns, nil)
+end)
+
+test("Dedicated Study: nothing from the global cooldown, a secret, or before its name is known", function()
+    local ns, c = studyStart()
+    wow.gameTime = 100000
+    wow.spellCooldowns[STUDY] = { wow.gameTime, 1.5 }
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(c.cooldowns, nil, "the global cooldown")
+    wow.spellCooldowns[STUDY] = { wow.gameTime, 30 }
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(c.cooldowns, nil, "a short reading")
+    wow.spellCooldowns[STUDY] = { wow.SECRET, 23 * HOUR }
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(c.cooldowns, nil, "a secret")
+    wow.spellNames[STUDY] = nil
+    wow.spellCooldowns[STUDY] = { wow.gameTime - 3600, 23 * HOUR }
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(c.cooldowns, nil, "no name yet")
+    -- Read at the loading screen once it's known: an hour in.
+    wow.spellNames[STUDY] = "Dedicated Study"
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 22 * HOUR)
+    -- A reading a few seconds off changes nothing; an unknown talent with no cooldown never adds one.
+    wow.gameTime = wow.gameTime + 5
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 22 * HOUR)
+end)
+
+
+-- The clock time follows the game clock's 12/24-hour choice and its weekday names
+-- (a player's suggestion, 2026-11-30).
+test("cooldown times: the clock time in the game clock's 12-hour form, with the game's weekday names", function()
+    local ns = cooldownStart()
+    local saved = { GetCVarBool, TIMEMANAGER_AM, TIMEMANAGER_PM, CALENDAR_WEEKDAY_NAMES }
+    local ok, err = pcall(function()
+        GetCVarBool = function(name) return name ~= "timeMgrUseMilitaryTime" end
+        TIMEMANAGER_AM, TIMEMANAGER_PM = "am", "pm"
+        local t = os.date("*t", NOW)
+        local morning = os.time({ year = t.year, month = t.month, day = t.day, hour = 9, min = 5 })
+        local evening = morning + 11 * HOUR -- 20:05
+        eq(ns.CooldownText(evening, morning), "ready in 11h 0m (at 8:05 pm)")
+        eq(ns.CooldownText(morning + 3 * HOUR - 5 * 60, morning), "ready in 2h 55m (at 12:00 pm)")
+        CALENDAR_WEEKDAY_NAMES = { "Su", "Mo", "Tu", "We", "Th", "Fr", "Sa" }
+        local tomorrow = morning + DAY
+        eq(ns.CooldownText(tomorrow, morning), "ready in 1d 0h (at " .. CALENDAR_WEEKDAY_NAMES[os.date("*t", tomorrow).wday] .. " 9:05 am)")
+        GetCVarBool = function() return true end
+        eq(ns.CooldownText(evening, morning), "ready in 11h 0m (at 20:05)", "24-hour")
+    end)
+    GetCVarBool, TIMEMANAGER_AM, TIMEMANAGER_PM, CALENDAR_WEEKDAY_NAMES = saved[1], saved[2], saved[3], saved[4]
+    assert(ok, err)
+end)
+
+-- A chat line when a cooldown comes ready (a player's suggestion, 2026-11-30): while
+-- playing, by a timer waiting for the soonest; at login for those that came ready offline.
+local function readyLines()
+    local out = {}
+    for _, l in ipairs(wow.printed) do
+        if l:find("Ready on", 1, true) then out[#out + 1] = l end
+    end
+    return table.concat(out, "\n")
+end
+
+test("cooldown reminders: said in chat when one comes ready, and at login for those ready while away", function()
+    local ns, c = studyStart()
+    runTimers() -- the login check: nothing seen before, so nothing said
+    eq(AltsForeverDB.cooldownsSeen, NOW)
+    eq(readyLines(), "")
+    -- Cast: the wait is set for the moment it's ready.
+    wow.timers = {}
+    cast(STUDY)
+    runTimers() -- the read 0.5 s after the cast, which sets the wait
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 23 * HOUR)
+    eq(#wow.timers, 1, "one wait")
+    -- Several changes leave only the latest wait acting.
+    c.cooldowns.Tailoring = { Mooncloth = NOW + 2 * HOUR, ["Mooncloth Robe"] = NOW + 2 * HOUR + 30 }
+    ns.WatchReady()
+    ns.WatchReady()
+    wow.printed = {}
+    wow.now = NOW + 2 * HOUR + 31
+    runTimers()
+    local said = readyLines()
+    assert(said:find("Ready on", 1, true) and said:find("Mooncloth +1 more", 1, true), said)
+    local _, lines = said:gsub("Ready on", "")
+    eq(lines, 1, "said once, one line for the character")
+    eq(#wow.timers, 1, "only the latest wait goes on to set the next")
+    assert(not said:find("Dedicated Study", 1, true), "not ready yet")
+    -- Logged out past Study's time: said at the next login's check.
+    wow.printed = {}
+    wow.now = NOW + 24 * HOUR
+    ns.CheckReady()
+    said = readyLines()
+    assert(said:find("Dedicated Study", 1, true) and not said:find("Mooncloth", 1, true), said)
+    -- Nothing twice.
+    wow.printed = {}
+    ns.CheckReady()
+    eq(readyLines(), "")
+end)
+
+test("cooldown reminders: one come ready but not yet said survives a new wait (Codex review)", function()
+    local ns, c = studyStart()
+    runTimers() -- the login check
+    wow.timers = {} -- whatever else login left waiting
+    c.cooldowns = { Tailoring = { Mooncloth = NOW + HOUR } }
+    ns.WatchReady()
+    -- Its time comes; something changes cooldowns before the wait runs, with none to come.
+    wow.now = NOW + HOUR
+    ns.WatchReady()
+    eq(#wow.timers, 2)
+    eq(wow.delays[wow.timers[2]], 6, "a check of its own, soon")
+    wow.printed = {}
+    runTimers()
+    local said = readyLines()
+    assert(said:find("Mooncloth", 1, true), said)
+    local _, lines = said:gsub("Ready on", "")
+    eq(lines, 1, "said once")
+    eq(#wow.timers, 0, "nothing left to wait for")
+    -- A synced character's already-ready cooldown: said too.
+    ns.db.chars["High"].cooldowns = { Alchemy = { ["Transmute: Arcanite"] = NOW + HOUR - 60 } }
+    ns.WatchReady()
+    wow.printed = {}
+    runTimers()
+    eq(readyLines(), "", "came ready before the last check: already past, not said")
+    ns.db.chars["High"].cooldowns = { Alchemy = { ["Transmute: Arcanite"] = NOW + HOUR + 30 } }
+    wow.now = NOW + HOUR + 60
+    ns.WatchReady()
+    runTimers()
+    assert(readyLines():find("Transmute: Arcanite", 1, true), readyLines())
+end)
+
+test("cooldown reminders: off says nothing and waits for nothing; on again starts from then", function()
+    local ns, c = studyStart()
+    runTimers()
+    c.cooldowns = { Tailoring = { Mooncloth = NOW + HOUR } }
+    SlashCmdList.ALTSFOREVER("cooldowns off")
+    eq(AltsForeverDB.cooldownNoticeOff, true)
+    assert(table.concat(wow.printed, "\n"):find("Cooldown reminders off.", 1, true))
+    wow.timers = {}
+    ns.WatchReady()
+    eq(#wow.timers, 0, "no wait while off")
+    wow.printed = {}
+    wow.now = NOW + 2 * HOUR
+    ns.CheckReady()
+    eq(readyLines(), "", "off: nothing said")
+    -- Another comes ready while off, with no check between (no wait while off).
+    c.cooldowns.Tailoring.Mooncloth = NOW + 3 * HOUR
+    wow.now = NOW + 4 * HOUR
+    -- Back on: what came ready while off isn't said.
+    SlashCmdList.ALTSFOREVER("cooldowns on")
+    eq(AltsForeverDB.cooldownNoticeOff, nil)
+    wow.printed = {}
+    ns.CheckReady()
+    eq(readyLines(), "")
+    -- The Options page tick box is the same setting.
+    pageBox("Cooldown reminders").setSelected()
+    eq(AltsForeverDB.cooldownNoticeOff, true)
+end)
+
+
+-- GetTime() rolls over every 2^32 ms (49 days 17 h): a cooldown started on the other side of
+-- it read that much too long (a player saw "50d 5h" on a 12 h cooldown, 2026-11-30).
+local WRAP = 4294967.296
+
+test("cooldowns read across GetTime's roll-over: taken back, and saved ones put right at load", function()
+    local ns, c = studyStart()
+    -- Recipe: seconds left, a roll-over too many.
+    tailoring(WRAP + 12 * HOUR)
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 12 * HOUR, "recipe")
+    -- Dedicated Study: started "after" now, by the roll-over.
+    wow.spellCooldowns[STUDY] = { wow.gameTime + WRAP - HOUR, 23 * HOUR }
+    ns.ScanStudy(c)
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 22 * HOUR, "spell")
+    -- Hearthstone, both ways.
+    wow.cooldowns[6948] = { wow.gameTime + WRAP - 600, 3600 }
+    ns.ScanHearth(c)
+    eq(c.hearthReady, NOW + 3000, "hearthstone")
+    local was = wow.gameTime
+    wow.gameTime = WRAP + 1000 -- the clock past a roll-over, the cooldown just after it
+    wow.cooldowns[6948] = { 1000 - 600, 3600 }
+    ns.ScanHearth(c)
+    wow.gameTime = was
+    eq(c.hearthReady, NOW + 3000, "the other way round")
+    -- Salt Shaker.
+    ns = shakerStart()
+    wow.cooldowns[SHAKER] = { wow.gameTime + WRAP - 600, 3 * DAY }
+    wow.login(overviewAlts())
+    eq(ns.char.cooldowns.Leatherworking["Salt Shaker"], NOW + 3 * DAY - 600, "item")
+    -- Saved by 1.14.2: put right at load, on every character; good times untouched.
+    local saved = overviewAlts()
+    local keys = {}
+    for key, alt in pairs(saved.chars) do
+        keys[#keys + 1] = key
+        alt.cooldowns = { Tailoring = { Mooncloth = math.floor(NOW + WRAP + 12 * HOUR + 0.5), ["Mooncloth Robe"] = NOW + 2 * DAY } }
+        alt.hearthReady = math.floor(NOW + WRAP + 600 + 0.5)
+    end
+    ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login(saved)
+    for _, key in ipairs(keys) do
+        local alt = saved.chars[key]
+        eq(alt.cooldowns.Tailoring.Mooncloth, NOW + 12 * HOUR, key)
+        eq(alt.cooldowns.Tailoring["Mooncloth Robe"], NOW + 2 * DAY, key)
+        eq(alt.hearthReady, NOW + 600, key)
+    end
+    -- An alt left for 30 days: still put right (it's ready by now), going by when they were
+    -- last seen, not by the login (Codex review).
+    saved = overviewAlts()
+    for _, key in ipairs(keys) do
+        local alt = saved.chars[key]
+        alt.seen, alt.updated = NOW, NOW - 60
+        alt.cooldowns = { Tailoring = { Mooncloth = math.floor(NOW + WRAP + 12 * HOUR + 0.5) } }
+        alt.hearthReady = math.floor(NOW + WRAP + 600 + 0.5)
+    end
+    ns = wow.load(FILES)
+    wow.now = NOW + 30 * DAY
+    wow.login(saved)
+    for _, key in ipairs(keys) do
+        local alt = saved.chars[key]
+        eq(alt.cooldowns.Tailoring.Mooncloth, NOW + 12 * HOUR, key)
+        eq(ns.CooldownCell(alt, wow.now), "|cff20ff20Ready|r", key)
+        eq(alt.hearthReady, NOW + 600, key)
+    end
+    -- With no time at all for the character, the login's.
+    saved = overviewAlts()
+    local alt = saved.chars[keys[1]]
+    alt.seen, alt.updated = nil, nil
+    alt.cooldowns = { Tailoring = { Mooncloth = math.floor(NOW + WRAP + 12 * HOUR + 0.5) } }
+    wow.load(FILES)
+    wow.now = NOW
+    wow.login(saved)
+    eq(alt.cooldowns.Tailoring.Mooncloth, NOW + 12 * HOUR, "no time saved")
 end)

@@ -247,7 +247,7 @@ local CHAR_FIELDS = {
     layout = "table", profs = "table", profMax = "table", recipes = "table", crafts = "table",
     reps = "table", duraSlots = "table", saves = "table", saveKills = "table",
     account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table",
-    skills = "table",
+    skills = "table", notLevelling = "table", notLevellingAt = "number",
 }
 local DB_FIELDS = {
     icons = "table", goldDays = "table", goldDaysBy = "table", factions = "table",
@@ -260,8 +260,10 @@ local DB_FIELDS = {
     cratesOff = "boolean", totalOff = "boolean", tipShift = "table", goldTipOff = "boolean", barsOff = "boolean", recipeCategories = "table", profArt = "table",
     inspectAnvilsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean",
     windows = "table", pinned = "table", hiddenColumns = "table",
+    cooldownsSeen = "number", cooldownNoticeOff = "boolean",
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
+    factionGroups = "table", factionHeadings = "table",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -269,6 +271,27 @@ local function KeepOnly(t, keyType, valueType)
     for k, v in pairs(t) do
         if type(k) ~= keyType or (valueType and type(v) ~= valueType) then t[k] = nil end
     end
+end
+
+-- GetTime() counts the PC's uptime in milliseconds in 32 bits, so it rolls over every 2^32 ms
+-- (49 days 17 h; WoWUIBugs #47): a cooldown started on the other side of it reads that much
+-- off (a player saw "50d 5h" on a 12 h cooldown, 2026-11-30). No cooldown comes near 24 days,
+-- so seconds left further off than that are taken back by one roll-over.
+local WRAP = 4294967.296
+
+function ns.CooldownLeft(left)
+    if left > WRAP / 2 then return left - WRAP end
+    if left < -WRAP / 2 then return left + WRAP end
+    return left
+end
+
+-- A ready time saved from such a reading (1.14.2 and before), put right. `ref` is when the
+-- character was last seen or scanned: the reading was taken by then, so a real cooldown
+-- ends before ref + 24 days, however long ago that was (Codex review 2026-11-30: measured
+-- from the login, an alt left a few weeks kept its wrong time for good).
+local function Unwrapped(at, ref)
+    if at > ref + WRAP / 2 then return math.floor(at - WRAP + 0.5) end
+    return at
 end
 
 local function RepairChar(c)
@@ -287,10 +310,19 @@ local function RepairChar(c)
     if c.crafts then KeepOnly(c.crafts, "string", "table") end
     if c.recipesAt then KeepOnly(c.recipesAt, "string", "number") end
     if c.skills then KeepOnly(c.skills, "number", "number") end
+    if c.notLevelling then
+        KeepOnly(c.notLevelling, "string", "boolean")
+        for prof, v in pairs(c.notLevelling) do if v ~= true then c.notLevelling[prof] = nil end end
+        if next(c.notLevelling) == nil then c.notLevelling = nil end
+    end
+    local ref = math.max(c.seen or 0, c.updated or 0)
+    if ref == 0 then ref = time() end
+    if c.hearthReady then c.hearthReady = Unwrapped(c.hearthReady, ref) end
     if c.cooldowns then
         KeepOnly(c.cooldowns, "string", "table")
         for prof, t in pairs(c.cooldowns) do
             KeepOnly(t, "string", "number")
+            for name, at in pairs(t) do t[name] = Unwrapped(at, ref) end
             if next(t) == nil then c.cooldowns[prof] = nil end
         end
         if next(c.cooldowns) == nil then c.cooldowns = nil end
@@ -343,6 +375,8 @@ local function Repair(saved)
     if saved.rulesets then KeepOnly(saved.rulesets, "string", "string") end
     if saved.syncWith then KeepOnly(saved.syncWith, "string", "boolean") end
     if saved.forgotten then KeepOnly(saved.forgotten, "string", "number") end
+    if saved.factionGroups then KeepOnly(saved.factionGroups, "number", "number") end
+    if saved.factionHeadings then KeepOnly(saved.factionHeadings, "number", "number") end
     if saved.goldDaysBy then
         KeepOnly(saved.goldDaysBy, "string", "table")
         for _, days in pairs(saved.goldDaysBy) do KeepOnly(days, "number", "number") end
@@ -1121,7 +1155,11 @@ end
 
 -- /af cooldowns: every character's profession cooldowns (Professions.lua), in the
 -- overview's order.
-function commands.cooldowns()
+function commands.cooldowns(arg)
+    if arg == "on" or arg == "off" then
+        ns.SetCooldownNotices(arg == "on")
+        return Print(ns.CooldownNoticesOn() and L["Cooldown reminders on."] or L["Cooldown reminders off."])
+    end
     local now, any = time(), false
     for _, key in ipairs(ns.OverviewOrder()) do
         local rows = ns.CooldownRows(ns.db.chars[key], now)
@@ -1182,7 +1220,7 @@ function commands.help()
     Print(L["/af legacy lists each character's Legacy points to spend and Well Rested rank; /af legacy on or off turns the reminders on or off."])
     Print(L["/af mailrules lists which items always go to which character by mail; make rules from the arrow beside the To box at the mailbox."])
     Print(L["/af lockouts opens your characters' raid lockouts and the instances each game account has entered this hour."])
-    Print(L["/af cooldowns lists your characters' profession cooldowns (Mooncloth, transmutes...) and when each is ready."])
+    Print(L["/af cooldowns lists your characters' profession cooldowns (Mooncloth, transmutes...) and when each is ready; /af cooldowns on or off turns the reminders on or off."])
     Print(L["/af sync and the name of your character on another game account swaps characters with it, so both accounts see all of them. Both need to be online at the same time, on the same ruleset and faction."])
     Print(L["/af sync auto turns syncing by itself on or off."])
     Print(L["/af rulesets shows or hides your characters on other rulesets (Normal, PvP...) or the other faction in tooltips; they can't trade with this one."])

@@ -234,6 +234,7 @@ local function InspectAnvilsSelected() return ns.InspectAnvilsOn() end
 local function SendToAltSelected() return ns.SendToAltOn() end
 local function StatsSelected() return ns.StatsOn() end
 local function LegacySelected() return ns.LegacyRemindersOn() end
+local function CooldownNoticesSelected() return ns.CooldownNoticesOn() end
 local function RulesetsSelected() return ns.OtherRulesetsOn() end
 local function ToggleRulesets() ns.SetOtherRulesets(not ns.OtherRulesetsOn()) end
 local function OtherCharsSelected() return ns.OtherCharsShown() end
@@ -302,6 +303,8 @@ local SETTINGS = {
         L["Off by default. Your XP bar shows this session's XP and time to level; your bag gold shows gold gained or lost this session, today and this week. Same as /af stats."], section = "extras" },
     { L["Legacy reminders"], LegacySelected, function(on) ns.SetLegacyReminders(on) end,
         L["Says in chat when the character you log in on has Legacy points to spend, and when you earn one. Same as /af legacy on or off."], section = "extras" },
+    { L["Cooldown reminders"], CooldownNoticesSelected, function(on) ns.SetCooldownNotices(on) end,
+        L["Says in chat when one of your characters' cooldowns comes ready (profession cooldowns, the Salt Shaker, Dedicated Study), including any that came ready while you were logged out. Same as /af cooldowns on or off."], section = "extras" },
     { L["Save item names for use outside the game"], ItemNamesSelected, function(on) ns.SetItemNames(on) end,
         L["Off by default. Only for reading Alts Forever's saved file (AltsForever.lua in your WTF folder) with other programs: it saves the name and quality of every item your characters have when you log out. It adds nothing in the game and uses a little more memory, so leave it off unless you need it. Same as /af itemnames."], section = "extras" },
     { L["Show minimap button"], MinimapSelected, function(on) ns.SetMinimapButton(on) end,
@@ -746,6 +749,18 @@ function ns.ShowCharacterMenu(owner, key)
         -- Their professions, as the game's profession window shows them (Recipes.lua).
         local profs = root:CreateButton(L["Professions"], function() ns.ShowRecipes(key) end)
         if not (c.profs and next(c.profs)) then profs:SetEnabled(false) end
+        -- Which of them they're levelling: the rest get no skill-up hints (Professions.lua).
+        if c.profs and next(c.profs) then
+            local names = {}
+            for name in pairs(c.profs) do names[#names + 1] = name end
+            table.sort(names)
+            local levelling = root:CreateButton(L["Skill-ups"])
+            levelling:CreateTitle(L["Professions being levelled"])
+            for _, name in ipairs(names) do
+                levelling:CreateCheckbox(name, function() return not ns.NotLevelling(c, name) end,
+                    function() ns.SetLevelling(key, name, ns.NotLevelling(c, name)) end)
+            end
+        end
         -- The stats their upgrades are judged by: from talents, or the player's choice.
         local choices = ns.RoleChoices(c)
         if choices then
