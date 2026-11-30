@@ -716,6 +716,8 @@ function M.load(files)
     M.timers = {}
     M.delays = {} -- [timer function] = seconds, for telling long waits from short ones
     C_Timer = { After = function(seconds, fn)
+        -- The game's limit: 2^32 ms (a player's error, 2026-11-30).
+        if seconds * 1000 >= 4294967296 then error("C_Timer.After duration is too large", 2) end
         M.timers[#M.timers + 1] = fn
         M.delays[fn] = seconds
     end }

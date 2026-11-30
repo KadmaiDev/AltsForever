@@ -572,6 +572,30 @@ test("cooldown reminders: said in chat when one comes ready, and at login for th
     eq(readyLines(), "")
 end)
 
+test("cooldown reminders: a cooldown further off than the game's timers reach is waited for a day at a time", function()
+    local ns, c = studyStart()
+    runTimers() -- the login check
+    wow.timers = {}
+    -- As 1.14.2 could save one (read across GetTime's roll-over), arriving after the load's
+    -- repair; the timer refuses waits of 49.7 days or more.
+    c.cooldowns = { Tailoring = { Mooncloth = NOW + 4334225 } }
+    ns.WatchReady()
+    eq(#wow.timers, 1)
+    eq(wow.delays[wow.timers[1]], 86400, "a day")
+    -- The day's check says nothing and waits again.
+    wow.printed = {}
+    wow.now = NOW + 86400
+    runTimers()
+    eq(readyLines(), "")
+    eq(#wow.timers, 1, "waiting again")
+    eq(wow.delays[wow.timers[1]], 86400)
+    -- A near one is waited for exactly, as before.
+    wow.timers = {}
+    c.cooldowns.Tailoring.Mooncloth = wow.now + HOUR
+    ns.WatchReady()
+    eq(wow.delays[wow.timers[1]], HOUR + 1)
+end)
+
 test("cooldown reminders: one come ready but not yet said survives a new wait (Codex review)", function()
     local ns, c = studyStart()
     runTimers() -- the login check

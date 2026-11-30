@@ -996,6 +996,12 @@ end
 -- (`seen` nil) that check says them.
 local UNSAID_WAIT = 6
 
+-- C_Timer.After refuses a wait of 2^32 ms (49.7 days) or more, with an error each time
+-- (a player, 2026-11-30: a cooldown saved ~50 days away by 1.14.2 gave "duration is too
+-- large" 43 times, and stutter). A cooldown further off than a day is waited for a day at
+-- a time: the check then says nothing and sets the next wait.
+local MAX_WAIT = 86400
+
 function ns.WatchReady()
     readyTick = readyTick + 1
     if not (ns.CooldownNoticesOn() and C_Timer and C_Timer.After) then return end
@@ -1009,6 +1015,7 @@ function ns.WatchReady()
     local wait = soon and soon - now + 1
     if unsaid and not (wait and wait < UNSAID_WAIT) then wait = UNSAID_WAIT end
     if not wait then return end
+    if wait > MAX_WAIT then wait = MAX_WAIT end
     local tick = readyTick
     C_Timer.After(wait, function()
         if tick == readyTick then ns.CheckReady() end
