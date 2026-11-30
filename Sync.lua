@@ -380,7 +380,7 @@ local function Bare(name) return name:match("^(.-)%-[^%-]+$") or name end
 
 local function NotFoundName(text)
     if issecretvalue(text) or type(text) ~= "string" or type(ERR_CHAT_PLAYER_NOT_FOUND_S) ~= "string" then return nil end
-    notFound = notFound or ("^" .. ERR_CHAT_PLAYER_NOT_FOUND_S:gsub("%p", "%%%0"):gsub("%%%%s", "(.+)") .. "$")
+    notFound = notFound or ns.ArgPattern(ERR_CHAT_PLAYER_NOT_FOUND_S)
     return text:match(notFound)
 end
 

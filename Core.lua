@@ -273,6 +273,52 @@ local function KeepOnly(t, keyType, valueType)
     end
 end
 
+-- A game format string ("Requires %s (%d)") as a pattern capturing each argument, in any
+-- language: some number the placeholders (German "Benötigt %1$s (%2$d)", a player's PR
+-- #36), and could put them in another order ("%2$d ... %1$s"). Returns the pattern and
+-- `at`, which capture holds each argument (at[1] = the capture of the first). The one
+-- copy: Professions' and Upgrades' "Requires" lines, "Classes:", Sync's offline line.
+function ns.ArgPattern(fmt)
+    local out, at, pos, n = {}, {}, 1, 0
+    while true do
+        local s, e, index, kind = fmt:find("%%(%d*)%$?([sd])", pos)
+        if not s then break end
+        out[#out + 1] = (fmt:sub(pos, s - 1):gsub("%p", "%%%0"))
+        n = n + 1
+        at[tonumber(index) or n] = n
+        out[#out + 1] = kind == "d" and "(%d+)" or "(.+)"
+        pos = e + 1
+    end
+    out[#out + 1] = (fmt:sub(pos):gsub("%p", "%%%0"))
+    return "^" .. table.concat(out) .. "$", at
+end
+
+-- The game's string `name` as ArgPattern does it, or the English `fallback` when the game
+-- has none or it lacks one of its `args` arguments.
+function ns.GamePattern(name, fallback, args)
+    local fmt = _G[name]
+    if type(fmt) == "string" then
+        local pattern, at = ns.ArgPattern(fmt)
+        local whole = true
+        for i = 1, args do whole = whole and at[i] ~= nil end
+        if whole then return pattern, at end
+    end
+    return ns.ArgPattern(fallback)
+end
+
+local function Pick(i, a, b, c)
+    if i == 1 then return a elseif i == 2 then return b end
+    return c
+end
+
+-- A line's arguments (up to three) in the format string's order, whatever order the
+-- language writes them in; nil when the line doesn't match. Creates nothing.
+function ns.MatchArgs(text, pattern, at)
+    local a, b, c = text:match(pattern)
+    if a == nil then return nil end
+    return Pick(at[1] or 1, a, b, c), Pick(at[2] or 2, a, b, c), Pick(at[3] or 3, a, b, c)
+end
+
 -- GetTime() counts the PC's uptime in milliseconds in 32 bits, so it rolls over every 2^32 ms
 -- (49 days 17 h; WoWUIBugs #47): a cooldown started on the other side of it reads that much
 -- off (a player saw "50d 5h" on a 12 h cooldown, 2026-11-30). No cooldown comes near 24 days,

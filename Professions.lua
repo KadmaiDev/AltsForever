@@ -15,14 +15,9 @@ local TS = C_TradeSkillUI
 
 local RECIPE_CLASS = Enum.ItemClass and Enum.ItemClass.Recipe or 9
 
--- Turns the game's "Requires %s (%d)" into a pattern capturing profession and skill,
--- so it works in every language. Some clients number the placeholders (German:
--- "Benötigt %1$s (%2$d)"): the numbers go first, so they read as "%s" and "%d".
-local REQUIRES = "^" .. (ITEM_MIN_SKILL or "Requires %s (%d)")
-    :gsub("%%%d+%$", "%%")
-    :gsub("[%%%(%)%.%-%+%[%]%^%$%?%*]", "%%%0")
-    :gsub("%%%%s", "(.+)")
-    :gsub("%%%%d", "(%%d+)") .. "$"
+-- The game's "Requires %s (%d)" as a pattern capturing profession and skill, in every
+-- language (ns.ArgPattern, Core.lua).
+local REQUIRES, REQUIRES_AT = ns.GamePattern("ITEM_MIN_SKILL", "Requires %s (%d)", 2)
 
 -- Statuses, in the order they're listed.
 local KNOWN, CAN_LEARN, NEEDS_SKILL, NOT_SCANNED = 1, 2, 3, 4
@@ -1144,7 +1139,7 @@ local function ParseRecipe(tt, id, data)
     for i = 1, n do
         local text = LineText(tt, data, i)
         if not issecretvalue(text) and text then
-            local pr, lv = text:match(REQUIRES)
+            local pr, lv = ns.MatchArgs(text, REQUIRES, REQUIRES_AT)
             if pr then prof, req = pr, tonumber(lv) end
         end
     end
