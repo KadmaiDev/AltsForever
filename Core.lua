@@ -285,9 +285,12 @@ function ns.CooldownLeft(left)
     return left
 end
 
--- A ready time saved from such a reading (1.14.2 and before), put right.
-local function Unwrapped(at, now)
-    if at > now + WRAP / 2 then return math.floor(at - WRAP + 0.5) end
+-- A ready time saved from such a reading (1.14.2 and before), put right. `ref` is when the
+-- character was last seen or scanned: the reading was taken by then, so a real cooldown
+-- ends before ref + 24 days, however long ago that was (Codex review 2026-11-30: measured
+-- from the login, an alt left a few weeks kept its wrong time for good).
+local function Unwrapped(at, ref)
+    if at > ref + WRAP / 2 then return math.floor(at - WRAP + 0.5) end
     return at
 end
 
@@ -312,13 +315,14 @@ local function RepairChar(c)
         for prof, v in pairs(c.notLevelling) do if v ~= true then c.notLevelling[prof] = nil end end
         if next(c.notLevelling) == nil then c.notLevelling = nil end
     end
-    local now = time()
-    if c.hearthReady then c.hearthReady = Unwrapped(c.hearthReady, now) end
+    local ref = math.max(c.seen or 0, c.updated or 0)
+    if ref == 0 then ref = time() end
+    if c.hearthReady then c.hearthReady = Unwrapped(c.hearthReady, ref) end
     if c.cooldowns then
         KeepOnly(c.cooldowns, "string", "table")
         for prof, t in pairs(c.cooldowns) do
             KeepOnly(t, "string", "number")
-            for name, at in pairs(t) do t[name] = Unwrapped(at, now) end
+            for name, at in pairs(t) do t[name] = Unwrapped(at, ref) end
             if next(t) == nil then c.cooldowns[prof] = nil end
         end
         if next(c.cooldowns) == nil then c.cooldowns = nil end

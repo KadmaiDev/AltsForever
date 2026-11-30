@@ -677,4 +677,31 @@ test("cooldowns read across GetTime's roll-over: taken back, and saved ones put 
         eq(alt.cooldowns.Tailoring["Mooncloth Robe"], NOW + 2 * DAY, key)
         eq(alt.hearthReady, NOW + 600, key)
     end
+    -- An alt left for 30 days: still put right (it's ready by now), going by when they were
+    -- last seen, not by the login (Codex review).
+    saved = overviewAlts()
+    for _, key in ipairs(keys) do
+        local alt = saved.chars[key]
+        alt.seen, alt.updated = NOW, NOW - 60
+        alt.cooldowns = { Tailoring = { Mooncloth = math.floor(NOW + WRAP + 12 * HOUR + 0.5) } }
+        alt.hearthReady = math.floor(NOW + WRAP + 600 + 0.5)
+    end
+    ns = wow.load(FILES)
+    wow.now = NOW + 30 * DAY
+    wow.login(saved)
+    for _, key in ipairs(keys) do
+        local alt = saved.chars[key]
+        eq(alt.cooldowns.Tailoring.Mooncloth, NOW + 12 * HOUR, key)
+        eq(ns.CooldownCell(alt, wow.now), "|cff20ff20Ready|r", key)
+        eq(alt.hearthReady, NOW + 600, key)
+    end
+    -- With no time at all for the character, the login's.
+    saved = overviewAlts()
+    local alt = saved.chars[keys[1]]
+    alt.seen, alt.updated = nil, nil
+    alt.cooldowns = { Tailoring = { Mooncloth = math.floor(NOW + WRAP + 12 * HOUR + 0.5) } }
+    wow.load(FILES)
+    wow.now = NOW
+    wow.login(saved)
+    eq(alt.cooldowns.Tailoring.Mooncloth, NOW + 12 * HOUR, "no time saved")
 end)
