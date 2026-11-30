@@ -630,3 +630,78 @@ test("cooldown reminders: off says nothing and waits for nothing; on again start
     pageBox("Cooldown reminders").setSelected()
     eq(AltsForeverDB.cooldownNoticeOff, true)
 end)
+
+
+-- GetTime() rolls over every 2^32 ms (49 days 17 h): a cooldown started on the other side of
+-- it read that much too long (a player saw "50d 5h" on a 12 h cooldown, 2026-11-30).
+local WRAP = 4294967.296
+
+test("cooldowns read across GetTime's roll-over: taken back, and saved ones put right at load", function()
+    local ns, c = studyStart()
+    -- Recipe: seconds left, a roll-over too many.
+    tailoring(WRAP + 12 * HOUR)
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 12 * HOUR, "recipe")
+    -- Dedicated Study: started "after" now, by the roll-over.
+    wow.spellCooldowns[STUDY] = { wow.gameTime + WRAP - HOUR, 23 * HOUR }
+    ns.ScanStudy(c)
+    eq(c.cooldowns.Legacy["Dedicated Study"], NOW + 22 * HOUR, "spell")
+    -- Hearthstone, both ways.
+    wow.cooldowns[6948] = { wow.gameTime + WRAP - 600, 3600 }
+    ns.ScanHearth(c)
+    eq(c.hearthReady, NOW + 3000, "hearthstone")
+    local was = wow.gameTime
+    wow.gameTime = WRAP + 1000 -- the clock past a roll-over, the cooldown just after it
+    wow.cooldowns[6948] = { 1000 - 600, 3600 }
+    ns.ScanHearth(c)
+    wow.gameTime = was
+    eq(c.hearthReady, NOW + 3000, "the other way round")
+    -- Salt Shaker.
+    ns = shakerStart()
+    wow.cooldowns[SHAKER] = { wow.gameTime + WRAP - 600, 3 * DAY }
+    wow.login(overviewAlts())
+    eq(ns.char.cooldowns.Leatherworking["Salt Shaker"], NOW + 3 * DAY - 600, "item")
+    -- Saved by 1.14.2: put right at load, on every character; good times untouched.
+    local saved = overviewAlts()
+    local keys = {}
+    for key, alt in pairs(saved.chars) do
+        keys[#keys + 1] = key
+        alt.cooldowns = { Tailoring = { Mooncloth = math.floor(NOW + WRAP + 12 * HOUR + 0.5), ["Mooncloth Robe"] = NOW + 2 * DAY } }
+        alt.hearthReady = math.floor(NOW + WRAP + 600 + 0.5)
+    end
+    ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login(saved)
+    for _, key in ipairs(keys) do
+        local alt = saved.chars[key]
+        eq(alt.cooldowns.Tailoring.Mooncloth, NOW + 12 * HOUR, key)
+        eq(alt.cooldowns.Tailoring["Mooncloth Robe"], NOW + 2 * DAY, key)
+        eq(alt.hearthReady, NOW + 600, key)
+    end
+    -- An alt left for 30 days: still put right (it's ready by now), going by when they were
+    -- last seen, not by the login (Codex review).
+    saved = overviewAlts()
+    for _, key in ipairs(keys) do
+        local alt = saved.chars[key]
+        alt.seen, alt.updated = NOW, NOW - 60
+        alt.cooldowns = { Tailoring = { Mooncloth = math.floor(NOW + WRAP + 12 * HOUR + 0.5) } }
+        alt.hearthReady = math.floor(NOW + WRAP + 600 + 0.5)
+    end
+    ns = wow.load(FILES)
+    wow.now = NOW + 30 * DAY
+    wow.login(saved)
+    for _, key in ipairs(keys) do
+        local alt = saved.chars[key]
+        eq(alt.cooldowns.Tailoring.Mooncloth, NOW + 12 * HOUR, key)
+        eq(ns.CooldownCell(alt, wow.now), "|cff20ff20Ready|r", key)
+        eq(alt.hearthReady, NOW + 600, key)
+    end
+    -- With no time at all for the character, the login's.
+    saved = overviewAlts()
+    local alt = saved.chars[keys[1]]
+    alt.seen, alt.updated = nil, nil
+    alt.cooldowns = { Tailoring = { Mooncloth = math.floor(NOW + WRAP + 12 * HOUR + 0.5) } }
+    wow.load(FILES)
+    wow.now = NOW
+    wow.login(saved)
+    eq(alt.cooldowns.Tailoring.Mooncloth, NOW + 12 * HOUR, "no time saved")
+end)
