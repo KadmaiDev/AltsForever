@@ -1,3 +1,7 @@
+## Alts Forever 1.14.3
+
+- **Cooldowns 49 days too long:** a cooldown on the character you're playing could show about 50 days left ("50d 5h" on a 12-hour cooldown). The game's cooldown clock restarts every 49.7 days of PC uptime, and readings across that restart are now put right, for profession cooldowns, the Salt Shaker, Dedicated Study and the hearthstone. Times already saved wrong are corrected the next time you log in. Thanks to the player who reported it.
+
 ## Alts Forever 1.14.2
 
 - **Cooldown reminders:** a line in chat when one of your characters' cooldowns comes ready (profession cooldowns, the Salt Shaker, Dedicated Study), and at login for any that came ready while you were away. Turn it off under Extras on the Options page, or with `/af cooldowns off`.

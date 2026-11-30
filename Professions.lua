@@ -596,6 +596,7 @@ local function ReadCooldowns()
     local changed = false
     for id, name in pairs(cdIDs) do
         local ok, left = pcall(get, id)
+        if ok and not issecretvalue(left) and type(left) == "number" then left = ns.CooldownLeft(left) end
         local had = t and t[name]
         -- A failed call, a secret or anything but a number or nil says nothing: what's
         -- stored stays.
@@ -690,7 +691,7 @@ function ns.ScanItemCooldowns(c)
             local t = c.cooldowns and c.cooldowns[prof]
             local had = t and t[name]
             local ready = 0
-            if start > 0 and duration > 2 then ready = floor(now + start + duration - GetTime() + 0.5) end
+            if start > 0 and duration > 2 then ready = floor(now + ns.CooldownLeft(start + duration - GetTime()) + 0.5) end
             if ready > now then
                 if not had or had < ready - 60 or had > ready + 60 then
                     if not t then
@@ -745,7 +746,7 @@ function ns.ScanStudy(c)
     if start > 0 and duration > 60 then -- a 23 h cooldown; shorter is the global cooldown or a glitch
         local ok, name = pcall(C_Spell.GetSpellName, STUDY)
         if not ok or issecretvalue(name) or type(name) ~= "string" or name == "" then return false end
-        local ready = floor(now + start + duration - GetTime() + 0.5)
+        local ready = floor(now + ns.CooldownLeft(start + duration - GetTime()) + 0.5)
         if ready <= now then return false end
         local had = t and t[name]
         if had and had >= ready - 60 and had <= ready + 60 then return false end -- steady readings drift

@@ -273,6 +273,24 @@ local function KeepOnly(t, keyType, valueType)
     end
 end
 
+-- GetTime() counts the PC's uptime in milliseconds in 32 bits, so it rolls over every 2^32 ms
+-- (49 days 17 h; WoWUIBugs #47): a cooldown started on the other side of it reads that much
+-- off (a player saw "50d 5h" on a 12 h cooldown, 2026-11-30). No cooldown comes near 24 days,
+-- so seconds left further off than that are taken back by one roll-over.
+local WRAP = 4294967.296
+
+function ns.CooldownLeft(left)
+    if left > WRAP / 2 then return left - WRAP end
+    if left < -WRAP / 2 then return left + WRAP end
+    return left
+end
+
+-- A ready time saved from such a reading (1.14.2 and before), put right.
+local function Unwrapped(at, now)
+    if at > now + WRAP / 2 then return math.floor(at - WRAP + 0.5) end
+    return at
+end
+
 local function RepairChar(c)
     for field, kind in pairs(CHAR_FIELDS) do
         if c[field] ~= nil and type(c[field]) ~= kind then c[field] = nil end
@@ -294,10 +312,13 @@ local function RepairChar(c)
         for prof, v in pairs(c.notLevelling) do if v ~= true then c.notLevelling[prof] = nil end end
         if next(c.notLevelling) == nil then c.notLevelling = nil end
     end
+    local now = time()
+    if c.hearthReady then c.hearthReady = Unwrapped(c.hearthReady, now) end
     if c.cooldowns then
         KeepOnly(c.cooldowns, "string", "table")
         for prof, t in pairs(c.cooldowns) do
             KeepOnly(t, "string", "number")
+            for name, at in pairs(t) do t[name] = Unwrapped(at, now) end
             if next(t) == nil then c.cooldowns[prof] = nil end
         end
         if next(c.cooldowns) == nil then c.cooldowns = nil end
