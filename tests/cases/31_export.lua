@@ -8,11 +8,12 @@ function exportStart(realms)
     wow.now = NOW
     wow.money = 1234
     wow.profs = { { "Engineering", 107 }, { "Mining", 99 } }
+    wow.skillLineNames[185] = "Cooking" -- First Aid's name not given: the export's own
     if realms then wow.player.realm = "ClassicBetaPvE2" end
     wow.login({ v = 2, legacyPool = 16, chars = {
         ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { level = 30, xp = 2500, xpMax = 10000, rested = 16800,
             resting = true, updated = NOW - 3 * HOUR, money = 3121005, zone = "Moonglade",
-            profs = { Herbalism = 160, Alchemy = 155 }, prof1 = "Herbalism", prof2 = "Alchemy",
+            profs = { Herbalism = 160, Alchemy = 155, Cooking = 75, Fishing = 120 }, prof1 = "Herbalism", prof2 = "Alchemy",
             mail = {}, mailExpires = NOW + 2 * DAY + 4 * HOUR, played = 2 * DAY + 5 * HOUR,
             wellRested = 3, legacySpent = 3, realm = realms and "ClassicBetaPvP" or nil }),
         ["Low"] = alt("Low", "ROGUE", { level = 12, money = 500, updated = NOW - 2 * DAY,
@@ -30,7 +31,7 @@ test("the export lists every character as readable lines: only what's known, no 
         .. "\n"
         .. "Aldric · Mage · Level 24 (57%) · Rested 0% · 12s 34c · Engineering 107, Mining 99 · Durotar · Playing now\n"
         .. "Tarn Moon · Druid · Level 30 (25%) · Rested 168% · Well Rested 3/5 · Legacy 3/16 · 312g 10s 5c"
-        .. " · Herbalism 160, Alchemy 155 · Mail expires in 2d 4h · Moonglade · Played 2d 5h · Last seen 3h ago\n"
+        .. " · Herbalism 160, Alchemy 155 · Cooking 75, Fishing 120 · Mail expires in 2d 4h · Moonglade · Played 2d 5h · Last seen 3h ago\n"
         .. "Low · Rogue · Level 12 · 5s · Last seen 2d ago\n"
         .. "\n"
         .. "Total gold: 312g 27s 39c\n"
@@ -44,13 +45,14 @@ test("for spreadsheets: a header row and tab-separated columns, numbers as numbe
     for line in (ns.ExportText("tabs") .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
     eq(#lines, 4)
     eq(lines[1], table.concat({ "Character", "Class", "Level", "XP", "Rested", "Well Rested", "Legacy spent",
-        "Legacy to spend", "Gold", "Profession", "Skill", "Profession", "Skill", "Mail expires", "Zone",
+        "Legacy to spend", "Gold", "Profession", "Skill", "Profession", "Skill", "Cooking", "First Aid", "Fishing",
+        "Mail expires", "Zone",
         "Played (hours)", "Last seen" }, "\t"))
     eq(lines[2], table.concat({ "Aldric", "Mage", "24", "57%", "0%", "", "", "", "0.12", "Engineering", "107",
-        "Mining", "99", "", "Durotar", "", When(NOW) }, "\t"))
+        "Mining", "99", "", "", "", "", "Durotar", "", When(NOW) }, "\t"))
     eq(lines[3], table.concat({ "Tarn Moon", "Druid", "30", "25%", "168%", "3", "3", "13", "312.10", "Herbalism",
-        "160", "Alchemy", "155", When(NOW + 2 * DAY + 4 * HOUR), "Moonglade", "53", When(NOW - 3 * HOUR) }, "\t"))
-    eq(lines[4], table.concat({ "Low", "Rogue", "12", "", "", "", "", "", "0.05", "", "", "", "", "", "", "",
+        "160", "Alchemy", "155", "75", "", "120", When(NOW + 2 * DAY + 4 * HOUR), "Moonglade", "53", When(NOW - 3 * HOUR) }, "\t"))
+    eq(lines[4], table.concat({ "Low", "Rogue", "12", "", "", "", "", "", "0.05", "", "", "", "", "", "", "", "", "", "",
         When(NOW - 2 * DAY) }, "\t"), "a blank cell for anything not known")
 end)
 
@@ -70,11 +72,11 @@ test("the export as a Markdown table: readable values, a table per ruleset and f
     local ns = exportStart()
     eq(ns.ExportText("markdown"), "Alts Forever · " .. When(NOW) .. "\n"
         .. "\n"
-        .. "| Character | Class | Level | XP | Rested | Well Rested | Legacy | Gold | Professions | Mail expires | Zone | Played | Last seen |\n"
-        .. "|---|---|--:|--:|--:|:-:|:-:|--:|---|---|---|--:|---|\n"
-        .. "| Aldric | Mage | 24 | 57% | 0% |  |  | 12s 34c | Engineering 107, Mining 99 |  | Durotar |  | Playing now |\n"
-        .. "| Tarn Moon | Druid | 30 | 25% | 168% | 3/5 | 3/16 | 312g 10s 5c | Herbalism 160, Alchemy 155 | 2d 4h | Moonglade | 2d 5h | 3h ago |\n"
-        .. "| Low | Rogue | 12 |  |  |  |  | 5s |  |  |  |  | 2d ago |\n"
+        .. "| Character | Class | Level | XP | Rested | Well Rested | Legacy | Gold | Professions | Secondary professions | Mail expires | Zone | Played | Last seen |\n"
+        .. "|---|---|--:|--:|--:|:-:|:-:|--:|---|---|---|---|--:|---|\n"
+        .. "| Aldric | Mage | 24 | 57% | 0% |  |  | 12s 34c | Engineering 107, Mining 99 |  |  | Durotar |  | Playing now |\n"
+        .. "| Tarn Moon | Druid | 30 | 25% | 168% | 3/5 | 3/16 | 312g 10s 5c | Herbalism 160, Alchemy 155 | Cooking 75, Fishing 120 | 2d 4h | Moonglade | 2d 5h | 3h ago |\n"
+        .. "| Low | Rogue | 12 |  |  |  |  | 5s |  |  |  |  |  | 2d ago |\n"
         .. "\n"
         .. "Total gold: 312g 27s 39c\n"
         .. "\n"
