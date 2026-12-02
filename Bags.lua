@@ -277,6 +277,12 @@ function ns.BagSpace(c, which)
     return free, total
 end
 
+-- The overview's Bags/Bank sort: all slots, then free ones, as one number; nil unknown.
+function ns.BagSizeSort(c, which)
+    local free, total = ns.BagSpace(c, which)
+    return free and total * 10000 + free
+end
+
 -- Bag slots 1-4 with no bag in them, for a character whose bags are known.
 function ns.EmptyBagSlots(c)
     local layout = c and c.layout

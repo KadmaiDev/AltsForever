@@ -328,9 +328,10 @@ local SORTS = {
     firstaid = { value = function(_, c) return ns.LineSkill(c, 129) end },
     fishing = { value = function(_, c) return ns.LineSkill(c, 356) end },
     mail = { up = true, value = function(_, c) return c.mailExpires end },
-    -- Fewest free slots first: who needs to clear out.
-    bags = { up = true, value = function(_, c) return (ns.BagSpace(c, "bags")) end },
-    bank = { up = true, value = function(_, c) return (ns.BagSpace(c, "bank")) end },
+    -- The smallest bags first, fewest free breaking ties: who to send replaced bags to
+    -- (a player, 2026-12-02: by free space the order changed with every loot).
+    bags = { up = true, value = function(_, c) return ns.BagSizeSort(c, "bags") end },
+    bank = { up = true, value = function(_, c) return ns.BagSizeSort(c, "bank") end },
     -- The most cooldowns ready first, then the soonest ready.
     cooldowns = { up = true, value = function(_, c, now) return ns.CooldownSortValue(c, now) end },
     zone = { up = true, value = function(_, c) return c.zone end },
