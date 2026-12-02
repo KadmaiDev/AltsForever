@@ -353,3 +353,15 @@ test("set bonus: a piece count learnt from a hovered item refreshes a cached cra
     runTimers()
     eq(gloves:IsShown(), false, "the list worked out again with the count now known")
 end)
+
+test("set bonus: an item worse on its stats that brings a bonus says so, without arrows, and isn't on the anvils", function()
+    -- Chest, legs and helm of the set worn, Warder's Gauntlet on the hands: the set's own
+    -- gauntlets (13.5 against 18) bring back the 4 piece heal on block, which has no number.
+    local ns, items = sbStart({ [1] = "helm", [5] = "chest", [7] = "legs", [10] = "warder" })
+    eq(upHover(7004, items.gauntlets, sbTip("Stronghold Gauntlets", 3)), "[WARRIOR]Vesp Ash = Hands · adds set bonus")
+    local c = AltsForeverDB.chars["Vesp Ash"]
+    c.crafts = { Blacksmithing = { [7004] = "stronghold gauntlets" } }
+    eq(#ns.CraftableUpgrades(10, nil, c, "Vesp Ash"), 0, "not an upgrade: not offered")
+    -- Worse and bringing nothing: still no row.
+    eq(upHover(7012, items.plain), "")
+end)

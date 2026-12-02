@@ -987,9 +987,12 @@ local function SetChange(c, w, newSet, a, b)
 end
 
 -- What a row says about a set bonus: "gain" (the item brings one), "lose" (it costs one,
--- and is an upgrade all the same) or "held" (it would be an upgrade, but the bonus it
--- costs is worth more). `plain`: no colour of its own (inside a greyed row).
-local SET_WORDS = { gain = L["adds set bonus"], lose = L["loses set bonus"], held = L["set bonus worth more"] }
+-- and is an upgrade all the same), "held" (it would be an upgrade, but the bonus it
+-- costs is worth more) or "only" (no upgrade, but it brings a bonus: shown without
+-- arrows, the other way round from "lose"; owner 2026-12-02). `plain`: no colour of its
+-- own (inside a greyed row).
+local SET_WORDS = { gain = L["adds set bonus"], lose = L["loses set bonus"], held = L["set bonus worth more"],
+    only = L["adds set bonus"] }
 function ns.SetNote(note, plain)
     local words = SET_WORDS[note]
     if not words then return "" end
@@ -1074,8 +1077,8 @@ end
 -- For one character: the gain, as a % of the score of everything they wear (NEW if nothing
 -- they wear scores yet), whether the slot is empty, the level they can wear it from if
 -- that's above theirs, the slot it does best in, true if they haven't trained its
--- weapon or armour skill, and what a set bonus has to do with it ("gain", "lose" or "held",
--- see ns.SetNote; with "held" the gain is 0 or less); nil if it's no upgrade for them, false
+-- weapon or armour skill, and what a set bonus has to do with it ("gain", "lose", "held" or
+-- "only", see ns.SetNote; with "held" and "only" the gain is 0 or less); nil if it's no upgrade for them, false
 -- if some of their gear isn't loaded yet. Against the whole gear score, not the item it
 -- replaces: low-level gear often has only armour, which scores next to nothing, so +1
 -- Agility over it read as +583% (the owner's report, 2026-10-16).
@@ -1155,6 +1158,11 @@ local function Compare(c, info, link)
     local at = need > level and need or nil
     -- Better on its stats, but the set bonus it would cost is worth more: said, not hidden.
     if best and best <= 0 and bestNote == "held" then return best, false, at, bestSlot, nil, "held" end
+    -- Worse on its stats, but it brings a set bonus (one there's no number for, or one not
+    -- worth the stats it costs): said too, without arrows (owner 2026-12-02).
+    if best and best <= 0 and bestNote == "gain" and not empty then
+        return best, false, at, bestSlot, not at and Untrained(c, info) or nil, "only"
+    end
     -- Any real gain shows, the small ones as one arrow (a 1% cut-off hid valid boots and
     -- capes on a level 16 alt, the owner's report 2026-10-16).
     if not best or (best <= 0 and not empty) then return nil end -- anything beats an empty slot
@@ -1222,7 +1230,7 @@ local function Build(info, link, onlyYou, recipeID, tt, data)
             if gain then
                 rows = rows + 1
                 rowKey[rows], rowGain[rows] = key, gain
-                local text = SlotName(info.loc) .. " · " .. ns.GainLabel(gain, empty)
+                local text = set == "only" and SlotName(info.loc) or SlotName(info.loc) .. " · " .. ns.GainLabel(gain, empty)
                 if set == "held" then
                     text = GREY .. SlotName(info.loc) .. ns.SetNote(set) .. "|r"
                 elseif at then
@@ -1426,7 +1434,7 @@ function ns.CraftableUpgrades(slot, out, who, whoKey)
                             local gain, empty, at, best, train, set = Compare(me, info, link)
                             if gain == false then
                                 pending = true
-                            elseif gain and set ~= "held" then -- what a set bonus outweighs isn't offered
+                            elseif gain and set ~= "held" and set ~= "only" then -- upgrades only
                                 out[#out + 1] = { id = id, link = link, gain = gain, empty = empty, at = at, slot = best,
                                     train = train, set = set, boe = info.bind == BIND_ON_EQUIP, key = key, prof = prof }
                             end
