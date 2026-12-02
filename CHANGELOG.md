@@ -1,3 +1,12 @@
+## Alts Forever 1.15.0
+
+- **Set bonuses in upgrades:** upgrades now weigh the set bonuses an item would bring or cost. An item that would break a set bonus says "loses set bonus" in orange, and one whose stats gain less than the bonus it costs says "set bonus worth more" in grey and isn't offered on the character sheet's anvils. A set piece that completes a bonus says "adds set bonus", without arrows if it's worse on its stats. Common stat bonuses (armor, defense, stats, attack and spell power, crit, hit and the like) count towards the score on English clients; other bonuses, such as procs, are named but not scored. Piece counts the game hides while you wear a set are learnt as you see the set's items and remembered.
+- **Character window in EllesmereUI's look:** with EllesmereUI, the character window now matches its character sheet: item levels on each slot, the equipped item level at the top, an eye in the title bar to hide them, Character, Reputation and Skills as tabs along the bottom (or down the side if you use its "Use Side Tabs"), professions down the side, and flat Reputation and Skills lists with skill bars in its bar colour. The game's look is unchanged.
+- **Secondary professions in the export:** Cooking, First Aid and Fishing are now in every export format.
+- **Recipe tooltips on German and other clients:** clients that number the parts of the game's "Requires" line (German "Benötigt %1$s (%2$d)") showed no Known / Can learn / Needs skill lines on recipes, and upgrades ignored profession requirements. Both now read it.
+- **Fixes:** the overview's group +/- is no longer cut off at the window's edge, the numbers on the character window's bars sit in the middle again, and a cooldown reminder far in the future no longer asks the game for a timer it refuses.
+- **For addon authors:** API version 2 adds `AltsForever.Characters()`, `AltsForever.Character(name)` and `AltsForever.CountOn(name, itemID)`. See the README.
+
 ## Alts Forever 1.14.3
 
 - **Cooldowns 49 days too long:** a cooldown on the character you're playing could show about 50 days left ("50d 5h" on a 12-hour cooldown). The game's cooldown clock restarts every 49.7 days of PC uptime, and readings across that restart are now put right, for profession cooldowns, the Salt Shaker, Dedicated Study and the hearthstone. Times already saved wrong are corrected the next time you log in. Thanks to the player who reported it.
