@@ -797,9 +797,27 @@ local function Remember(set)
     ns.db.setSteps[set.name] = table.concat(parts, ",")
 end
 
+-- What's known of a set changed (a piece count learnt or narrowed, a bonus first seen):
+-- everything scored from it is out of date. The version moves at once, so cached lists are
+-- worked out again when next used; open windows are told a frame later, never from inside
+-- the scoring that read the lines (peer review 2026-12-02: the character sheet's and
+-- character window's craftable lists kept the old answer).
+local setsSoon = false
+local function SetsRefresh()
+    setsSoon = false
+    if ns.CharacterSheetChanged then ns.CharacterSheetChanged() end
+    if ns.CharacterWindowChanged then ns.CharacterWindowChanged() end
+end
+local function SetsChanged()
+    version = version + 1
+    if setsSoon or not (C_Timer and C_Timer.After) then return end
+    setsSoon = true
+    C_Timer.After(0, SetsRefresh)
+end
+
 -- The set a tooltip's lines describe, or nil. Adds what these lines say to what's known.
 local function ReadSet(lines)
-    local set, worn, left, index, learnt = nil, 0, 0, 0, false
+    local set, worn, left, index, learnt, changed = nil, 0, 0, 0, false, false
     for i = 1, #lines do
         local text = Plain(lines[i].leftText)
         if type(text) == "string" then
@@ -825,14 +843,18 @@ local function ReadSet(lines)
                     if b.text ~= words then
                         b.text = words
                         b.key, b.amount = ReadBonus(words)
+                        changed = true
                     end
                     if held then
-                        if not b.most or worn < b.most then b.most = worn end
+                        if not b.most or worn < b.most then
+                            b.most = worn
+                            changed = true
+                        end
                     else
                         at = tonumber(at)
                         if at and b.at ~= at then
                             b.at = at
-                            learnt = true
+                            learnt, changed = true, true
                         end
                     end
                 elseif index == 0 and left > 0 then
@@ -848,8 +870,31 @@ local function ReadSet(lines)
     if set then
         Narrow(set)
         if learnt then Remember(set) end
+        if changed then SetsChanged() end
     end
     return set
+end
+
+-- Whether a set has a bonus whose piece count isn't known yet.
+local function Unsure(set)
+    for _, b in ipairs(set.bonuses) do
+        if not b.at and b.lo ~= b.hi then return true end
+    end
+    return false
+end
+
+-- The player's gear changed: a worn piece's tooltip counts the pieces the player wears, so
+-- with one more or fewer it may now show a piece count it hid (wearing all four of a set,
+-- a bonus held reads "Set: ..."; with three, "(4) Set: ..."). The worn items of sets still
+-- unsure are read again when next needed (peer review 2026-12-02); sets fully known, and
+-- items in none, are kept.
+function ns.ForgetUnsureSets()
+    for link, set in pairs(wornSets) do
+        if set and Unsure(set) then
+            wornSets[link] = nil
+            wornCount = wornCount - 1
+        end
+    end
 end
 
 -- The set a worn item belongs to, or false. Its tooltip is built once per link; once the

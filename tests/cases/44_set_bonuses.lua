@@ -275,3 +275,81 @@ test("set bonus: a client that writes the set lines in another order is read the
     eq(upHover(7010, items.warder), "[WARRIOR]Vesp Ash = Hands · set bonus worth more")
     wow.strings = nil
 end)
+
+test("set bonus: in one session, a piece count shown once the player wears fewer, and a cached craftable list, follow", function()
+    -- Guard's Plate: four pieces, bonuses at 2 and 4. Wearing all four the tooltips hide both
+    -- counts; with three, the 4 piece one shows its count.
+    local pieces = { "Guard's Helm", "Guard's Chest", "Guard's Legs", "Guard's Gloves" }
+    local bonuses = { { 2, "+100 Armor." }, { 4, "+20 Stamina." } }
+    local ns = wow.load(FILES)
+    local ids = { [1] = 7201, [5] = 7202, [7] = 7203, [10] = 7204 }
+    local names = { [1] = "Guard's Helm", [5] = "Guard's Chest", [7] = "Guard's Legs", [10] = "Guard's Gloves" }
+    local locs = { [1] = "INVTYPE_HEAD", [5] = "INVTYPE_CHEST", [7] = "INVTYPE_LEGS", [10] = "INVTYPE_HAND" }
+    local gear = {}
+    for slot, id in pairs(ids) do
+        gear[slot] = wow.item(id, names[slot], { sub = 4, loc = locs[slot], level = 40,
+            stats = { ITEM_MOD_STAMINA_SHORT = 10 }, tip = sbTip(names[slot], 4, "Guard's Plate", pieces, bonuses) })
+    end
+    local heavy = wow.item(7011, "Heavy Gauntlets", { sub = 4, loc = "INVTYPE_HAND", level = 35,
+        stats = { ITEM_MOD_STAMINA_SHORT = 20 } })
+    local function Wear(worn, slots)
+        for slot, id in pairs(ids) do
+            wow.itemTips[id] = sbTip(names[slot], worn, "Guard's Plate", pieces, bonuses)
+            local on = slots[slot]
+            wow.gearLinks[slot], wow.inventory[slot] = on and gear[slot] or nil, on and id or nil
+        end
+    end
+    wow.player.class = "WARRIOR"
+    wow.stats.level = 45
+    Wear(4, { [1] = true, [5] = true, [7] = true, [10] = true })
+    local worn = {}
+    for slot, link in pairs(gear) do worn[slot] = link end -- the scan changes the saved table
+    wow.login({ v = 2, chars = { ["Aldric"] = alt("Aldric", "WARRIOR", { level = 45, role = "tank", gear = worn,
+        crafts = { Blacksmithing = { [7011] = "heavy gauntlets" } } }) } })
+    -- All four worn: the 4 piece count is hidden, so nothing is claimed; the gloves' anvil
+    -- on the character window offers the Heavy Gauntlets.
+    eq(upHover(7011, heavy), "[WARRIOR]Aldric = Hands · ^^^")
+    ns.ShowCharacter("Aldric")
+    local gloves = ns.CharacterPage("character").slots[10].craft
+    eq(gloves:IsShown(), true, "offered while the bonus can't be told")
+    -- The helm comes off: the worn pieces' tooltips now show "(4) Set: +20 Stamina.".
+    Wear(3, { [5] = true, [7] = true, [10] = true })
+    wow.fire("PLAYER_EQUIPMENT_CHANGED", 1, true)
+    runTimers()
+    -- Back on: hidden again, but the count was learnt from the gear change, the same session.
+    Wear(4, { [1] = true, [5] = true, [7] = true, [10] = true })
+    wow.fire("PLAYER_EQUIPMENT_CHANGED", 1, false)
+    runTimers()
+    eq(AltsForeverDB.setSteps["Guard's Plate"], "0,4")
+    eq(upHover(7011, heavy), "[WARRIOR]Aldric = Hands · set bonus worth more")
+    eq(gloves:IsShown(), false, "the open window's list follows: no longer offered")
+end)
+
+test("set bonus: a piece count learnt from a hovered item refreshes a cached craftable list", function()
+    local pieces = { "Guard's Helm", "Guard's Chest", "Guard's Legs", "Guard's Gloves" }
+    local bonuses = { { 2, "+100 Armor." }, { 4, "+20 Stamina." } }
+    local ns = wow.load(FILES)
+    local gear = {}
+    local list = { { 1, 7201, "Guard's Helm", "INVTYPE_HEAD" }, { 5, 7202, "Guard's Chest", "INVTYPE_CHEST" },
+        { 7, 7203, "Guard's Legs", "INVTYPE_LEGS" }, { 10, 7204, "Guard's Gloves", "INVTYPE_HAND" } }
+    for _, p in ipairs(list) do
+        gear[p[1]] = wow.item(p[2], p[3], { sub = 4, loc = p[4], level = 40, stats = { ITEM_MOD_STAMINA_SHORT = 10 },
+            tip = sbTip(p[3], 4, "Guard's Plate", pieces, bonuses) })
+        wow.gearLinks[p[1]], wow.inventory[p[1]] = gear[p[1]], p[2]
+    end
+    -- Another character's spare helm, as the player sees it: the same set, both counts shown
+    -- (its tooltip as the game wrote it for someone wearing none).
+    local spare = wow.item(7299, "Guard's Spare Helm", { sub = 4, loc = "INVTYPE_HEAD", level = 40,
+        stats = { ITEM_MOD_STAMINA_SHORT = 1 }, tip = sbTip("Guard's Spare Helm", 0, "Guard's Plate", pieces, bonuses) })
+    wow.item(7011, "Heavy Gauntlets", { sub = 4, loc = "INVTYPE_HAND", level = 35, stats = { ITEM_MOD_STAMINA_SHORT = 20 } })
+    wow.player.class = "WARRIOR"
+    wow.stats.level = 45
+    wow.login({ v = 2, chars = { ["Aldric"] = alt("Aldric", "WARRIOR", { level = 45, role = "tank", gear = gear,
+        crafts = { Blacksmithing = { [7011] = "heavy gauntlets" } } }) } })
+    ns.ShowCharacter("Aldric")
+    local gloves = ns.CharacterPage("character").slots[10].craft
+    eq(gloves:IsShown(), true)
+    wow.hover(GameTooltip, 7299, sbTip("Guard's Spare Helm", 0, "Guard's Plate", pieces, bonuses), spare)
+    runTimers()
+    eq(gloves:IsShown(), false, "the list worked out again with the count now known")
+end)

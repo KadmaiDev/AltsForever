@@ -104,7 +104,10 @@ function ns.StartGear()
             C_Timer.After(2, Retry)
         end
         -- Upgrades depend on the links only, not on durability ticks.
-        if changed and ns.UpgradesChanged then ns.UpgradesChanged() end
+        if changed then
+            if ns.ForgetUnsureSets then ns.ForgetUnsureSets() end
+            if ns.UpgradesChanged then ns.UpgradesChanged() end
+        end
         if ns.CharacterWindowChanged then ns.CharacterWindowChanged() end
     end
     Retry = function()
