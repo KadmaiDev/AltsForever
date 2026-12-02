@@ -921,6 +921,50 @@ local function MakeTab(f, i)
     return tab
 end
 
+-- EllesmereUI's look: text tabs along the bottom, as on its own character sheet (owner's
+-- choice, 2026-12-02): the pages, then Professions, whose professions stay icon tabs down
+-- the side on that page only (any number of them fits there). Made with the window, while
+-- hidden; none if its API can't style tabs (the side tabs as in the game's look then).
+local BOTTOM_TAB_H, BOTTOM_TAB_MIN = 32, 90
+local function MakeBottomTabs(f)
+    if not Flat() then return end
+    local defs = {}
+    for _, def in ipairs(ns.SHEETS or {}) do defs[#defs + 1] = { def.id, def.label } end
+    defs[#defs + 1] = { "professions", L["Professions"] }
+    local tabs, prev = {}, nil
+    for i, def in ipairs(defs) do
+        local ok, tab = pcall(CreateFrame, "Button", nil, f, "PanelTabButtonTemplate")
+        if not ok then tab = CreateFrame("Button", nil, f) end
+        tab:SetText(def[2])
+        if not ns.SkinTab(tab) then
+            tab:Hide()
+            for _, made in ipairs(tabs) do made:Hide() end
+            return
+        end
+        tab.sheet = def[1] ~= "professions" and def[1] or nil
+        tab:SetScript("OnClick", function(self) TabClick(self, "LeftButton", true) end)
+        local fs = tab.Text or (tab.GetFontString and tab:GetFontString())
+        local w = type(fs) == "table" and fs.GetStringWidth and fs:GetStringWidth()
+        if type(w) ~= "number" or issecretvalue(w) then w = 0 end
+        tab:SetSize(max(BOTTOM_TAB_MIN, w + 36), BOTTOM_TAB_H)
+        if prev then
+            tab:SetPoint("LEFT", prev, "RIGHT", 1, 0)
+        else
+            tab:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 14, -1)
+        end
+        tabs[i], prev = tab, tab
+    end
+    f.bottomTabs = tabs
+end
+
+local function ShowBottomTabs(hasProfessions)
+    for _, tab in ipairs(frame.bottomTabs) do
+        local professions = tab.sheet == nil
+        tab:SetShown(not professions or hasProfessions)
+        tab:SetChecked(shownSheet == (tab.sheet or "professions"))
+    end
+end
+
 -- The tabs down the right edge: the character window's pages (Sheets.lua), then a gap and
 -- one per profession. Returns the professions' list (ns.RecipeTabs).
 -- Also notes in frame.tabsBottom how far down the tabs reach, so the window can be made at
@@ -944,14 +988,18 @@ local function ShowTabs(c)
         end
         tab:Show()
     end
-    for _, def in ipairs(ns.SHEETS or {}) do
+    -- With the bottom tabs (EllesmereUI's look) the side holds only the professions, on
+    -- their page.
+    local bottomTabs = frame.bottomTabs
+    if bottomTabs then ShowBottomTabs(#list > 0) end
+    for _, def in ipairs(bottomTabs and {} or ns.SHEETS or {}) do
         local tab = frame.tabs[n + 1] or MakeTab(frame, n + 1)
         tab.sheet, tab.prof, tab.label = def.id, nil, def.label
         tab.icon:SetTexture(def.icon(c) or QUESTION)
         tab:SetChecked(shownSheet == def.id)
         Place(tab)
     end
-    for i, p in ipairs(list) do
+    for i, p in ipairs((bottomTabs and shownSheet ~= "professions") and {} or list) do
         local tab = frame.tabs[n + 1] or MakeTab(frame, n + 1)
         local _, icon = Art(p.name)
         tab.sheet, tab.prof, tab.label = nil, p.name, p.name
@@ -1221,6 +1269,7 @@ local function CreateWindow()
         page:Hide()
         sheetPages[def.id] = page
     end
+    MakeBottomTabs(f)
     ns.GamepadWindow(f)
     ns.ScaleWindow(f)
 end
