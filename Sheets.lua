@@ -846,6 +846,31 @@ local FADE_MASK = "Interface\\AddOns\\" .. ADDON .. "\\media\\fade.tga"
 
 -- The game's look: the class's own backdrop behind the facts, as the game draws behind its
 -- stats (UI-Character-Info-<CLASS>-BG, CharacterFrame.lua; owner 2026-12-02), above the copper.
+-- The class backdrop's strength (base) and its added copy's (lift: how much the emblem is
+-- raised), in the game's look and in EllesmereUI's.
+local CLASS_GAME = { base = 0.9, lift = 0.15 } -- between 0.85 alone (faint) and 1 + 0.35 (too light)
+local CLASS_FLAT = { base = 0.55, lift = 0.25 }
+
+-- EllesmereUI's look: the art in its window background's tones. On its Custom Color
+-- background, that colour's hue at the art's own brightness (a dark colour alone would
+-- darken it away), and as see-through as the background, so it never sits on a see-through
+-- window as a dark patch (owner 2026-12-02). Its own background: grey, as set.
+local function FlatTone(art)
+    local r, g, b, a = 1, 1, 1, 1
+    local cr, cg, cb, ca = ns.SkinCustomBackground()
+    if cr then
+        local most = max(cr, cg, cb)
+        if most > 0.05 then r, g, b = cr / most, cg / most, cb / most end
+        a = ca
+    end
+    art:SetVertexColor(r, g, b)
+    art:SetAlpha(CLASS_FLAT.base * a)
+    if art.glow then
+        art.glow:SetVertexColor(r, g, b)
+        art.glow:SetAlpha(CLASS_FLAT.lift * a)
+    end
+end
+
 local function ClassArt(page, c)
     local art = page.classArt
     if not art then return end
@@ -853,12 +878,8 @@ local function ClassArt(page, c)
     local atlas = class and ("UI-Character-Info-" .. class .. "-BG")
     ns.GameArt(art, atlas, art.w, art.h)
     if art.glow then ns.GameArt(art.glow, atlas, art.w, art.h) end
+    if Flat() then FlatTone(art) end
 end
-
--- The class backdrop's strength (base) and its added copy's (lift: how much the emblem is
--- raised), in the game's look and in EllesmereUI's.
-local CLASS_GAME = { base = 0.9, lift = 0.15 } -- between 0.85 alone (faint) and 1 + 0.35 (too light)
-local CLASS_FLAT = { base = 0.55, lift = 0.25 }
 
 local function BuildCharacter(page)
     MakeCopper(page)

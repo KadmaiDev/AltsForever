@@ -709,3 +709,37 @@ test("EllesmereUI's and ElvUI's looks keep their own backgrounds: no copper; Ell
         eq(ns.CharacterPage("reputation").copper, nil, which)
     end
 end)
+
+-- EllesmereUI's Background Style "Custom Color" (owner 2026-12-02): the class backdrop takes
+-- that colour's hue and is as see-through as it, and follows a change at once.
+test("EllesmereUI's custom window background: the class backdrop in its hue, as see-through as it", function()
+    wow.withEllesmere = true
+    local ns = wow.load(FILES)
+    local style = "eui"
+    wow.skinFacade.GetStyle = function() return style end
+    wow.skinCallback(wow.skinFacade)
+    copperAtlases()
+    wow.skills = skMage()
+    wow.login({ v = 2, chars = cwChars(), factions = {} })
+    ns.ShowCharacter("Vesp Ash", "character")
+    local art = ns.CharacterPage("character").classArt
+    eq(table.concat(art.tint, ","), "1,1,1", "its own background: grey as set")
+    local base, lift = art:GetAlpha(), art.glow:GetAlpha()
+    -- Custom Color: a dark blue at 40%.
+    style = "modern"
+    EllesmereUIDB = { blizzWindowModernDefault = { r = 0.05, g = 0.1, b = 0.2, a = 0.4 } }
+    wow.looksChanged()
+    eq(table.concat(art.tint, ","), "0.25,0.5,1", "its hue, at the art's own brightness")
+    eq(table.concat(art.glow.tint, ","), "0.25,0.5,1")
+    assert(math.abs(art:GetAlpha() - base * 0.4) < 1e-9, "as see-through as the background: " .. art:GetAlpha())
+    assert(math.abs(art.glow:GetAlpha() - lift * 0.4) < 1e-9, "its lift too")
+    -- Nearly black: no hue to take, grey kept.
+    EllesmereUIDB.blizzWindowModernDefault = { r = 0.01, g = 0.01, b = 0.02, a = 1 }
+    wow.looksChanged()
+    eq(table.concat(art.tint, ","), "1,1,1")
+    -- Back to its own background.
+    style = "eui"
+    wow.looksChanged()
+    eq(art:GetAlpha(), base)
+    EllesmereUIDB = nil
+end)

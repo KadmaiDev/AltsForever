@@ -290,6 +290,20 @@ end
 -- window) fade it then for flat panels, as EllesmereUI does to the game's windows.
 function ns.SkinFlat() return skin ~= nil end
 
+-- EllesmereUI's window background when its Background Style is Custom Color (third-party
+-- windows follow it: its skinning API's GetStyle says "modern"): that colour's r, g, b, a
+-- (EllesmereUIDB.blizzWindowModernDefault, unofficial, read only; its own fallback when
+-- unset). Nil on its own background, or without EllesmereUI's look.
+function ns.SkinCustomBackground()
+    if not (skin and skin.GetStyle) then return nil end
+    local ok, style = pcall(skin.GetStyle)
+    if not ok or style ~= "modern" then return nil end
+    local c = type(EllesmereUIDB) == "table" and EllesmereUIDB.blizzWindowModernDefault
+    if type(c) ~= "table" or type(c.r) ~= "number" then return 0.067, 0.067, 0.067, 0.97 end
+    local function Part(v) return type(v) == "number" and v or c.r end
+    return c.r, Part(c.g), Part(c.b), type(c.a) == "number" and c.a or 1
+end
+
 -- True when neither EllesmereUI nor ElvUI draws our windows: the game's own look, where
 -- windows take the game's art (the copper backgrounds, owner 2026-12-02).
 function ns.SkinGameLook() return skin == nil and Elv() == nil end
