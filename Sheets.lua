@@ -143,6 +143,49 @@ function ns.ReputationSections(c)
     return out, not any
 end
 
+-- The Currency page (Currency.lua), as the game's Currency tab: sections { name, rows }
+-- under the game's headings in its order, rows by name: { id, name, amount, icon, max,
+-- description }, the name, icon, cap and description from the game (one it can't name:
+-- "#id"). A currency never filed goes under "Other". The second value is true when none is
+-- filed at all (then the page shows no headings).
+local function Readable(v, kind)
+    if not issecretvalue(v) and type(v) == kind then return v end
+end
+
+function ns.CurrencySections(c)
+    local db = ns.db
+    local groups, headings = db.currencyGroups or {}, db.currencyHeadings or {}
+    local C = C_CurrencyInfo
+    local out, byName, any = {}, {}, false
+    for id, amount in pairs(c.currencies or {}) do
+        local d = C and C.GetCurrencyInfo and C.GetCurrencyInfo(id)
+        if type(d) ~= "table" then d = {} end
+        local name = Readable(d.name, "string")
+        local cap = Readable(d.maxQuantity, "number")
+        local desc = Readable(d.description, "string")
+        local row = { id = id, name = name and name ~= "" and name or ("#" .. id), amount = amount,
+            icon = Readable(d.iconFileID, "number") or Readable(d.iconFileID, "string"),
+            max = cap and cap > 0 and cap or nil, description = desc ~= "" and desc or nil }
+        local h = groups[id]
+        local at = math.huge
+        if type(h) == "string" then
+            any, at = true, headings[h] or math.huge
+        else
+            h = L["Other"]
+        end
+        local s = byName[h]
+        if not s then
+            s = { name = h, rows = {}, at = at }
+            byName[h] = s
+            out[#out + 1] = s
+        end
+        s.rows[#s.rows + 1] = row
+    end
+    for _, s in ipairs(out) do sort(s.rows, ByName) end
+    sort(out, BySection)
+    return out, not any
+end
+
 ---------------------------------------------------------------------------
 -- A list of bars under collapsible headings (Skills and Reputation), drawn from a pool of
 -- rows as far as the page allows; the mouse wheel and the page arrows scroll it.
@@ -204,7 +247,11 @@ local function ListRows(list)
         local head = e.head ~= nil
         for _, part in ipairs({ row.headBg, row.headText, row.toggle }) do part:SetShown(head) end
         row.label:SetShown(not head)
-        row.bar:SetShown(not head and not e.none)
+        -- A currency: its amount and icon at the right in place of a bar.
+        local amount = not head and e.count ~= nil
+        row.bar:SetShown(not head and not e.none and not amount)
+        row.count:SetShown(amount)
+        row.icon:SetShown(amount and e.icon ~= nil)
         -- A profession's levelling tick; the name moves right to make room.
         local prof = not head and e.prof ~= nil
         row.check:SetShown(prof)
@@ -230,7 +277,13 @@ local function ListRows(list)
         else
             row.label:SetText(e.label)
             if e.grey then row.label:SetTextColor(0.5, 0.5, 0.5) else row.label:SetTextColor(1, 1, 1) end
-            if not e.none then FillBar(row.bar, e) end
+            if amount then
+                row.count:SetText(e.count)
+                if e.grey then row.count:SetTextColor(0.5, 0.5, 0.5) else row.count:SetTextColor(1, 1, 1) end
+                if e.icon then row.icon:SetTexture(e.icon) end
+            elseif not e.none then
+                FillBar(row.bar, e)
+            end
         end
         row:Show()
     end
@@ -387,6 +440,15 @@ local function MakeRow(list)
         bar.text:SetPoint("CENTER")
     end
     row.bar = bar
+    -- A currency's amount and icon at the right end, as the game's Currency tab has them.
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(16, 16)
+    row.icon:SetPoint("RIGHT", row, "RIGHT", -12, 0)
+    row.icon:Hide()
+    row.count = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.count:SetPoint("RIGHT", row.icon, "LEFT", -8, 0)
+    row.count:SetJustifyH("RIGHT")
+    row.count:Hide()
     local check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
     check:SetSize(22, 22)
     check:SetPoint("LEFT", row, "LEFT", 8, 0)
@@ -402,7 +464,7 @@ local function MakeRow(list)
     row:SetScript("OnClick", RowClick)
     row:SetScript("OnEnter", RowEnter)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    for _, fs in ipairs({ row.headText, row.label, bar.text }) do ns.SkinText(fs) end
+    for _, fs in ipairs({ row.headText, row.label, bar.text, row.count }) do ns.SkinText(fs) end
     if flat then row.headText:SetTextColor(1, 1, 1) end
     -- EllesmereUI's look: its font as it sets it, no outline, as on its own bars (owner's
     -- screenshot, 2026-12-02: ours read heavier beside them).
@@ -533,6 +595,37 @@ local function FillReputation(page, key, c)
         end
     end
     SetEntries(page.list, entries, L["%s has no reputation recorded yet."]:format(c.name or key), page.key == key)
+    page.key = key
+end
+
+---------------------------------------------------------------------------
+-- Currency
+---------------------------------------------------------------------------
+local function Amount(n)
+    if type(BreakUpLargeNumbers) == "function" then return BreakUpLargeNumbers(n) end
+    return tostring(n)
+end
+
+local function CurrencyTip(tt, e)
+    local r = e.row
+    tt:AddLine(r.name, 1, 1, 1)
+    tt:AddLine(e.count, 1, 1, 1)
+    if r.max then tt:AddLine(L["Maximum: %s"]:format(Amount(r.max)), 1, 0.82, 0) end
+    if r.description then tt:AddLine(r.description, 1, 0.82, 0, true) end
+end
+
+local function FillCurrency(page, key, c)
+    local entries = {}
+    local sections, flat = ns.CurrencySections(c)
+    for _, s in ipairs(sections) do
+        if not flat then entries[#entries + 1] = { head = s.name } end
+        for _, r in ipairs(s.rows) do
+            -- None of it: grey, as the game's tab shows it.
+            entries[#entries + 1] = { label = r.name, row = r, tip = CurrencyTip, count = Amount(r.amount),
+                icon = r.icon, grey = r.amount == 0 }
+        end
+    end
+    SetEntries(page.list, entries, L["%s has no currencies recorded yet."]:format(c.name or key), page.key == key)
     page.key = key
 end
 
@@ -899,4 +992,8 @@ ns.SHEETS = {
     { id = "skills", label = L["Skills"], icon = function() return "Interface\\Icons\\INV_Sword_04" end,
         title = function() return L["Skills"] end,
         build = function(page) MakeList(page) end, fill = FillSkills },
+    -- After Skills (owner, 2026-12-02); the game's own Currency tab icon.
+    { id = "currency", label = L["Currency"], icon = function() return "Interface\\Icons\\INV_SideTab_Currency_c60" end,
+        title = function() return L["Currency"] end,
+        build = function(page) MakeList(page) end, fill = FillCurrency },
 }

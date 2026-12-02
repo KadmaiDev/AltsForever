@@ -36,11 +36,12 @@ Type `/af` to open the **overview**: every character with level and XP, rested X
 
 **Mail expiry:** a few seconds after you log in, Alts Forever warns in chat if any character has mail with items or gold expiring within 3 days, and says whether it'll be returned to the sender or deleted. The overview's Mail column shows how long each character has; `/af mail` lists them all.
 
-**Each character's window:** click a character in the overview, or pick **Character**, **Reputation**, **Skills** or **Professions** from their right-click menu, for one window per character with tabs down its side, as the game's own character window has. The character button at the top switches character and stays on the same tab.
+**Each character's window:** click a character in the overview, or pick **Character**, **Reputation**, **Skills**, **Currency** or **Professions** from their right-click menu, for one window per character with tabs down its side, as the game's own character window has. The character button at the top switches character and stays on the same tab.
 
 - **Character:** their gear as on the character sheet (hover an item for its tooltip, shift-click to link it; nearly broken items are tinted red), with level, rested XP, gold, item level, lowest durability, zone, hearthstone, bag and bank space, mail expiry, time played and when you last played them in between. Anvils beside the slots show craftable upgrades for them (see Upgrades below).
 - **Reputation:** their standing with each faction, as bars.
 - **Skills:** their professions, secondary professions, weapon skills and armour, with their ranks as bars. Weapons and armour their class could use but they haven't trained show as **Not trained** (or the level they can learn it at); hover a weapon skill for how far it is behind the most for their level. Weapon skills are read each time a character logs in.
+- **Currency:** their currencies under the game's headings, with how much they have of each, as the game's own Currency tab. Read each time a character logs in and whenever an amount changes.
 - **A tab per profession:** browse their recipes, even while they're offline (the anvil button at the top of the overview, or `/af prof Name`, opens it too), laid out like the game's profession window: the rank bar, the recipes in the game's categories with their skill-up arrows, how many they could make from their bags and bank (" [3] "), and each recipe's reagents with how many they have. Search and filter (have materials, has skill-up) as in the game. Colours are from the last time that character opened the profession, except that a recipe turns grey once their skill has passed its grey point. The game's own window can show another character's profession only while they're online.
 
 Hovering a recipe (pattern, schematic, formula...) lists your characters who have that profession: **Known**, **Can learn**, **Needs 120 (107)** (required skill, their skill), or **Not scanned**. Open each profession window once on each character so Alts Forever knows which recipes they've learned.
@@ -116,7 +117,7 @@ Options > AddOns > Alts Forever has every setting, with a short explanation of e
 
 ## Commands
 
-Everything below can also be done by clicking: **click the Alts Forever minimap button** (or Alts Forever in the minimap's addon menu) to open the overview, **right-click it** (or the cog in the overview) for options. Drag the button to move it around the minimap, or hide it from the options menu. With a data broker display such as Bazooka, Titan Panel or ChocolateBar, Alts Forever is there too (click and right-click work the same), so you can hide the minimap button and keep it there. And **right-click a character in the overview** to open their Character, Reputation, Skills or Professions tab, their bags or bank, choose their upgrade role, or forget them.
+Everything below can also be done by clicking: **click the Alts Forever minimap button** (or Alts Forever in the minimap's addon menu) to open the overview, **right-click it** (or the cog in the overview) for options. Drag the button to move it around the minimap, or hide it from the options menu. With a data broker display such as Bazooka, Titan Panel or ChocolateBar, Alts Forever is there too (click and right-click work the same), so you can hide the minimap button and keep it there. And **right-click a character in the overview** to open their Character, Reputation, Skills, Currency or Professions tab, their bags or bank, choose their upgrade role, or forget them.
 
 | Command | What it does |
 |---|---|
