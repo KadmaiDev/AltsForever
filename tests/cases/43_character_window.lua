@@ -561,6 +561,7 @@ test("currencies are recorded under the game's headings, folded ones read by ID,
     local row = page.list.rows[3]
     eq(row.icon:IsShown(), true); eq(row.icon.texture, 900)
     eq(row.bar:IsShown(), false, "no bar: the amount instead")
+    eq(row.label.point[1], "RIGHT"); eq(row.label.point[2], row.count, "the name runs up to the amount, not to where a bar starts")
     row.scripts.OnEnter(row)
     local lines = {}
     for _, l in ipairs(GameTooltip.lines) do lines[#lines + 1] = l[1] end

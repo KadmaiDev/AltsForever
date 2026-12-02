@@ -257,6 +257,13 @@ local function ListRows(list)
         row.check:SetShown(prof)
         if prof then row.check:SetChecked(not e.notLevelling) end
         row.label:SetPoint("LEFT", prof and 34 or 12, 0)
+        -- Its right end: before the bar, or with no bar (a currency) up to the amount (owner's
+        -- screenshot, 2026-12-02: names cut short with the row's middle empty).
+        if amount then
+            row.label:SetPoint("RIGHT", row.count, "LEFT", -8, 0)
+        else
+            row.label:SetPoint("RIGHT", row, "RIGHT", -BAR_W - 20, 0)
+        end
         row:SetHeight(head and HEAD_H or ROW_H)
         if head then
             row.headText:SetText(e.head)
