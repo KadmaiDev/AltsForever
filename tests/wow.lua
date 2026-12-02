@@ -8,7 +8,7 @@ M.SECRET = SECRET
 
 -- Events this fake client knows; registering anything else throws, like Forever does.
 local KNOWN_EVENTS = {
-    ADDON_LOADED = true, GLOBAL_MOUSE_DOWN = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true,
+    ADDON_LOADED = true, GLOBAL_MOUSE_DOWN = true, SPELLS_CHANGED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true,
     BAG_UPDATE = true, BAG_UPDATE_DELAYED = true, BAG_CONTAINER_UPDATE = true,
     PLAYER_EQUIPMENT_CHANGED = true, INSPECT_READY = true,
     BANKFRAME_OPENED = true, BANKFRAME_CLOSED = true, BAG_UPDATE_COOLDOWN = true, BANK_TABS_CHANGED = true, INPUT_DEVICE_INTERFACE_TRANSITION = true,
@@ -966,6 +966,10 @@ function M.load(files)
     InspectFrame, Constants, UnitGUID = nil, nil, nil
     local betaEnded = M.betaEnded
     M.betaEnded = nil -- for this load only
+    -- The game's strings in another client's form, e.g. { ITEM_MIN_SKILL = "Requires %1$s (%2$d)" }:
+    -- set before the files load, as they read them once; for this load only.
+    for k, v in pairs(M.strings or {}) do _G[k] = v end
+    M.strings = nil
     local ns = {}
     for _, file in ipairs(files) do
         assert(loadfile(file))("AltsForever", ns)

@@ -15,12 +15,9 @@ local TS = C_TradeSkillUI
 
 local RECIPE_CLASS = Enum.ItemClass and Enum.ItemClass.Recipe or 9
 
--- Turns the game's "Requires %s (%d)" into a pattern capturing profession and skill,
--- so it works in every language.
-local REQUIRES = "^" .. (ITEM_MIN_SKILL or "Requires %s (%d)")
-    :gsub("[%%%(%)%.%-%+%[%]%^%$%?%*]", "%%%0")
-    :gsub("%%%%s", "(.+)")
-    :gsub("%%%%d", "(%%d+)") .. "$"
+-- The game's "Requires %s (%d)" as a pattern capturing profession and skill, in every
+-- language (ns.ArgPattern, Core.lua).
+local REQUIRES, REQUIRES_AT = ns.GamePattern("ITEM_MIN_SKILL", "Requires %s (%d)", 2)
 
 -- Statuses, in the order they're listed.
 local KNOWN, CAN_LEARN, NEEDS_SKILL, NOT_SCANNED = 1, 2, 3, 4
@@ -596,6 +593,7 @@ local function ReadCooldowns()
     local changed = false
     for id, name in pairs(cdIDs) do
         local ok, left = pcall(get, id)
+        if ok and not issecretvalue(left) and type(left) == "number" then left = ns.CooldownLeft(left) end
         local had = t and t[name]
         -- A failed call, a secret or anything but a number or nil says nothing: what's
         -- stored stays.
@@ -690,7 +688,7 @@ function ns.ScanItemCooldowns(c)
             local t = c.cooldowns and c.cooldowns[prof]
             local had = t and t[name]
             local ready = 0
-            if start > 0 and duration > 2 then ready = floor(now + start + duration - GetTime() + 0.5) end
+            if start > 0 and duration > 2 then ready = floor(now + ns.CooldownLeft(start + duration - GetTime()) + 0.5) end
             if ready > now then
                 if not had or had < ready - 60 or had > ready + 60 then
                     if not t then
@@ -715,9 +713,12 @@ end
 -- Shaker's spell the same answer as its item (2026-11-28), and kept under
 -- c.cooldowns[STUDY_GROUP][spell name]. As with recipes it shows only once seen on cooldown,
 -- so a wrong ID or a character without the talent shows nothing. Read at each loading
--- screen, after the player's own cast of it, and when the Legacy tree changes (a respec
--- resets its cooldown: Forever bug tracker #342). Not cooling down: ready, or dropped when
--- the game says the spell isn't known (IsPlayerSpell, unchecked for Legacy talents).
+-- screen, when the spellbook or the Legacy tree changes, and after the player's own cast of it.
+-- A reading of no cooldown never ends a countdown (1.14.1 took it as ready: a player saw
+-- "ready" with 3-4 h left, 2026-11-30, presumably read before the game had the cooldown);
+-- a countdown ends when its time passes or a real reading replaces it, so a respec's reset
+-- (Forever bug tracker #342) shows from the next cast. Once ready, it's dropped when the game
+-- says the spell isn't known (IsPlayerSpell, unchecked for Legacy talents).
 local STUDY, STUDY_GROUP = 1225469, "Legacy" -- the group is a key only, never shown
 ns.STUDY_SPELL = STUDY
 
@@ -739,10 +740,10 @@ function ns.ScanStudy(c)
     end
     local now = time()
     local t = c.cooldowns and c.cooldowns[STUDY_GROUP]
-    if start > 0 and duration > 2 then -- 2 seconds or less: the global cooldown
+    if start > 0 and duration > 60 then -- a 23 h cooldown; shorter is the global cooldown or a glitch
         local ok, name = pcall(C_Spell.GetSpellName, STUDY)
         if not ok or issecretvalue(name) or type(name) ~= "string" or name == "" then return false end
-        local ready = floor(now + start + duration - GetTime() + 0.5)
+        local ready = floor(now + ns.CooldownLeft(start + duration - GetTime()) + 0.5)
         if ready <= now then return false end
         local had = t and t[name]
         if had and had >= ready - 60 and had <= ready + 60 then return false end -- steady readings drift
@@ -756,18 +757,17 @@ function ns.ScanStudy(c)
         return true
     end
     if not t then return false end
+    for _, at in pairs(t) do
+        if at > now then return false end -- still counting down: kept
+    end
     local ok, known = false, nil
     if IsPlayerSpell then ok, known = pcall(IsPlayerSpell, STUDY) end
-    if ok and known == false then -- the talent was given up
+    if ok and known == false then -- ready, and the talent was given up
         c.cooldowns[STUDY_GROUP] = nil
         if next(c.cooldowns) == nil then c.cooldowns = nil end
         return true
     end
-    local changed = false
-    for name, at in pairs(t) do
-        if at > now then t[name], changed = now, true end -- ready early (a respec resets it)
-    end
-    return changed
+    return false
 end
 
 local DAY, HOUR = 86400, 3600
@@ -789,10 +789,31 @@ local function TimeLeft(left)
     return text
 end
 
--- "ready" (green) or "ready in 2d 4h" / "3h 20m" / "15 min".
+-- The clock time something is ready at, in the game clock's 12/24-hour choice (the
+-- timeMgrUseMilitaryTime CVar, as its clock; 24-hour when it can't be read), with the
+-- weekday when it isn't today: "20:19", "Tue 8:19 PM". A player's suggestion, 2026-11-30.
+local function Clock(at, now)
+    local t = date("*t", at)
+    local h, m, text = t.hour, t.min, nil
+    local ok, mil = false, nil
+    if GetCVarBool then ok, mil = pcall(GetCVarBool, "timeMgrUseMilitaryTime") end
+    if ok and not issecretvalue(mil) and mil == false then
+        text = ("%d:%02d %s"):format((h + 11) % 12 + 1, m, h < 12 and (TIMEMANAGER_AM or "AM") or (TIMEMANAGER_PM or "PM"))
+    else
+        text = ("%02d:%02d"):format(h, m)
+    end
+    if date("%Y%j", at) ~= date("%Y%j", now) then
+        local days = CALENDAR_WEEKDAY_NAMES
+        local day = type(days) == "table" and days[t.wday] or date("%a", at)
+        text = day .. " " .. text
+    end
+    return text
+end
+
+-- "ready" (green) or "ready in 2d 4h (at Tue 20:19)" / "3h 20m (at 20:19)" / "15 min (at 18:44)".
 function ns.CooldownText(ready, now)
     if ready <= now then return READY .. L["ready"] .. "|r" end
-    return L["ready in %s"]:format(TimeLeft(ready - now))
+    return L["ready in %s (at %s)"]:format(TimeLeft(ready - now), Clock(ready, now))
 end
 
 -- For the overview's Cooldowns column, without building rows: how many cooldowns are
@@ -860,19 +881,9 @@ local function ByReady(a, b)
     return a[1] < b[1]
 end
 
--- A character's cooldowns, soonest ready first, as { name, ready at, more, profession }:
--- recipes of one profession ready together (a shared cooldown, as Classic's transmutes, or
--- all of them ready) make one row named after the first, with how many more. nil when none.
--- Built only when asked for (a tooltip or /af cooldowns).
-function ns.CooldownRows(c, now)
-    if type(c.cooldowns) ~= "table" then return nil end
-    local all = {}
-    for prof, t in pairs(c.cooldowns) do
-        for name, ready in pairs(t) do
-            all[#all + 1] = { name, ready > now and ready or now, 0, prof }
-        end
-    end
-    if not all[1] then return nil end
+-- Entries { name, ready at, 0, profession } sorted, one profession's ready within 60 s of
+-- each other folded into the first (its third value counts the rest).
+local function Group(all)
     sort(all, ByReady)
     local rows, last = {}, nil
     for _, e in ipairs(all) do
@@ -886,9 +897,119 @@ function ns.CooldownRows(c, now)
     return rows
 end
 
+-- A character's cooldowns, soonest ready first, as { name, ready at, more, profession }:
+-- recipes of one profession ready together (a shared cooldown, as Classic's transmutes, or
+-- all of them ready) make one row named after the first, with how many more. nil when none.
+-- Built only when asked for (a tooltip or /af cooldowns).
+function ns.CooldownRows(c, now)
+    if type(c.cooldowns) ~= "table" then return nil end
+    local all = {}
+    for prof, t in pairs(c.cooldowns) do
+        for name, ready in pairs(t) do
+            all[#all + 1] = { name, ready > now and ready or now, 0, prof }
+        end
+    end
+    if not all[1] then return nil end
+    return Group(all)
+end
+
 -- "Transmute: Arcanite Bar +5 more"
 function ns.CooldownName(row)
     return row[3] > 0 and (row[1] .. " " .. L["+%d more"]:format(row[3])) or row[1]
+end
+
+-- Cooldowns coming ready (a player's suggestion, 2026-11-30): a chat line per character
+-- whose cooldowns came ready, while playing and at login for any that came ready while
+-- logged out. db.cooldownsSeen = when this was last checked (account-wide; set at every
+-- check, notices on or not, so nothing older is ever announced); one C_Timer waits for the
+-- soonest cooldown of any character, set again whenever cooldowns change (numbered, so
+-- only the latest acts). On unless db.cooldownNoticeOff.
+function ns.CooldownNoticesOn() return not ns.db.cooldownNoticeOff end
+
+function ns.SetCooldownNotices(on)
+    ns.db.cooldownNoticeOff = not on or nil
+    ns.db.cooldownsSeen = time() -- turned on: from now on
+    ns.WatchReady()
+end
+
+-- Each character's cooldowns that came ready after `since` and by `now`, in the overview's
+-- order: { { key, "Name, Other +2 more" } }; nil when none.
+function ns.CameReady(since, now)
+    local out
+    for _, key in ipairs(ns.OverviewOrder()) do
+        local c = ns.db.chars[key]
+        if type(c.cooldowns) == "table" then
+            local all
+            for prof, t in pairs(c.cooldowns) do
+                for name, at in pairs(t) do
+                    if at > since and at <= now then
+                        all = all or {}
+                        all[#all + 1] = { name, at, 0, prof }
+                    end
+                end
+            end
+            if all then
+                local names = {}
+                for i, r in ipairs(Group(all)) do names[i] = ns.CooldownName(r) end
+                out = out or {}
+                out[#out + 1] = { key, table.concat(names, ", ") }
+            end
+        end
+    end
+    return out
+end
+
+local readyTick = 0
+
+function ns.CheckReady()
+    local db, now = ns.db, time()
+    local since = db.cooldownsSeen
+    db.cooldownsSeen = now
+    if since and since < now and ns.CooldownNoticesOn() then
+        local list = ns.CameReady(since, now)
+        if list then
+            for _, e in ipairs(list) do
+                ns.Print(L["Ready on %s: %s"]:format(ns.ColoredName(e[1], db.chars[e[1]]), e[2]))
+            end
+        end
+    end
+    ns.WatchReady()
+end
+
+-- Whether a character has a cooldown that came ready after `seen` and by `now`: not yet said.
+local function Unsaid(c, seen, now)
+    if type(c.cooldowns) ~= "table" then return false end
+    for _, t in pairs(c.cooldowns) do
+        for _, at in pairs(t) do
+            if at > seen and at <= now then return true end
+        end
+    end
+    return false
+end
+
+-- The wait replaces any earlier one, so one that came ready but isn't said yet (the old
+-- wait was still to run, or a sync brought it in) gets a check of its own a few seconds on
+-- (Codex review 2026-11-30: without it the reminder was lost); before the login check
+-- (`seen` nil) that check says them.
+local UNSAID_WAIT = 6
+
+function ns.WatchReady()
+    readyTick = readyTick + 1
+    if not (ns.CooldownNoticesOn() and C_Timer and C_Timer.After) then return end
+    local seen = ns.db.cooldownsSeen
+    local now, soon, unsaid = time(), nil, false
+    for _, c in pairs(ns.db.chars) do
+        local _, s = Soonest(c, now)
+        if s and (not soon or s < soon) then soon = s end
+        if seen and not unsaid then unsaid = Unsaid(c, seen, now) end
+    end
+    local wait = soon and soon - now + 1
+    if unsaid and not (wait and wait < UNSAID_WAIT) then wait = UNSAID_WAIT end
+    if not wait then return end
+    local tick = readyTick
+    C_Timer.After(wait, function()
+        if tick == readyTick then ns.CheckReady() end
+    end)
 end
 
 function ns.StartProfessions()
@@ -898,7 +1019,11 @@ function ns.StartProfessions()
     local function Changed()
         ns.version = ns.version + 1
         if ns.RecipesChanged then ns.RecipesChanged() end -- an open profession window showing this character
+        ns.WatchReady() -- a cooldown may have started or moved
     end
+    -- Cooldowns that came ready while logged out, once the login chat has passed; then
+    -- the wait for the next one.
+    if C_Timer and C_Timer.After then C_Timer.After(6, ns.CheckReady) else ns.CheckReady() end
 
     local function TryScan()
         if pending and ns.ScanRecipes(char) then
@@ -928,6 +1053,7 @@ function ns.StartProfessions()
         end
     end
     ns.On("PLAYER_ENTERING_WORLD", Study)
+    ns.On("SPELLS_CHANGED", Study)
     ns.On("TRAIT_CONFIG_UPDATED", Study)
     local casts = CreateFrame("Frame")
     if pcall(casts.RegisterUnitEvent, casts, "UNIT_SPELLCAST_SUCCEEDED", "player") then
@@ -1013,7 +1139,7 @@ local function ParseRecipe(tt, id, data)
     for i = 1, n do
         local text = LineText(tt, data, i)
         if not issecretvalue(text) and text then
-            local pr, lv = text:match(REQUIRES)
+            local pr, lv = ns.MatchArgs(text, REQUIRES, REQUIRES_AT)
             if pr then prof, req = pr, tonumber(lv) end
         end
     end

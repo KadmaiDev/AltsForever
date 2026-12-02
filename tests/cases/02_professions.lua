@@ -235,6 +235,56 @@ test("recipe tooltip: the name is cut at the first colon, ASCII or full-width (C
     eq(wow.hover(GameTooltip, 5103, c)[3][2], "|cff20ff20Known|r", "the ASCII one comes first")
 end)
 
+test("recipe tooltip: works on clients that number the placeholders (as German ones do)", function()
+    -- A German client's is "Benötigt %1$s (%2$d)".
+    wow.strings = { ITEM_MIN_SKILL = "Requires %1$s (%2$d)" }
+    local ns = wow.load(FILES)
+    wow.profs = { { "Engineering", 107 } }
+    local text = wow.recipeItem(5104, "Schematic: Mechanical Squirrel", "Engineering", 100)
+    wow.login(nil)
+    ns.char.recipes = { Engineering = { ["mechanical squirrel"] = true } }
+    eq(wow.hover(GameTooltip, 5104, text)[3][2], "|cff20ff20Known|r")
+end)
+
+test("game format strings as patterns: numbered, swapped, punctuation, and the English fallback", function()
+    local ns = wow.load(FILES)
+    local p, at = ns.ArgPattern("Benötigt %1$s (%2$d)")
+    eq(select(1, ns.MatchArgs("Benötigt Alchimie (50)", p, at)), "Alchimie")
+    eq(select(2, ns.MatchArgs("Benötigt Alchimie (50)", p, at)), "50")
+    -- Another order: the arguments still come back as the format string numbers them.
+    p, at = ns.ArgPattern("%2$d points of %1$s required.")
+    local prof, skill = ns.MatchArgs("75 points of Tailoring required.", p, at)
+    eq(prof, "Tailoring")
+    eq(skill, "75")
+    eq(ns.MatchArgs("75 points of Tailoring required!", p, at), nil, "the full stop is the full stop")
+    -- Full-width brackets (Chinese clients) are plain text to a pattern.
+    p, at = ns.ArgPattern("需要%s（%d）")
+    prof, skill = ns.MatchArgs("需要裁缝（150）", p, at)
+    eq(prof, "裁缝")
+    eq(skill, "150")
+    -- A game string missing an argument: the English one instead.
+    ITEM_MIN_SKILL_TEST = "Requires %s"
+    p, at = ns.GamePattern("ITEM_MIN_SKILL_TEST", "Requires %s (%d)", 2)
+    ITEM_MIN_SKILL_TEST = nil
+    prof, skill = ns.MatchArgs("Requires Engineering (100)", p, at)
+    eq(prof, "Engineering")
+    eq(skill, "100")
+    p = ns.GamePattern("NO_SUCH_STRING_TEST", "Classes: %s", 1)
+    eq(("Classes: Mage, Priest"):match(p), "Mage, Priest")
+end)
+
+test("recipe tooltip: works on clients that write the skill before the profession", function()
+    wow.strings = { ITEM_MIN_SKILL = "%2$d in %1$s required" }
+    local ns = wow.load(FILES)
+    wow.profs = { { "Engineering", 107 } }
+    local text = wow.recipeItem(5104, "Schematic: Mechanical Squirrel", "Engineering", 100)
+    text[#text] = "100 in Engineering required"
+    wow.login(nil)
+    ns.char.recipes = { Engineering = { ["mechanical squirrel"] = true } }
+    -- Read the other way round, the profession would be "100": no Known.
+    eq(wow.hover(GameTooltip, 5104, text)[3][2], "|cff20ff20Known|r")
+end)
+
 test("recipe tooltip: updates when you learn the recipe", function()
     wow.load(FILES)
     wow.profs = { { "Engineering", 107 } }

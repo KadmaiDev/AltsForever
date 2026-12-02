@@ -63,7 +63,7 @@ function ns.ScanHearth(c)
     if issecretvalue(start) or issecretvalue(duration) or type(start) ~= "number" or type(duration) ~= "number" then return end
     local now = time()
     if start > 0 and duration > 2 then
-        local ready = floor(now + start + duration - GetTime() + 0.5)
+        local ready = floor(now + ns.CooldownLeft(start + duration - GetTime()) + 0.5)
         c.hearthReady = ready > now and ready or 0
     else
         c.hearthReady = 0

@@ -380,7 +380,7 @@ local function Bare(name) return name:match("^(.-)%-[^%-]+$") or name end
 
 local function NotFoundName(text)
     if issecretvalue(text) or type(text) ~= "string" or type(ERR_CHAT_PLAYER_NOT_FOUND_S) ~= "string" then return nil end
-    notFound = notFound or ("^" .. ERR_CHAT_PLAYER_NOT_FOUND_S:gsub("%p", "%%%0"):gsub("%%%%s", "(.+)") .. "$")
+    notFound = notFound or ns.ArgPattern(ERR_CHAT_PLAYER_NOT_FOUND_S)
     return text:match(notFound)
 end
 
@@ -561,6 +561,7 @@ local function Changed()
     if ns.LockoutsChanged then ns.LockoutsChanged() end -- their saves and visits this hour
     if ns.ReputationChanged then ns.ReputationChanged() end -- their standings
     if ns.RecipesChanged then ns.RecipesChanged() end -- their professions
+    if ns.WatchReady then ns.WatchReady() end -- their cooldowns
 end
 
 -- Takes in a character the other side sent, if it's newer than ours; returns true if so.

@@ -674,12 +674,10 @@ end
 ---------------------------------------------------------------------------
 -- Who can use an item
 ---------------------------------------------------------------------------
--- "Requires %s (%d)" and "Classes: %s" as patterns, in the client's language.
-local function Pattern(fmt)
-    return "^" .. fmt:gsub("[%%%(%)%.%-%+%[%]%^%$%?%*]", "%%%0"):gsub("%%%%s", "(.+)"):gsub("%%%%d", "(%%d+)") .. "$"
-end
-local REQUIRES = Pattern(ITEM_MIN_SKILL or "Requires %s (%d)")
-local CLASSES_LINE = Pattern(ITEM_CLASSES_ALLOWED or "Classes: %s")
+-- "Requires %s (%d)" and "Classes: %s" as patterns, in the client's language (ns.ArgPattern,
+-- Core.lua).
+local REQUIRES, REQUIRES_AT = ns.GamePattern("ITEM_MIN_SKILL", "Requires %s (%d)", 2)
+local CLASSES_LINE = ns.GamePattern("ITEM_CLASSES_ALLOWED", "Classes: %s", 1)
 -- "Unique", "Unique-Equipped", "Unique (2)": all start with the game's word for it.
 local UNIQUE = type(ITEM_UNIQUE) == "string" and ITEM_UNIQUE ~= "" and ITEM_UNIQUE or "Unique"
 
@@ -1008,7 +1006,7 @@ local function Describe(link, data, recipe)
         for _, line in ipairs(lines) do
             local text = Plain(line.leftText)
             if type(text) == "string" then
-                local prof, skill = text:match(REQUIRES)
+                local prof, skill = ns.MatchArgs(text, REQUIRES, REQUIRES_AT)
                 if prof then
                     requires = requires or {}
                     requires[#requires + 1] = { prof, tonumber(skill) }
