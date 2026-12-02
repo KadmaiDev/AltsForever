@@ -348,9 +348,9 @@ end
 
 -- A side tab (the character window's professions) in EllesmereUI's look: the game's tab art
 -- out, a flat plate as its tabs', a faint wash on hover, and the tab picked marked by its
--- accent line down the edge against the window, where its bottom tabs have it underneath
--- (owner, 2026-12-02: a line under a side tab read wrongly). Ours, as its API's tab look
--- only underlines.
+-- accent line down the outer edge, as its bottom tabs have it on theirs (owner, 2026-12-02:
+-- a line under a side tab read wrongly, then on the inner edge). Ours, as its API's tab
+-- look only underlines.
 local sideBars = {}
 local function PaintSideBar(bar)
     local r, g, b = AccentBar()
@@ -378,8 +378,8 @@ function ns.SkinSideTab(tab)
     tab:HookScript("OnEnter", function() hover:Show() end)
     tab:HookScript("OnLeave", function() hover:Hide() end)
     local bar = tab:CreateTexture(nil, "OVERLAY", nil, 6)
-    bar:SetPoint("TOPLEFT")
-    bar:SetPoint("BOTTOMLEFT")
+    bar:SetPoint("TOPRIGHT")
+    bar:SetPoint("BOTTOMRIGHT")
     bar:SetWidth(Pixel())
     bar:Hide()
     PaintSideBar(bar)

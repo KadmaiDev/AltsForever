@@ -292,7 +292,7 @@ test("with EllesmereUI's look: item levels beside the slots, the anvils past the
     eq(bottom[2].point[2], bottom[1], "each after the one before")
     local bordered = 0
     for _, call in ipairs(wow.skinned) do if call[1] == "Panel" and call[2] == bottom[1] then bordered = bordered + 1 end end
-    eq(bordered, 1, "its thin border, joining the window's")
+    eq(bordered, 0, "no border of its own, as its sheet's")
     eq(skinCalls("Tab") >= 3, true)
     eq(wow.tabPicked[bottom[1]], true)
     eq(wow.tabPicked[bottom[2]], false)
@@ -312,7 +312,7 @@ test("with EllesmereUI's look: item levels beside the slots, the anvils past the
     f.tabs[2].scripts.OnClick(f.tabs[2])
     eq(f.titleText, "Mining")
     eq(f.tabs[2].accentBar:IsShown(), true, "the side tab's line, down its edge against the window")
-    eq(f.tabs[2].accentBar.point[1], "BOTTOMLEFT", "down the left edge (the fake keeps the last point)")
+    eq(f.tabs[2].accentBar.point[1], "BOTTOMRIGHT", "down the outer edge (the fake keeps the last point)")
     eq(f.tabs[1].accentBar:IsShown(), false)
     eq(wow.tabPicked[bottom[2]], false)
     eq(Side(), "Blacksmithing, Mining, Cooking")

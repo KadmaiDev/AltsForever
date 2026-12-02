@@ -928,9 +928,10 @@ end
 -- two: dropped the same day). Made with the window, while hidden; none if its API can't
 -- style tabs (the side tabs as in the game's look then).
 -- Placed as its sheet places them (BuildBottomModeTabs, read 2026-12-02): flush under the
--- window from 12 in, 30 tall, the label with 16 either side, a pixel apart, each with its
--- thin border. Plain buttons: the game's tab template kept art of its own above the tab
--- and left it short of the window (owner's screenshot, 2026-12-02: "disconnected").
+-- window from 12 in, 30 tall, the label with 16 either side, a pixel apart, no border of
+-- their own (its tabs have one only with its pixel-art window borders; a border on each
+-- looked boxed, owner's screenshot 2026-12-02). Plain buttons: the game's tab template kept
+-- art of its own above the tab and left it short of the window ("disconnected").
 local BOTTOM_TAB_H, BOTTOM_TAB_PAD, BOTTOM_TAB_INSET = 30, 16, 12
 local function MakeBottomTabs(f)
     -- Its "Use Side Tabs" on: every tab down the side, as its sheet then has them.
@@ -944,7 +945,6 @@ local function MakeBottomTabs(f)
         local w = type(fs) == "table" and fs.GetStringWidth and fs:GetStringWidth()
         if type(w) ~= "number" or issecretvalue(w) or w <= 0 then w = 60 end
         tab:SetSize(w + 2 * BOTTOM_TAB_PAD, BOTTOM_TAB_H)
-        ns.SkinPanel(tab, { noBg = true })
         if not ns.SkinTab(tab) then
             tab:Hide()
             for _, made in ipairs(tabs) do made:Hide() end
