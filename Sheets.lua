@@ -857,7 +857,7 @@ end
 
 -- The class backdrop's strength (base) and its added copy's (lift: how much the emblem is
 -- raised), in the game's look and in EllesmereUI's.
-local CLASS_GAME = { base = 1, lift = 0.35 }
+local CLASS_GAME = { base = 0.9, lift = 0.15 } -- between 0.85 alone (faint) and 1 + 0.35 (too light)
 local CLASS_FLAT = { base = 0.55, lift = 0.25 }
 
 local function BuildCharacter(page)

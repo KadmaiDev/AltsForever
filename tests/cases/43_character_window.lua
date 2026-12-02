@@ -662,7 +662,7 @@ test("the game's look: the overview and the character pages on the game's copper
     sameCoords(page.copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 432, 422), "under the title bar")
     local art = page.classArt
     eq(art:IsShown(), true); eq(art.texture, 5678, "Vesp Ash is a paladin")
-    eq(art.desaturated, nil, "in colour in the game's look"); eq(art:GetAlpha(), 1)
+    eq(art.desaturated, nil, "in colour in the game's look"); eq(art:GetAlpha(), 0.9)
     eq(art.glow.desaturated, nil, "its lift in colour too")
     -- Its emblem lifted by a copy added over it, under the same fade.
     local glow = art.glow
