@@ -339,6 +339,7 @@ test("with EllesmereUI's look the Reputation and Skills lists are drawn as its o
     eq(row.bar.game, nil, "a flat bar, not the game's")
     eq(row.bar.kind, "StatusBar")
     assert(row.bar.text:GetText():find("%d+ / %d+"), "the numbers stay: " .. tostring(row.bar.text:GetText()))
+    eq(select(3, row.bar.text:GetFont()) == "OUTLINE", false, "no outline, as its bars' text")
 end)
 
 test("with EllesmereUI's look: its Use Side Tabs puts every tab down the side; the eye hides item levels", function()

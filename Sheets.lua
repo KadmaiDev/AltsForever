@@ -396,7 +396,9 @@ local function MakeRow(list)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     for _, fs in ipairs({ row.headText, row.label, bar.text }) do ns.SkinText(fs) end
     if flat then row.headText:SetTextColor(1, 1, 1) end
-    if not bar.game then Outline(bar.text) end
+    -- EllesmereUI's look: its font as it sets it, no outline, as on its own bars (owner's
+    -- screenshot, 2026-12-02: ours read heavier beside them).
+    if not bar.game and not flat then Outline(bar.text) end
     return row
 end
 
