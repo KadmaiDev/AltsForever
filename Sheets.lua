@@ -655,6 +655,7 @@ local function PaintEye(page)
     for _, b in pairs(page.slots) do
         if b.ilvl then b.ilvl:SetShown(shown) end
     end
+    if page.avg then page.avg:SetShown(shown and page.avg.value ~= nil) end
 end
 
 local function EyeEnter(eye)
@@ -735,9 +736,33 @@ local function BuildCharacter(page)
     -- short rather than running into the label or the gear names; hovering shows it whole.
     local left = 16 + SLOT + ns.SheetAnvilGap() + 18 + 8 -- past the slot and its anvil
     local right = width - left
+    -- EllesmereUI's look: the equipped item level large at the top, as its sheet's ("49.81",
+    -- size 18, its purple; owner 2026-12-02); the eye hides it with the slots' levels, and
+    -- the facts start under it, without their own Item level line.
+    local factsTop = top - 4
+    if Flat() then
+        local avg = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        ns.SkinText(avg)
+        local path = avg:GetFont()
+        if type(path) == "string" then avg:SetFont(path, 18, "") end
+        avg:SetTextColor(0.6, 0.2, 1)
+        avg:SetPoint("TOP", page, "TOPLEFT", width / 2, top - 2)
+        local hover = CreateFrame("Frame", nil, page)
+        hover:SetPoint("TOPLEFT", page, "TOPLEFT", left, top)
+        hover:SetSize(right - left, 22)
+        hover:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L["Item level"], 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        avg.hover = hover
+        page.avg = avg
+        factsTop = top - 28
+    end
     page.facts = {}
     for i = 1, FACT_LINES do
-        local y = top - 4 - (i - 1) * 19
+        local y = factsTop - (i - 1) * 19
         local label = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         label:SetPoint("TOPLEFT", page, "TOPLEFT", left, y)
         label:SetWidth(LABEL_W)
@@ -833,10 +858,21 @@ local function FillCharacter(page, key, c)
         -- Nearly broken items are tinted red, as on the game's own panel.
         if pct and pct < LOW_DURABILITY then b.icon:SetVertexColor(1, 0.3, 0.3) else b.icon:SetVertexColor(1, 1, 1) end
     end
+    local avg = page.avg
+    if avg then
+        avg.value = c.ilvl
+        avg:SetText(c.ilvl and ("%.2f"):format(c.ilvl) or "")
+        avg.hover:SetShown(c.ilvl ~= nil)
+    end
     PaintEye(page)
     -- An open craft panel follows its anvil: another character's list now, or closed.
     if ns.FollowCraftPanel then ns.FollowCraftPanel(page) end
     local facts = ns.CharacterFacts(key, c, time())
+    if avg then
+        for i = #facts, 1, -1 do
+            if facts[i][1] == L["Item level"] then table.remove(facts, i) end
+        end
+    end
     for i, line in ipairs(page.facts) do
         local f = facts[i]
         line[1]:SetText(f and f[1] or "")

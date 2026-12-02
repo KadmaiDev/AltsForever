@@ -364,7 +364,7 @@ test("with EllesmereUI's look: its Use Side Tabs puts every tab down the side; t
     EllesmereUIDB.charSheetForeverTabs = true
     wow.skills = skMage()
     wow.login({ v = 2, chars = cwChars(), factions = {}, sheetLevelsOff = true })
-    cwGear(ns)
+    cwGear(ns).ilvl = 49.81
     ns.ShowCharacter("Vesp Ash")
     local f = AltsForeverCharacterFrame
     EllesmereUIDB.charSheetForeverTabs = nil
@@ -378,9 +378,15 @@ test("with EllesmereUI's look: its Use Side Tabs puts every tab down the side; t
     local eye = page.eye
     eq(eye.point[1] .. " " .. eye.point[3], "CENTER TOPLEFT", "at the left of the title bar")
     eq(page.slots[1].ilvl:IsShown(), false, "hidden from the start: the choice is kept")
+    eq(page.avg:IsShown(), false, "the equipped item level with them")
     eye.scripts.OnClick(eye)
     eq(ns.db.sheetLevelsOff, nil)
     eq(page.slots[1].ilvl:IsShown(), true)
+    eq(page.avg:IsShown(), true)
+    eq(page.avg:GetText(), "49.81", "large at the top, to two decimals, as its sheet's")
+    local labels = {}
+    for _, line in ipairs(page.facts) do labels[#labels + 1] = line[1]:GetText() end
+    eq(table.concat(labels, ","):find("Item level", 1, true), nil, "not again in the facts")
     eye.scripts.OnClick(eye)
     eq(ns.db.sheetLevelsOff, true)
     eq(page.slots[1].ilvl:IsShown(), false)
@@ -397,6 +403,7 @@ test("the game's look keeps its side tabs: no bottom tabs", function()
     ns.ShowCharacter("Vesp Ash")
     eq(AltsForeverCharacterFrame.bottomTabs, nil)
     eq(ns.CharacterPage("character").eye, nil, "nor the eye: the game's sheet has none")
+    eq(ns.CharacterPage("character").avg, nil, "nor the large item level: its Item level line")
 end)
 
 test("the side tabs: the three pages, then each profession; the picker keeps the page", function()
