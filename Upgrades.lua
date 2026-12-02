@@ -709,40 +709,11 @@ local UNIQUE = type(ITEM_UNIQUE) == "string" and ITEM_UNIQUE ~= "" and ITEM_UNIQ
 local ATTENTION = "|cffff8000" -- the overview's "needs attention" orange
 local MAX_WORN = 600           -- worn links remembered before the cache starts again
 
--- A game format string as a pattern, and which capture holds each argument: some languages
--- write them in another order ("%2$s (%1$d)").
-local function ArgPattern(fmt)
-    local out, at, pos, n = {}, {}, 1, 0
-    while true do
-        local s, e, index, kind = fmt:find("%%(%d*)%$?([sd])", pos)
-        if not s then break end
-        out[#out + 1] = (fmt:sub(pos, s - 1):gsub("%p", "%%%0"))
-        n = n + 1
-        at[tonumber(index) or n] = n
-        out[#out + 1] = kind == "d" and "(%d+)" or "(.+)"
-        pos = e + 1
-    end
-    out[#out + 1] = (fmt:sub(pos):gsub("%p", "%%%0"))
-    return "^" .. table.concat(out) .. "$", at
-end
-local function Format(name, fallback, args)
-    local fmt = _G[name]
-    if type(fmt) == "string" then
-        local pattern, at = ArgPattern(fmt)
-        local whole = true
-        for i = 1, args do whole = whole and at[i] ~= nil end
-        if whole then return pattern, at end
-    end
-    return ArgPattern(fallback)
-end
-local SET_NAME, SET_NAME_AT = Format("ITEM_SET_NAME", "%s (%d/%d)", 3)
-local SET_HELD = Format("ITEM_SET_BONUS", "Set: %s", 1)
-local SET_GREY, SET_GREY_AT = Format("ITEM_SET_BONUS_GRAY", "(%d) Set: %s", 2)
-
-local function Pick(i, a, b, c)
-    if i == 1 then return a elseif i == 2 then return b end
-    return c
-end
+-- The three set lines in the client's language (ns.GamePattern: any argument order, English
+-- when the game's string is missing an argument).
+local SET_NAME, SET_NAME_AT = ns.GamePattern("ITEM_SET_NAME", "%s (%d/%d)", 3)
+local SET_HELD = ns.GamePattern("ITEM_SET_BONUS", "Set: %s", 1)
+local SET_GREY, SET_GREY_AT = ns.GamePattern("ITEM_SET_BONUS_GRAY", "(%d) Set: %s", 2)
 
 -- A bonus's wording (lower case, without its full stop) as a stat and how much of it; crit
 -- and the like in whole percents, which is what their weights are per.
@@ -833,25 +804,24 @@ local function ReadSet(lines)
         local text = Plain(lines[i].leftText)
         if type(text) == "string" then
             if not set then
-                local a, b, c = text:match(SET_NAME)
-                if a then
-                    local name = Pick(SET_NAME_AT[1], a, b, c):match("^%s*(.-)%s*$")
-                    worn = tonumber(Pick(SET_NAME_AT[2], a, b, c)) or 0
-                    set = SetNamed(name)
-                    set.total = tonumber(Pick(SET_NAME_AT[3], a, b, c)) or set.total
+                local name, count, total = ns.MatchArgs(text, SET_NAME, SET_NAME_AT)
+                if name then
+                    worn = tonumber(count) or 0
+                    set = SetNamed(name:match("^%s*(.-)%s*$"))
+                    set.total = tonumber(total) or set.total
                     left = set.total or 0
                 end
             else
-                local x, y = text:match(SET_GREY)
-                local held = not x and text:match(SET_HELD)
-                if x or held then
+                local at, grey = ns.MatchArgs(text, SET_GREY, SET_GREY_AT)
+                local held = not at and text:match(SET_HELD)
+                if at or held then
                     index = index + 1
                     local b = set.bonuses[index]
                     if not b then
                         b = {}
                         set.bonuses[index] = b
                     end
-                    local words = held or Pick(SET_GREY_AT[2], x, y)
+                    local words = held or grey
                     if b.text ~= words then
                         b.text = words
                         b.key, b.amount = ReadBonus(words)
@@ -859,7 +829,7 @@ local function ReadSet(lines)
                     if held then
                         if not b.most or worn < b.most then b.most = worn end
                     else
-                        local at = tonumber(Pick(SET_GREY_AT[1], x, y))
+                        at = tonumber(at)
                         if at and b.at ~= at then
                             b.at = at
                             learnt = true

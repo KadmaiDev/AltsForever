@@ -250,3 +250,28 @@ test("set bonus: craftable upgrades leave out what a set bonus outweighs, and ca
     -- Warder's Gauntlet gains less than the Defense +5 it would cost: not offered.
     eq(table.concat(got, ", "), "7011 lose")
 end)
+
+test("set bonus: a client that writes the set lines in another order is read the same", function()
+    -- "(3/5) Stronghold Battlegear" and "Set: Increased Defense +5. (3)".
+    wow.strings = { ITEM_SET_NAME = "(%2$d/%3$d) %1$s", ITEM_SET_BONUS_GRAY = "Set: %2$s (%1$d)" }
+    local function Reorder(id, name, opts)
+        if opts.tip then
+            for i, line in ipairs(opts.tip) do
+                local setName, worn, total = line:match("^(.-) %((%d+)/(%d+)%)$")
+                local at, words = line:match("^%((%d+)%) Set: (.+)$")
+                if setName then
+                    opts.tip[i] = "(" .. worn .. "/" .. total .. ") " .. setName
+                elseif at then
+                    opts.tip[i] = "Set: " .. words .. " (" .. at .. ")"
+                end
+            end
+        end
+        return wow.item(id, name, opts)
+    end
+    local ns = wow.load(FILES)
+    local items = sbItems(0, Reorder)
+    wow.login({ v = 2, chars = { ["Vesp Ash"] = alt("Vesp Ash", "WARRIOR", { level = 45, role = "tank",
+        gear = { [5] = items.chest, [7] = items.legs, [10] = items.gauntlets } }) } })
+    eq(upHover(7010, items.warder), "[WARRIOR]Vesp Ash = Hands · set bonus worth more")
+    wow.strings = nil
+end)
