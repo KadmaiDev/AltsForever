@@ -305,12 +305,34 @@ test("with EllesmereUI's look: item levels beside the slots, the anvils past the
     -- A profession straight from the side: no bottom tab picked then.
     f.tabs[2].scripts.OnClick(f.tabs[2])
     eq(f.titleText, "Mining")
-    eq(wow.tabPicked[f.tabs[2]], true)
+    eq(f.tabs[2].accentBar:IsShown(), true, "the side tab's line, down its edge against the window")
+    eq(f.tabs[2].accentBar.point[1], "BOTTOMLEFT", "down the left edge (the fake keeps the last point)")
+    eq(f.tabs[1].accentBar:IsShown(), false)
     eq(wow.tabPicked[bottom[2]], false)
     eq(Side(), "Blacksmithing, Mining, Cooking")
     bottom[3].scripts.OnClick(bottom[3])
     eq(f.titleText, "Skills")
-    eq(wow.tabPicked[f.tabs[2]], false)
+    eq(f.tabs[2].accentBar:IsShown(), false)
+end)
+
+test("with EllesmereUI's look the Reputation and Skills lists are drawn as its own: flat bars, white headings", function()
+    wow.withEllesmere = true
+    local ns = wow.load(FILES)
+    wow.skinCallback(wow.skinFacade)
+    wow.atlases["UI-QuestTrackerButton-Secondary-Collapse"] = {}
+    wow.skills = skMage()
+    wow.login({ v = 2, chars = cwChars(), factions = { [68] = "Undercity", [76] = "Orgrimmar", [530] = "Darkspear Trolls" } })
+    ns.ShowCharacter("Vesp Ash", "skills")
+    local page = ns.CharacterPage("skills")
+    local head, row
+    for _, r in ipairs(page.list.rows) do
+        if r:IsShown() and r.headText:IsShown() then head = head or r end
+        if r:IsShown() and not r.headText:IsShown() then row = row or r end
+    end
+    eq(head.toggle.atlas, "UI-QuestTrackerButton-Secondary-Collapse", "its sign")
+    eq(row.bar.game, nil, "a flat bar, not the game's")
+    eq(row.bar.kind, "StatusBar")
+    assert(row.bar.text:GetText():find("%d+ / %d+"), "the numbers stay: " .. tostring(row.bar.text:GetText()))
 end)
 
 test("the game's look keeps its side tabs: no bottom tabs", function()

@@ -206,7 +206,14 @@ local function ListRows(list)
         if head then
             row.headText:SetText(e.head)
             local folded = list.collapsed[e.head]
-            if HasAtlas("common-button-list-plus") then
+            if Flat() and HasAtlas("UI-QuestTrackerButton-Secondary-Collapse") then
+                -- EllesmereUI's sign on its lists' headings: the quest tracker's, white.
+                row.toggle:SetAtlas(folded and "UI-QuestTrackerButton-Secondary-Expand"
+                    or "UI-QuestTrackerButton-Secondary-Collapse", false)
+                row.toggle:SetSize(16, 16)
+                row.toggle:SetDesaturated(true)
+                row.toggle:SetVertexColor(1, 1, 1, 0.75)
+            elseif HasAtlas("common-button-list-plus") then
                 row.toggle:SetAtlas(folded and "common-button-list-plus" or "common-button-list-minus", true)
             else
                 row.toggle:SetSize(16, 16)
@@ -316,16 +323,23 @@ local function GameBar(row)
     return bar
 end
 
+-- With EllesmereUI's look the list is drawn as its own Reputation and Skills lists (its
+-- WindowPacks skin, read 2026-12-02; owner's screenshot beside ours): headings a faint flat
+-- band in white with its sign, bars flat in the same colours on a dark trough with a thin
+-- grey edge. The numbers stay on the bars (owner: handy to see them).
+local FLAT_TROUGH, FLAT_EDGE = { 0.12, 0.12, 0.12, 0.85 }, { 0.2, 0.2, 0.2, 1 }
+
 local function MakeRow(list)
+    local flat = Flat()
     local row = CreateFrame("Button", nil, list)
     row:SetWidth(PageWidth() - 16 - 44)
     row.list = list
     row.headBg = row:CreateTexture(nil, "BACKGROUND")
     row.headBg:SetAllPoints()
-    if HasAtlas("common-button-list-collapseExpand") and not Flat() then
+    if HasAtlas("common-button-list-collapseExpand") and not flat then
         row.headBg:SetAtlas("common-button-list-collapseExpand")
     else
-        row.headBg:SetColorTexture(1, 1, 1, 0.08)
+        row.headBg:SetColorTexture(1, 1, 1, flat and 0.05 or 0.08)
     end
     row.headText = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     row.headText:SetPoint("LEFT", 10, 0)
@@ -336,25 +350,27 @@ local function MakeRow(list)
     row.label:SetPoint("RIGHT", row, "RIGHT", -BAR_W - 20, 0)
     row.label:SetJustifyH("LEFT")
     row.label:SetWordWrap(false)
-    local bar = GameBar(row)
-    if not bar then -- our plain bar
+    local bar = not flat and GameBar(row)
+    if not bar then -- our plain bar (and EllesmereUI's flat one)
         bar = CreateFrame("StatusBar", nil, row)
         bar:SetSize(BAR_W, 18)
         bar:SetPoint("RIGHT", row, "RIGHT", -8, 0)
         bar:SetStatusBarTexture(Flat() and "Interface\\Buttons\\WHITE8X8" or "Interface\\TargetingFrame\\UI-StatusBar")
         local trough = bar:CreateTexture(nil, "BACKGROUND")
         trough:SetAllPoints()
-        trough:SetColorTexture(0, 0, 0, 0.6)
+        if flat then trough:SetColorTexture(unpack(FLAT_TROUGH)) else trough:SetColorTexture(0, 0, 0, 0.6) end
+        local er, eg, eb, ea = 0.45, 0.45, 0.45, 0.9
+        if flat then er, eg, eb, ea = unpack(FLAT_EDGE) end
         for _, edge in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" } }) do
             local t = bar:CreateTexture(nil, "OVERLAY")
-            t:SetColorTexture(0.45, 0.45, 0.45, 0.9)
+            t:SetColorTexture(er, eg, eb, ea)
             t:SetPoint(edge[1])
             t:SetPoint(edge[2])
             t:SetHeight(1)
         end
         for _, edge in ipairs({ { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
             local t = bar:CreateTexture(nil, "OVERLAY")
-            t:SetColorTexture(0.45, 0.45, 0.45, 0.9)
+            t:SetColorTexture(er, eg, eb, ea)
             t:SetPoint(edge[1])
             t:SetPoint(edge[2])
             t:SetWidth(1)
@@ -379,6 +395,7 @@ local function MakeRow(list)
     row:SetScript("OnEnter", RowEnter)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     for _, fs in ipairs({ row.headText, row.label, bar.text }) do ns.SkinText(fs) end
+    if flat then row.headText:SetTextColor(1, 1, 1) end
     if not bar.game then Outline(bar.text) end
     return row
 end

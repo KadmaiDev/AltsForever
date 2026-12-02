@@ -305,6 +305,77 @@ function ns.SkinTab(tab)
     return true
 end
 
+-- The colour EllesmereUI draws its tabs' accent line in: the player's own colour when they
+-- picked one for the game's windows (EllesmereUIDB.blizzWinAccentBar, not part of its API:
+-- read only), else its accent colour (its API). Nil when they turned the line off.
+local function AccentBar()
+    local db = EllesmereUIDB
+    local c = type(db) == "table" and db.blizzWinAccentBar
+    if type(c) == "table" then
+        if c.enabled == false then return nil end
+        if c.useCustom then
+            local col = type(c.color) == "table" and c.color
+            if col then return col.r or 1, col.g or 1, col.b or 1 end
+            return 1, 1, 1
+        end
+    end
+    if skin and skin.GetAccentColor then return skin.GetAccentColor() end
+    return 0.047, 0.824, 0.616
+end
+
+local function Pixel()
+    local pp = EllesmereUI and EllesmereUI.PP
+    return type(pp) == "table" and type(pp.mult) == "number" and pp.mult > 0 and pp.mult or 1
+end
+
+-- A side tab (the character window's professions) in EllesmereUI's look: the game's tab art
+-- out, a flat plate as its tabs', a faint wash on hover, and the tab picked marked by its
+-- accent line down the edge against the window, where its bottom tabs have it underneath
+-- (owner, 2026-12-02: a line under a side tab read wrongly). Ours, as its API's tab look
+-- only underlines.
+local sideBars = {}
+local function PaintSideBar(bar)
+    local r, g, b = AccentBar()
+    if r then bar:SetColorTexture(r, g, b, 1) end
+    bar.off = r == nil
+end
+
+function ns.SkinSideTab(tab)
+    if not skin then return false end
+    local keep = { [tab.icon or false] = true, [tab.Icon or false] = true, [tab.IconMask or false] = true }
+    for i = 1, select("#", tab:GetRegions()) do
+        local r = select(i, tab:GetRegions())
+        if r and not keep[r] and r.GetObjectType and r:GetObjectType() == "Texture" then
+            r:SetTexture(nil)
+            r:SetAlpha(0)
+        end
+    end
+    local plate = tab:CreateTexture(nil, "BACKGROUND", nil, -7)
+    plate:SetAllPoints()
+    plate:SetColorTexture(0.068, 0.056, 0.052, 1)
+    local hover = tab:CreateTexture(nil, "ARTWORK", nil, 7)
+    hover:SetAllPoints()
+    hover:SetColorTexture(1, 1, 1, 0.06)
+    hover:Hide()
+    tab:HookScript("OnEnter", function() hover:Show() end)
+    tab:HookScript("OnLeave", function() hover:Hide() end)
+    local bar = tab:CreateTexture(nil, "OVERLAY", nil, 6)
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("BOTTOMLEFT")
+    bar:SetWidth(Pixel())
+    bar:Hide()
+    PaintSideBar(bar)
+    sideBars[#sideBars + 1] = bar
+    tab.accentBar = bar
+    local checked = tab.SetChecked
+    tab.SetChecked = function(self, on)
+        if checked then checked(self, on) end
+        bar.on = on and true or false
+        bar:SetShown(bar.on and not bar.off)
+    end
+    return true
+end
+
 -- A dropdown button (the game's filter button): EllesmereUI's flat one with its arrow.
 function ns.SkinDropdown(dd)
     if skin and skin.Dropdown then pcall(skin.Dropdown, dd) end
@@ -333,6 +404,10 @@ end
 -- Names are coloured once and cached; when the player's class colours change live, drop
 -- the cache so names pick up the new colours.
 local function Recolour()
+    for _, bar in ipairs(sideBars) do
+        PaintSideBar(bar)
+        bar:SetShown(bar.on == true and not bar.off)
+    end
     ns.InvalidateCache()
     if ns.RefreshOverview then ns.RefreshOverview() end
 end

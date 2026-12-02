@@ -915,8 +915,9 @@ local function MakeTab(f, i)
         tab:SetScript("OnEnter", TabEnter)
         tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
-    -- EllesmereUI's look: its own tabs' look (the game's look keeps the game's side tabs).
-    if Flat() then ns.SkinTab(tab) end
+    -- EllesmereUI's look: a flat tab marked down its window edge (the game's look keeps the
+    -- game's side tabs).
+    if Flat() then ns.SkinSideTab(tab) end
     f.tabs[i] = tab
     return tab
 end
