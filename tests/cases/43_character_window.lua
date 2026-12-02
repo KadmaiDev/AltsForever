@@ -653,6 +653,7 @@ test("the game's look: the overview and the character pages on the game's copper
     sameCoords(page.copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 432, 422), "under the title bar")
     local art = page.classArt
     eq(art:IsShown(), true); eq(art.texture, 5678, "Vesp Ash is a paladin")
+    eq(art:GetAlpha(), 0.5, "blended into the copper")
     sameCoords(art.texCoord, coverCoords(200, 400, 0.5, 1, 0, 1, art.w, art.h), "the paladin's backdrop")
     ns.ShowCharacter("Tarn Moon", "character", nil, true)
     eq(art:IsShown(), false, "no backdrop for a druid on this client: nothing")

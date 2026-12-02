@@ -874,6 +874,9 @@ local function BuildCharacter(page)
         art:SetPoint("TOPLEFT", page, "TOPLEFT", x1, y1)
         art:SetPoint("BOTTOMRIGHT", page, "TOPLEFT", x2, y2)
         art.w, art.h = x2 - x1, y1 - y2
+        -- Half see-through, so it blends into the copper rather than sitting on it as a box
+        -- (owner's screenshot, 2026-12-02).
+        art:SetAlpha(0.5)
         art:Hide()
         page.classArt = art
     end
