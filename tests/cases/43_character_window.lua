@@ -728,7 +728,12 @@ test("the game's look: the overview and the character pages on the game's copper
     eq(art:IsShown(), false, "no backdrop for a druid on this client: nothing")
     eq(art.glow:IsShown(), false, "nor its lift")
     for _, id in ipairs({ "reputation", "skills", "currency" }) do
-        assert(ns.CharacterPage(id).copper, id .. " has the copper")
+        local list = ns.CharacterPage(id)
+        assert(list.copper, id .. " has the copper")
+        list:SetSize(440, 484)
+        list.scripts.OnSizeChanged(list)
+        -- No stone strip on these tabs in the game: the copper from just under the title bar.
+        sameCoords(list.copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 432, 459), id .. ": up to the title bar")
     end
 end)
 

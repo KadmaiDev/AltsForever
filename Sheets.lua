@@ -480,15 +480,20 @@ local function MakeRow(list)
 end
 
 -- The game's look: the game's copper behind a page, as its own character window has
--- (owner 2026-12-02), under the title bar and the character button, as the dark fill was.
-local function MakeCopper(page)
-    if ns.SkinGameLook() then page.copper = ns.CopperBackground(page, 4, -58, -4, 4) end
+-- (owner 2026-12-02). From `top`: the Character page's starts under the window's stone
+-- strip, as the game's Character tab has one (PaperDollFrame.xml TopBackgroundStripHost);
+-- its Reputation and Currency tabs have none, their copper running up to the title bar
+-- (CharacterFrame.xml LeftPaneHost at y -20; owner's screenshots, 2026-12-02).
+local LIST_TOP, SHEET_TOP = -21, -58
+
+local function MakeCopper(page, top)
+    if ns.SkinGameLook() then page.copper = ns.CopperBackground(page, 4, top, -4, 4) end
 end
 
 local SCROLL_LINE = "UI-Character-Info-ScrollLine-Long" -- the game's lines across a list's ends
 
 local function MakeList(page)
-    MakeCopper(page)
+    MakeCopper(page, LIST_TOP)
     local list = CreateFrame("Frame", nil, page)
     list:SetPoint("TOPLEFT", page, "TOPLEFT", 16, TOP)
     list:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -28, 14)
@@ -882,7 +887,7 @@ local function ClassArt(page, c)
 end
 
 local function BuildCharacter(page)
-    MakeCopper(page)
+    MakeCopper(page, SHEET_TOP)
     page.slots = {}
     local top, width = TOP - 6, PageWidth()
     for i, slot in ipairs(LEFT) do MakeSlot(page, slot, 16, top - (i - 1) * SLOT_GAP, "left") end
