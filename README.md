@@ -159,7 +159,7 @@ Everything below can also be done by clicking: **click the Alts Forever minimap 
 
 ## For addon authors
 
-Other addons can ask Alts Forever how many of an item the player's characters have. Add `## OptionalDeps: AltsForever` to your `.toc` and check that the table exists:
+Other addons can ask Alts Forever how many of an item the player's characters have, and who those characters are. Add `## OptionalDeps: AltsForever` to your `.toc` and check that the table exists:
 
 ```lua
 if AltsForever and AltsForever.API_VERSION >= 1 then
@@ -170,6 +170,14 @@ end
 - `AltsForever.Count(itemID)` returns the total held by the characters the player can mail (the one they're on, plus others on the same ruleset and faction) in bags, bank, mailbox and worn, as last seen, and a list of those characters with any: you first, then most first, each `{ name, you, count, bags, bank, mail, equip }`. Before the player has logged in it returns nil. The list is a new table each call, so keep or change it as you like.
 - `AltsForever.DataVersion()` changes whenever a count may have changed: cache your answers until it does.
 - `AltsForever.API_VERSION` goes up when something is added. Nothing is ever removed or changed.
+
+Since `API_VERSION` 2:
+
+- `AltsForever.Characters()` lists every character Alts Forever knows, you first, then by name, each `{ name, you, reach, class, faction, level, seen }`. `reach` is true for the ones `Count` counts, `class` is the class file (`"HUNTER"`), and `seen` is when the character was last recorded.
+- `AltsForever.Character(name)` returns one of them with the same fields plus `gear` (`[inventory slot ID] = itemID`), `professions` (a list of `{ name, line, skill, max }`, where `line` is the skill line ID once known) and `reputations` (`[factionID] = earned reputation`, the game's number: 3000 is the start of Friendly, 42000 of Exalted). It returns nil for a name it doesn't know.
+- `AltsForever.CountOn(name, itemID)` returns `{ name, you, count, bags, bank, mail, equip }` for that one character, in reach or not, or nil for a name it doesn't know.
+
+All three return nil before the player has logged in, and a new table each call.
 
 ## Tests
 
