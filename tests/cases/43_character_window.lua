@@ -216,6 +216,80 @@ test("the Character page: gear in the game's layout, and what's known about them
     assert(not facts:find("Bank", 1, true), "nothing unknown is listed")
 end)
 
+-- Vesp Ash in a helm (blue, 40), a shirt (white) and a sword (green, 38).
+function cwGear(ns)
+    local c = ns.db.chars["Vesp Ash"]
+    c.gear = { [1] = "|cff0070dd|Hitem:9001::::::::|h[Helm]|h|r", [4] = "|cffffffff|Hitem:9002::::::::|h[Shirt]|h|r",
+        [16] = "|cff1eff00|Hitem:9003::::::::|h[Sword]|h|r" }
+    wow.itemQuality[9001], wow.itemQuality[9002], wow.itemQuality[9003] = 3, 1, 2
+    wow.itemLevels[9001], wow.itemLevels[9002], wow.itemLevels[9003] = 40, 1, 38
+    return c
+end
+
+function skinCalls(kind)
+    local n = 0
+    for _, call in ipairs(wow.skinned) do if call[1] == kind then n = n + 1 end end
+    return n
+end
+
+test("the Character page: each slot's item level in its quality colour, on the icon in the game's look", function()
+    local ns = cwStart()
+    cwGear(ns)
+    wow.uncached[9003] = true
+    ns.ShowCharacter("Vesp Ash")
+    local slots = ns.CharacterPage("character").slots
+    eq(slots[1].ilvl.text, "|cff0070de40|r", "the fake's colour has no .hex: worked out")
+    eq(slots[1].ilvl.point[1], "BOTTOMRIGHT", "on the icon's corner, where the game writes counts")
+    eq(slots[1].ilvl.point[2], slots[1])
+    eq(slots[4].ilvl, nil, "none for the shirt, as the game's and EllesmereUI's sheets")
+    eq(slots[5].ilvl.text, "", "an empty slot")
+    eq(slots[16].ilvl.text, "", "the sword isn't loaded yet")
+    local asked = false
+    for _, id in ipairs(wow.itemLoads or {}) do asked = asked or id == 9003 end
+    eq(asked, true, "so it's asked for")
+    -- It arrives: the page fills again (once per burst).
+    wow.uncached[9003] = nil
+    wow.fire("GET_ITEM_INFO_RECEIVED", 9003, true)
+    runTimers()
+    eq(slots[16].ilvl.text, "|cff1aff1a38|r")
+    -- The game's look keeps the game's side tabs and the anvils' place.
+    local f = AltsForeverCharacterFrame
+    eq(f:GetWidth(), 440)
+    eq(f.tabs[1].selectedTex ~= nil, true, "our stand-in for the game's tab, untouched")
+    eq(slots[1].craft.point[4], 3)
+end)
+
+test("with EllesmereUI's look: item levels beside the slots, the anvils past them, its own tabs", function()
+    wow.withEllesmere = true
+    local ns = wow.load(FILES)
+    wow.skinCallback(wow.skinFacade)
+    wow.skills = skMage()
+    wow.login({ v = 2, chars = cwChars(), factions = {} })
+    cwGear(ns)
+    ns.ShowCharacter("Vesp Ash")
+    local f = AltsForeverCharacterFrame
+    local slots = ns.CharacterPage("character").slots
+    ITEM_QUALITY_COLORS[3].hex = "|cff0070dd"
+    ns.ShowCharacter("Vesp Ash", "character", nil, true)
+    eq(slots[1].ilvl.text, "|cff0070dd40|r", "the game's own colour code")
+    eq(table.concat({ slots[1].ilvl.point[1], slots[1].ilvl.point[3], slots[1].ilvl.point[4], slots[1].ilvl.point[5] }, " "),
+        "LEFT RIGHT 5 10", "left column: beside the slot on the inner side, a little above its middle, as its sheet")
+    eq(table.concat({ slots[10].ilvl.point[1], slots[10].ilvl.point[3], slots[10].ilvl.point[4] }, " "), "RIGHT LEFT -5",
+        "right column: on its inner side")
+    eq(slots[17].ilvl.point[1], "BOTTOM", "the off hand: above it, its anvil being under it")
+    eq(slots[1].craft.point[4], 24, "the anvil goes past the number")
+    eq(slots[10].craft.point[4], -24)
+    eq(f:GetWidth(), 482, "wider by as much on each side: the facts keep their room")
+    -- Its tabs, the one picked following the page shown.
+    eq(skinCalls("Tab") >= 3, true)
+    eq(wow.tabPicked[f.tabs[1]], true)
+    eq(wow.tabPicked[f.tabs[2]], false)
+    f.tabs[2].scripts.OnClick(f.tabs[2])
+    eq(wow.tabPicked[f.tabs[2]], true)
+    eq(wow.tabPicked[f.tabs[1]], false)
+    eq(f:GetWidth(), 482, "the Reputation page too")
+end)
+
 test("the side tabs: the three pages, then each profession; the picker keeps the page", function()
     local ns = cwStart()
     ns.ShowCharacter("Vesp Ash", "reputation")

@@ -915,6 +915,8 @@ local function MakeTab(f, i)
         tab:SetScript("OnEnter", TabEnter)
         tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
+    -- EllesmereUI's look: its own tabs' look (the game's look keeps the game's side tabs).
+    if Flat() then ns.SkinTab(tab) end
     f.tabs[i] = tab
     return tab
 end
@@ -1022,7 +1024,7 @@ local function FillSheet(c)
     for id, other in pairs(sheetPages) do other:SetShown(id == def.id) end
     frame.profPage:Hide()
     -- Smaller, as the game's character window, but never shorter than the side tabs.
-    frame:SetSize(ns.SHEET_WIDTH or WIDTH, max(ns.SHEET_HEIGHT or HEIGHT, frame.tabsBottom or 0))
+    frame:SetSize(ns.SheetWidth and ns.SheetWidth() or WIDTH, max(ns.SHEET_HEIGHT or HEIGHT, frame.tabsBottom or 0))
     frame.sheetBg:Show()
     if frame.pageBg then frame.pageBg:Hide() end
     if frame.page then frame.page:Hide() end

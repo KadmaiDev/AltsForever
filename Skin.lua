@@ -290,6 +290,21 @@ end
 -- window) fade it then for flat panels, as EllesmereUI does to the game's windows.
 function ns.SkinFlat() return skin ~= nil end
 
+-- A side tab of the character window in EllesmereUI's look: its house tab through its API
+-- (a flat plate, the accent underline on the tab picked; the icon kept). Our tabs aren't
+-- the game's tab system, so which one is picked is told to it as SetChecked changes.
+-- False if this EllesmereUI hasn't got tabs in its API (apiVersion 2).
+function ns.SkinTab(tab)
+    if not (skin and skin.Tab and skin.SetTabSelection) then return false end
+    if not pcall(skin.Tab, tab) then return false end
+    local checked = tab.SetChecked
+    tab.SetChecked = function(self, on)
+        if checked then checked(self, on) end
+        pcall(skin.SetTabSelection, self, on and true or false)
+    end
+    return true
+end
+
 -- A dropdown button (the game's filter button): EllesmereUI's flat one with its arrow.
 function ns.SkinDropdown(dd)
     if skin and skin.Dropdown then pcall(skin.Dropdown, dd) end
