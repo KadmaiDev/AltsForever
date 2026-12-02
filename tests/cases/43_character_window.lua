@@ -587,6 +587,55 @@ test("a currency change is read again and an open Currency page follows it; an a
     UNUSED = nil
 end)
 
+test("a currency moved to Unused files nothing, by the game's flag, whatever its heading is called", function()
+    local ns = wow.load(FILES)
+    UNUSED = "Unused"
+    wow.currencies = {
+        { nil, "Player vs. Player", 0, true },
+        { 2, "Honor Points", 4, false, 1 },
+        { 7, "Moved Coin", 1, false, 1, nil, nil, nil, true }, -- flagged, under a real heading
+        { nil, "Ungenutzt", 0, true, 0, nil, nil, nil, true },  -- a heading flagged, not named UNUSED
+        { 8, "Old Mark", 3, false, 1 },
+    }
+    wow.login({ v = 2, currencyGroups = { [7] = "Dungeon and Raid", [8] = "Dungeon and Raid" } })
+    runTimers()
+    local g, h = ns.db.currencyGroups, ns.db.currencyHeadings
+    eq(g[2], "Player vs. Player")
+    eq(g[7], "Dungeon and Raid", "flagged unused: kept where it was")
+    eq(g[8], "Dungeon and Raid", "under a flagged heading: kept where it was")
+    eq(h["Ungenutzt"], nil, "a flagged heading is no heading of ours")
+    eq(ns.char.currencies[7], 1); eq(ns.char.currencies[8], 3, "still recorded")
+    UNUSED = nil
+end)
+
+test("a currency change refills the window only on this character's Currency page", function()
+    local ns = wow.load(FILES)
+    curList()
+    wow.login({ v = 2, chars = { ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { level = 12 }) } })
+    runTimers()
+    local refills = 0
+    local real = ns.CharacterWindowChanged
+    ns.CharacterWindowChanged = function() refills = refills + 1; real() end
+    local function change()
+        wow.currencies[4][3] = wow.currencies[4][3] + 1
+        wow.fire("CURRENCY_DISPLAY_UPDATE")
+        runTimers()
+    end
+    change()
+    eq(refills, 0, "window closed")
+    ns.ShowCharacter("Aldric", "skills")
+    change()
+    eq(refills, 0, "another page")
+    ns.ShowCharacter("Tarn Moon", "currency", nil, true)
+    change()
+    eq(refills, 0, "another character's Currency page")
+    ns.ShowCharacter("Aldric", "currency", nil, true)
+    change()
+    eq(refills, 1, "this character's Currency page")
+    eq(ns.char.currencies[2], 8, "read every time")
+    UNUSED = nil
+end)
+
 test("currencies with no heading filed show without headings; one the game can't name shows its ID", function()
     local ns = wow.load(FILES)
     wow.login({ v = 2, chars = { ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { currencies = { [77] = 3, [1] = 1 } }) } })

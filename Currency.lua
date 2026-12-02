@@ -46,13 +46,13 @@ function ns.ScanCurrencies(c)
     for i = 1, n do
         local d = C.GetCurrencyListInfo(i)
         if d then
-            local name, depth = d.name, d.currencyListDepth
-            if issecretvalue(name) or issecretvalue(depth) or issecretvalue(d.isHeader) then
+            local name, depth, moved = d.name, d.currencyListDepth, d.isTypeUnused
+            if issecretvalue(name) or issecretvalue(depth) or issecretvalue(d.isHeader) or issecretvalue(moved) then
                 -- nothing we can read
             elseif d.isHeader then
                 -- A sub-heading's currencies go under its top heading, as the game lists them.
                 if not Number(depth) or depth == 0 then
-                    if type(name) ~= "string" or name == "" or name == unused then
+                    if type(name) ~= "string" or name == "" or name == unused or moved == true then
                         top = false
                     else
                         place = place + 1
@@ -62,7 +62,9 @@ function ns.ScanCurrencies(c)
                 end
             else
                 Record(c, d.currencyID, d.quantity)
-                if top and seen[d.currencyID] then groups[d.currencyID] = top end
+                -- One the player moved to Unused: the game flags it in every language, where
+                -- the heading's name may not be the UNUSED word.
+                if top and moved ~= true and seen[d.currencyID] then groups[d.currencyID] = top end
             end
         end
     end
@@ -84,7 +86,10 @@ function ns.StartCurrency()
     local function Scan()
         pending = false
         ns.ScanCurrencies(char)
-        if ns.CharacterWindowChanged then ns.CharacterWindowChanged() end
+        -- Only this character's Currency page shows what changed: any other page stays as it is.
+        if not ns.CharacterWindowShown then return end
+        local sheet, key = ns.CharacterWindowShown()
+        if sheet == "currency" and key == ns.charKey and ns.CharacterWindowChanged then ns.CharacterWindowChanged() end
     end
     ns.On("CURRENCY_DISPLAY_UPDATE", function()
         if pending or not C_Timer then return end
