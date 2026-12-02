@@ -165,6 +165,7 @@ end
 -- changes, and by its .Fit(). `middle`: its middle band where it's cut, not its top (the
 -- overview: wide and short, so the top band alone read nearly black; owner 2026-12-02).
 local COPPER = "UI-Character-Info-General-BG"
+local SHADE_H, SHADE_A = 40, 0.6 -- the darker bands at a middle cut's top and bottom
 
 function ns.CopperBackground(holder, l, t, r, b, middle)
     local tex = holder:CreateTexture(nil, "BACKGROUND", nil, 2)
@@ -176,9 +177,30 @@ function ns.CopperBackground(holder, l, t, r, b, middle)
         if issecretvalue(w) or issecretvalue(h) or type(w) ~= "number" or type(h) ~= "number" then return end
         ns.GameArt(tex, COPPER, w - l + r, h + t - b, middle)
     end
-    holder:HookScript("OnSizeChanged", Fit)
-    tex.Fit = Fit
-    Fit()
+    -- Cut from its middle, it loses its own darker top and bottom (the game's Reputation list
+    -- shows them; owner's screenshot, 2026-12-02): a black band fading in at each, over it.
+    if middle and CreateColor then
+        tex.shades = {}
+        for i, edge in ipairs({ "TOP", "BOTTOM" }) do
+            local band = holder:CreateTexture(nil, "BACKGROUND", nil, 3)
+            band:SetColorTexture(1, 1, 1, 1)
+            band:SetPoint(edge .. "LEFT", tex, edge .. "LEFT", 0, 0)
+            band:SetPoint(edge .. "RIGHT", tex, edge .. "RIGHT", 0, 0)
+            band:SetHeight(SHADE_H)
+            local dark, clear = CreateColor(0, 0, 0, SHADE_A), CreateColor(0, 0, 0, 0)
+            -- A vertical gradient runs from its bottom (first colour) to its top.
+            if edge == "TOP" then band:SetGradient("VERTICAL", clear, dark) else band:SetGradient("VERTICAL", dark, clear) end
+            band:Hide()
+            tex.shades[i] = band
+        end
+    end
+    local function Fitted()
+        Fit()
+        for _, band in ipairs(tex.shades or {}) do band:SetShown(tex:IsShown()) end
+    end
+    holder:HookScript("OnSizeChanged", Fitted)
+    tex.Fit = Fitted
+    Fitted()
     return tex
 end
 

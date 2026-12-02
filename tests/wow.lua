@@ -456,12 +456,14 @@ function M.load(files)
     -- Atlases the client has: M.atlases[name] = { width, height, ..., file } (none unless set).
     M.atlases = {}
     C_Texture = { GetAtlasInfo = function(name) return M.atlases[name] end }
+    CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
     function frameMethods:SetAtlas(name, _, _, _, wrapH, wrapV)
         self.atlas = name
         self.wrap = wrapH and { wrapH, wrapV }
         self.texCoord = { 0, 1, 0, 1 }
     end
     function frameMethods:SetTexCoord(l, r, t, b) self.texCoord = { l, r, t, b } end
+    function frameMethods:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
     -- The eight corner values, as the game gives them: UL, LL, UR, LR (x, y each).
     function frameMethods:GetTexCoord()
         local c = self.texCoord or { 0, 1, 0, 1 }

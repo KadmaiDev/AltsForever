@@ -643,6 +643,12 @@ test("the game's look: the overview and the character pages on the game's copper
     eq(copper:IsShown(), true); eq(copper.texture, 1234)
     sameCoords(copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 996, 296, true), "wide: its middle band, not stretched")
     assert(copper.texCoord[3] > 0.2, "not from its top: " .. copper.texCoord[3])
+    -- Its darker top and bottom, as the game's list has them: black fading in at each edge.
+    local top, bottom = copper.shades[1], copper.shades[2]
+    eq(top:IsShown(), true); eq(bottom:IsShown(), true)
+    eq(top.point[1], "TOPRIGHT"); eq(bottom.point[1], "BOTTOMRIGHT")
+    eq(top.gradient[3].a > 0 and top.gradient[2].a == 0, true, "the top band: dark at its top")
+    eq(bottom.gradient[2].a > 0 and bottom.gradient[3].a == 0, true, "the bottom band: dark at its bottom")
     inset:SetSize(300, 900)
     inset.scripts.OnSizeChanged(inset)
     sameCoords(copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 296, 896, true), "tall: its middle, the sides cut")
@@ -652,6 +658,7 @@ test("the game's look: the overview and the character pages on the game's copper
     page:SetSize(440, 484)
     page.scripts.OnSizeChanged(page)
     eq(page.copper.texture, 1234)
+    eq(page.copper.shades, nil, "the pages show the copper whole, its own dark ends with it")
     sameCoords(page.copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 432, 422), "under the title bar")
     local art = page.classArt
     eq(art:IsShown(), true); eq(art.texture, 5678, "Vesp Ash is a paladin")
