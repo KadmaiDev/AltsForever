@@ -869,7 +869,8 @@ local function BuildCharacter(page)
     -- short rather than running into the label or the gear names; hovering shows it whole.
     local left = 16 + SLOT + ns.SheetAnvilGap() + 18 + 8 -- past the slot and its anvil
     local right = width - left
-    if page.copper then
+    -- The game's look, and EllesmereUI's (owner, 2026-12-02): not ElvUI's.
+    if page.copper or Flat() then
         -- Between the slot columns, from the top row down to the weapons.
         local art = page:CreateTexture(nil, "BACKGROUND", nil, 3)
         local x1, y1, x2, y2 = left - 12, top + 4, right + 12, top - 8 * SLOT_GAP + 6

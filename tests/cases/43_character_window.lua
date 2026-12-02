@@ -675,7 +675,7 @@ test("the game's look: the overview and the character pages on the game's copper
     end
 end)
 
-test("EllesmereUI's and ElvUI's looks keep their own backgrounds: no copper", function()
+test("EllesmereUI's and ElvUI's looks keep their own backgrounds: no copper; EllesmereUI's has the class backdrop", function()
     for _, which in ipairs({ "withEllesmere", "withElvUI" }) do
         wow[which] = true
         local ns = wow.load(FILES)
@@ -687,7 +687,13 @@ test("EllesmereUI's and ElvUI's looks keep their own backgrounds: no copper", fu
         eq(AltsForeverFrame.copper, nil, which)
         ns.ShowCharacter("Vesp Ash", "character")
         eq(ns.CharacterPage("character").copper, nil, which)
-        eq(ns.CharacterPage("character").classArt, nil, which)
+        local art = ns.CharacterPage("character").classArt
+        if which == "withEllesmere" then
+            eq(art:IsShown(), true, which); eq(art.texture, 5678, "the paladin's backdrop in EllesmereUI's look too")
+            assert(ns.CharacterPage("character").classMask, "faded at its edges")
+        else
+            eq(art, nil, which)
+        end
         eq(ns.CharacterPage("reputation").copper, nil, which)
     end
 end)
