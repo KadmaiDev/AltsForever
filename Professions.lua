@@ -15,12 +15,9 @@ local TS = C_TradeSkillUI
 
 local RECIPE_CLASS = Enum.ItemClass and Enum.ItemClass.Recipe or 9
 
--- Turns the game's "Requires %s (%d)" into a pattern capturing profession and skill,
--- so it works in every language.
-local REQUIRES = "^" .. (ITEM_MIN_SKILL or "Requires %s (%d)")
-    :gsub("[%%%(%)%.%-%+%[%]%^%$%?%*]", "%%%0")
-    :gsub("%%%%s", "(.+)")
-    :gsub("%%%%d", "(%%d+)") .. "$"
+-- The game's "Requires %s (%d)" as a pattern capturing profession and skill, in every
+-- language (ns.ArgPattern, Core.lua).
+local REQUIRES, REQUIRES_AT = ns.GamePattern("ITEM_MIN_SKILL", "Requires %s (%d)", 2)
 
 -- Statuses, in the order they're listed.
 local KNOWN, CAN_LEARN, NEEDS_SKILL, NOT_SCANNED = 1, 2, 3, 4
@@ -996,6 +993,12 @@ end
 -- (`seen` nil) that check says them.
 local UNSAID_WAIT = 6
 
+-- C_Timer.After refuses a wait of 2^32 ms (49.7 days) or more, with an error each time
+-- (a player, 2026-11-30: a cooldown saved ~50 days away by 1.14.2 gave "duration is too
+-- large" 43 times, and stutter). A cooldown further off than a day is waited for a day at
+-- a time: the check then says nothing and sets the next wait.
+local MAX_WAIT = 86400
+
 function ns.WatchReady()
     readyTick = readyTick + 1
     if not (ns.CooldownNoticesOn() and C_Timer and C_Timer.After) then return end
@@ -1009,6 +1012,7 @@ function ns.WatchReady()
     local wait = soon and soon - now + 1
     if unsaid and not (wait and wait < UNSAID_WAIT) then wait = UNSAID_WAIT end
     if not wait then return end
+    if wait > MAX_WAIT then wait = MAX_WAIT end
     local tick = readyTick
     C_Timer.After(wait, function()
         if tick == readyTick then ns.CheckReady() end
@@ -1142,7 +1146,7 @@ local function ParseRecipe(tt, id, data)
     for i = 1, n do
         local text = LineText(tt, data, i)
         if not issecretvalue(text) and text then
-            local pr, lv = text:match(REQUIRES)
+            local pr, lv = ns.MatchArgs(text, REQUIRES, REQUIRES_AT)
             if pr then prof, req = pr, tonumber(lv) end
         end
     end

@@ -38,8 +38,11 @@ function M.load(files)
     M.itemClass = {}   -- [itemID] = classID (9 = recipe)
     M.itemNames = {}   -- [itemID] = name
     M.itemQuality = {} -- [itemID] = quality (nil: not loaded yet)
+    M.itemLevels = {}  -- [itemID] = item level (nil while it isn't loaded, as uncached items)
     M.items = {}       -- [itemID] = { loc = equip location, sub = subclass, level = required level, bind = bind type }
     M.itemStats = {}   -- [itemID or link] = { [ITEM_MOD_..._SHORT] = value }
+    M.itemTips = {}    -- [itemID] = its tooltip lines (strings), as C_TooltipInfo.GetHyperlink gives them
+    M.tipReads = 0     -- how many tooltips were built for a link (C_TooltipInfo.GetHyperlink)
     M.uncached = {}    -- [itemID] = true: the game hasn't loaded it yet
     M.itemSpell = {}   -- [itemID] = spellID: the item has a Use: effect
     -- Talents (class tree nodes as { posX, rank }) and Legacy ranks by node; nil = none.
@@ -122,10 +125,26 @@ function M.load(files)
     ITEM_MIN_SKILL = "Requires %s (%d)"
     ITEM_SOULBOUND = "Soulbound"
     ITEM_CLASSES_ALLOWED = "Classes: %s"
+    -- An item set in a tooltip: its name with how many pieces the player wears, then a bonus
+    -- the player has, or one they haven't with the pieces it takes.
+    ITEM_SET_NAME = "%s (%d/%d)"
+    ITEM_SET_BONUS = "Set: %s"
+    ITEM_SET_BONUS_GRAY = "(%d) Set: %s"
+    -- The tooltip the game would build for a link: only its lines, from M.itemTips.
+    C_TooltipInfo = {
+        GetHyperlink = function(link)
+            local id = tonumber(link:match("item:(%d+)"))
+            M.tipReads = M.tipReads + 1
+            local lines = {}
+            for i, text in ipairs(M.itemTips[id] or {}) do lines[i] = { leftText = text } end
+            return { lines = lines }
+        end,
+    }
     LOCALIZED_CLASS_NAMES_MALE = { WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue",
         PRIEST = "Priest", SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid" }
     LOCALIZED_CLASS_NAMES_FEMALE = LOCALIZED_CLASS_NAMES_MALE
     INVTYPE_HEAD, INVTYPE_CHEST, INVTYPE_HAND, INVTYPE_FINGER = "Head", "Chest", "Hands", "Finger"
+    INVTYPE_SHOULDER = "Shoulder"
     INVTYPE_CLOAK, INVTYPE_WEAPON, INVTYPE_2HWEAPON, INVTYPE_SHIELD = "Back", "One-Hand", "Two-Hand", "Off Hand"
     INVTYPE_RANGED, INVTYPE_WEAPONOFFHAND = "Ranged", "Off Hand"
     -- The trait system: class talents are config 101 (one tree), Legacy config 201.
@@ -296,7 +315,7 @@ function M.load(files)
     function frameMethods:GetTop() return self.rect and self.rect[3] end
     function frameMethods:GetBottom() return self.rect and self.rect[4] end
     function frameMethods:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
-    function frameMethods:SetStatusBarColor(r, g, b) self.barColour = { r, g, b } end
+    function frameMethods:SetStatusBarColor(r, g, b, a) self.barColour = { r, g, b }; self.barAlpha = a end
     function frameMethods:GetFont() if self.font then return unpack(self.font) end end
     function frameMethods:SetFont(path, size, flags) self.font = { path, size, flags } return true end
     function frameMethods:GetValue() return self.value end
@@ -634,6 +653,11 @@ function M.load(files)
                 ["2:6"] = "Polearms", ["2:8"] = "Two-Handed Swords" })[class .. ":" .. sub]
         end,
         GetItemQualityByID = function(id) return M.itemQuality[id] end,
+        GetDetailedItemLevelInfo = function(item)
+            local id = type(item) == "number" and item or tonumber(item:match("item:(%d+)"))
+            if M.uncached[id] then return nil end
+            return M.itemLevels[id]
+        end,
         GetItemMaxStackSizeByID = function(id) return (M.items[id] or {}).stack end,
         -- name, link, ..., required level (5th), ..., equip location (9th), ..., bind type (14th)
         GetItemInfo = function(item)
@@ -645,7 +669,9 @@ function M.load(files)
             if not link and M.items[id] and M.itemNames[id] then -- by ID: the game gives the link too
                 link = "|cff1eff00|Hitem:" .. id .. "::::::::|h[" .. M.itemNames[id] .. "]|h|r"
             end
-            return M.itemNames[id], link, nil, nil, it.level, nil, nil, nil, it.loc, nil, nil, M.itemClass[id], it.sub, it.bind
+            -- ..., the item set's ID (16th; nil when the item is in no set)
+            return M.itemNames[id], link, nil, nil, it.level, nil, nil, nil, it.loc, nil, nil, M.itemClass[id], it.sub, it.bind,
+                nil, it.set
         end,
         RequestLoadItemDataByID = function(id)
             M.itemLoads = M.itemLoads or {}
@@ -716,6 +742,8 @@ function M.load(files)
     M.timers = {}
     M.delays = {} -- [timer function] = seconds, for telling long waits from short ones
     C_Timer = { After = function(seconds, fn)
+        -- The game's limit: 2^32 ms (a player's error, 2026-11-30).
+        if seconds * 1000 >= 4294967296 then error("C_Timer.After duration is too large", 2) end
         M.timers[#M.timers + 1] = fn
         M.delays[fn] = seconds
     end }
@@ -909,6 +937,10 @@ function M.load(files)
             end
         end
         M.skinFacade.OnLooksChanged = function(fn) M.looksChanged = fn end
+        -- Tabs (apiVersion 2): which one shows as picked is kept in M.tabPicked.
+        M.tabPicked = {}
+        M.skinFacade.Tab = function(tab) M.skinned[#M.skinned + 1] = { "Tab", tab } end
+        M.skinFacade.SetTabSelection = function(tab, on) M.tabPicked[tab] = on end
     end
     -- ElvUI, only if a test asked for it (wow.withElvUI): its engine (M.elv, initialised
     -- as at login), its Skins module and the toolkit methods it adds to every widget. Each
@@ -946,6 +978,10 @@ function M.load(files)
     InspectFrame, Constants, UnitGUID = nil, nil, nil
     local betaEnded = M.betaEnded
     M.betaEnded = nil -- for this load only
+    -- The game's strings in another client's form, e.g. { ITEM_MIN_SKILL = "Requires %1$s (%2$d)" }:
+    -- set before the files load, as they read them once; for this load only.
+    for k, v in pairs(M.strings or {}) do _G[k] = v end
+    M.strings = nil
     local ns = {}
     for _, file in ipairs(files) do
         assert(loadfile(file))("AltsForever", ns)
@@ -1029,12 +1065,14 @@ function M.recipeItem(itemID, name, prof, req, craftedReq)
 end
 
 -- Registers an equippable item and returns its link. opts: class (2 weapon, 4 armour),
--- sub (subclass), loc (equip location), level (required), bind (1 pickup, 2 equip), stats.
+-- sub (subclass), loc (equip location), level (required), bind (1 pickup, 2 equip), stats,
+-- tip (its tooltip lines, for an item of a set) and set (the set's ID).
 function M.item(id, name, opts)
     M.itemNames[id] = name
     M.itemClass[id] = opts.class or 4
-    M.items[id] = { loc = opts.loc, sub = opts.sub or 0, level = opts.level or 1, bind = opts.bind or 2 }
+    M.items[id] = { loc = opts.loc, sub = opts.sub or 0, level = opts.level or 1, bind = opts.bind or 2, set = opts.set }
     M.itemStats[id] = opts.stats
+    M.itemTips[id] = opts.tip
     return "|cff1eff00|Hitem:" .. id .. "::::::::|h[" .. name .. "]|h|r"
 end
 

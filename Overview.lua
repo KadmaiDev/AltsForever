@@ -691,9 +691,20 @@ end
 
 -- A group heading's name may run on past the columns before Gold (empty in a heading), or
 -- to the window's edge when Gold is hidden.
+-- The heading's +/- sits before its name, clear of the window's edge: at the very left the
+-- game's bronze frame covered half of it (owner's screenshot, 2026-12-02); the name moves
+-- right by SIGN_ROOM to make room.
+local SIGN_X, SIGN_ROOM = 6, 8
 local function HeadWidth(width)
-    if colShown[7] then return colX[7] - colX[1] - 8 end
-    return width - colX[1] - 28
+    if colShown[7] then return colX[7] - colX[1] - 8 - SIGN_ROOM end
+    return width - colX[1] - 28 - SIGN_ROOM
+end
+
+local function PlaceHead(head, width)
+    PlaceCells(head.texts, head)
+    head.label:ClearAllPoints()
+    head.label:SetPoint("LEFT", head, "LEFT", colX[1] + SIGN_ROOM, 0)
+    head.label:SetWidth(HeadWidth(width))
 end
 
 -- The Bags and Bank cells: pointing at one lists each bag or bank tab with its free slots,
@@ -889,7 +900,7 @@ local function CreateHead(i)
     head:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local icon = head:CreateTexture(nil, "ARTWORK")
     icon:SetSize(12, 12)
-    icon:SetPoint("LEFT", head, "LEFT", -1, 0)
+    icon:SetPoint("LEFT", head, "LEFT", SIGN_X, 0)
     head.icon = icon
     local line = head:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(1, 1, 1, 0.12)
@@ -898,8 +909,8 @@ local function CreateHead(i)
     line:SetPoint("TOPRIGHT", head, "TOPRIGHT", -8, 0)
     head.line = line
     local texts = CreateCells(head, "GameFontNormalSmall")
-    texts[1]:SetWidth(HeadWidth(frame:GetWidth()))
     head.texts, head.label, head.gold = texts, texts[1], texts[7]
+    PlaceHead(head, frame:GetWidth())
     heads[i] = head
     return head
 end
@@ -1874,10 +1885,7 @@ function ApplyColumns()
         row.pct:SetShown(colShown[2])
         for _, b in ipairs(row.spaces) do b:SetShown(colShown[b.index]) end
     end
-    for _, head in ipairs(heads) do
-        PlaceCells(head.texts, head)
-        head.label:SetWidth(HeadWidth(width))
-    end
+    for _, head in ipairs(heads) do PlaceHead(head, width) end
     MarkSort()
     ns.RefreshOverview()
 end

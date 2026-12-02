@@ -46,7 +46,9 @@ function ns.ScanCharacter(c)
     local hearth = GetBindLocation()
     if not issecretvalue(hearth) and hearth and hearth ~= "" then c.hearth = hearth end
     local _, equipped = GetAverageItemLevel()
-    if Plain(equipped) and equipped > 0 then c.ilvl = floor(equipped + 0.5) end
+    -- To two decimals, as the game's and EllesmereUI's sheets show it (whole numbers before
+    -- 2026-12-02; those read as they are until the character's next scan).
+    if Plain(equipped) and equipped > 0 then c.ilvl = floor(equipped * 100 + 0.5) / 100 end
     ns.ScanHearth(c)
     c.updated = time()
 end

@@ -14,11 +14,11 @@ local floor = math.floor
 local max, min, ipairs, pairs, type, sort, tostring, tonumber = math.max, math.min, ipairs, pairs, type, table.sort, tostring, tonumber
 local issecretvalue = issecretvalue or function() return false end
 local GetItemInfoInstant = C_Item.GetItemInfoInstant
+local GetDetailedItemLevelInfo = C_Item.GetDetailedItemLevelInfo
 local GetCoinTextureString = C_CurrencyInfo.GetCoinTextureString
 
 local GREY, ATTENTION = "|cff9d9d9d", "|cffff8000"
 local WIDTH = 440                       -- the window's on these pages (professions keep 673)
-ns.SHEET_WIDTH = WIDTH
 -- and its height: just past the Character page's weapons and their anvils, so these pages
 -- aren't left with an empty band at the bottom (professions keep 594).
 local HEIGHT = 484
@@ -161,17 +161,35 @@ end
 
 local function Flat() return ns.SkinFlat and ns.SkinFlat() or false end
 
+-- With EllesmereUI's look each slot's item level sits beside it, on the inner side, as on
+-- its own character sheet (owner's screenshot, 2026-12-02), so the anvil beside a slot moves
+-- past that number and the window widens by the same on each side: the facts between the
+-- columns keep their room. The game's look writes the level on the icon instead and keeps
+-- its layout.
+local ANVIL_GAP, ANVIL_GAP_FLAT = 3, 24 -- from the slot's edge to its anvil
+function ns.SheetAnvilGap() return Flat() and ANVIL_GAP_FLAT or ANVIL_GAP end
+local function PageWidth() return WIDTH + (Flat() and 2 * (ANVIL_GAP_FLAT - ANVIL_GAP) or 0) end
+ns.SheetWidth = PageWidth
+
 -- A row's bar: the game's (fill cut to the share and tinted) or our plain one.
 local function FillBar(bar, e)
     local max, value = e.max and e.max > 0 and e.max or 1, e.value or 0
-    local r, g, b = e.r or 0.15, e.g or 0.4, e.b or 0.9
+    local r, g, b, a = e.r, e.g, e.b, 1
+    -- A bar of no colour of its own (skills): the game's blue, or EllesmereUI's skill bar fill.
+    if not r then
+        r, g, b, a = 0.15, 0.4, 0.9, 1
+        if Flat() and ns.SkinBarFill then
+            local fr, fg, fb, fa = ns.SkinBarFill()
+            if fr then r, g, b, a = fr, fg, fb, fa end
+        end
+    end
     if bar.game then
         bar:SetFillPercent(value / max)
         bar.Fill:SetVertexColor(r, g, b)
     else
         bar:SetMinMaxValues(0, max)
         bar:SetValue(value)
-        bar:SetStatusBarColor(r, g, b)
+        bar:SetStatusBarColor(r, g, b, a)
     end
     bar.text:SetText(e.text or "")
 end
@@ -196,7 +214,14 @@ local function ListRows(list)
         if head then
             row.headText:SetText(e.head)
             local folded = list.collapsed[e.head]
-            if HasAtlas("common-button-list-plus") then
+            if Flat() and HasAtlas("UI-QuestTrackerButton-Secondary-Collapse") then
+                -- EllesmereUI's sign on its lists' headings: the quest tracker's, white.
+                row.toggle:SetAtlas(folded and "UI-QuestTrackerButton-Secondary-Expand"
+                    or "UI-QuestTrackerButton-Secondary-Collapse", false)
+                row.toggle:SetSize(16, 16)
+                row.toggle:SetDesaturated(true)
+                row.toggle:SetVertexColor(1, 1, 1, 0.75)
+            elseif HasAtlas("common-button-list-plus") then
                 row.toggle:SetAtlas(folded and "common-button-list-plus" or "common-button-list-minus", true)
             else
                 row.toggle:SetSize(16, 16)
@@ -298,24 +323,31 @@ local function GameBar(row)
     bar:SetSize(BAR_W + 12, ROW_H + GAP)
     bar:SetPoint("RIGHT", row, "RIGHT", -2, 0)
     bar.game, bar.text = true, bar.Text
-    -- Its text, centred on the bar, read a little low on ours (owner's screenshot, 2026-11-28):
-    -- up a pixel, still across the whole bar.
+    -- Its text across the whole bar, in its middle: raised a pixel on 2026-11-28 when it read
+    -- low (outlined then), it then read a pixel high (owner's screenshot, 2026-12-02).
     bar.Text:ClearAllPoints()
-    bar.Text:SetPoint("LEFT", bar, "LEFT", 0, 1)
-    bar.Text:SetPoint("RIGHT", bar, "RIGHT", 0, 1)
+    bar.Text:SetPoint("LEFT", bar, "LEFT", 0, 0)
+    bar.Text:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
     return bar
 end
 
+-- With EllesmereUI's look the list is drawn as its own Reputation and Skills lists (its
+-- WindowPacks skin, read 2026-12-02; owner's screenshot beside ours): headings a faint flat
+-- band in white with its sign, bars flat in the same colours on a dark trough with a thin
+-- grey edge. The numbers stay on the bars (owner: handy to see them).
+local FLAT_TROUGH, FLAT_EDGE = { 0.12, 0.12, 0.12, 0.85 }, { 0.2, 0.2, 0.2, 1 }
+
 local function MakeRow(list)
+    local flat = Flat()
     local row = CreateFrame("Button", nil, list)
-    row:SetWidth(WIDTH - 16 - 44)
+    row:SetWidth(PageWidth() - 16 - 44)
     row.list = list
     row.headBg = row:CreateTexture(nil, "BACKGROUND")
     row.headBg:SetAllPoints()
-    if HasAtlas("common-button-list-collapseExpand") and not Flat() then
+    if HasAtlas("common-button-list-collapseExpand") and not flat then
         row.headBg:SetAtlas("common-button-list-collapseExpand")
     else
-        row.headBg:SetColorTexture(1, 1, 1, 0.08)
+        row.headBg:SetColorTexture(1, 1, 1, flat and 0.05 or 0.08)
     end
     row.headText = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     row.headText:SetPoint("LEFT", 10, 0)
@@ -326,25 +358,27 @@ local function MakeRow(list)
     row.label:SetPoint("RIGHT", row, "RIGHT", -BAR_W - 20, 0)
     row.label:SetJustifyH("LEFT")
     row.label:SetWordWrap(false)
-    local bar = GameBar(row)
-    if not bar then -- our plain bar
+    local bar = not flat and GameBar(row)
+    if not bar then -- our plain bar (and EllesmereUI's flat one)
         bar = CreateFrame("StatusBar", nil, row)
         bar:SetSize(BAR_W, 18)
         bar:SetPoint("RIGHT", row, "RIGHT", -8, 0)
         bar:SetStatusBarTexture(Flat() and "Interface\\Buttons\\WHITE8X8" or "Interface\\TargetingFrame\\UI-StatusBar")
         local trough = bar:CreateTexture(nil, "BACKGROUND")
         trough:SetAllPoints()
-        trough:SetColorTexture(0, 0, 0, 0.6)
+        if flat then trough:SetColorTexture(unpack(FLAT_TROUGH)) else trough:SetColorTexture(0, 0, 0, 0.6) end
+        local er, eg, eb, ea = 0.45, 0.45, 0.45, 0.9
+        if flat then er, eg, eb, ea = unpack(FLAT_EDGE) end
         for _, edge in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" } }) do
             local t = bar:CreateTexture(nil, "OVERLAY")
-            t:SetColorTexture(0.45, 0.45, 0.45, 0.9)
+            t:SetColorTexture(er, eg, eb, ea)
             t:SetPoint(edge[1])
             t:SetPoint(edge[2])
             t:SetHeight(1)
         end
         for _, edge in ipairs({ { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
             local t = bar:CreateTexture(nil, "OVERLAY")
-            t:SetColorTexture(0.45, 0.45, 0.45, 0.9)
+            t:SetColorTexture(er, eg, eb, ea)
             t:SetPoint(edge[1])
             t:SetPoint(edge[2])
             t:SetWidth(1)
@@ -369,7 +403,10 @@ local function MakeRow(list)
     row:SetScript("OnEnter", RowEnter)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     for _, fs in ipairs({ row.headText, row.label, bar.text }) do ns.SkinText(fs) end
-    if not bar.game then Outline(bar.text) end
+    if flat then row.headText:SetTextColor(1, 1, 1) end
+    -- EllesmereUI's look: its font as it sets it, no outline, as on its own bars (owner's
+    -- screenshot, 2026-12-02: ours read heavier beside them).
+    if not bar.game and not flat then Outline(bar.text) end
     return row
 end
 
@@ -398,7 +435,7 @@ local function MakeList(page)
     list.down:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -8, 14)
     list.empty = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     list.empty:SetPoint("CENTER", page, "CENTER", 0, 20)
-    list.empty:SetWidth(WIDTH - 60)
+    list.empty:SetWidth(PageWidth() - 60)
     ns.SkinText(list.empty)
     page.list = list
     return list
@@ -539,6 +576,126 @@ local function SlotClick(b)
     if b.link and IsModifiedClick() then HandleModifiedItemClick(b.link) end
 end
 
+-- Each slot's item level (not the shirt's or tabard's, as the game's and EllesmereUI's
+-- sheets), in the item's quality colour. EllesmereUI's look: beside the slot on the inner
+-- side, a little above its middle, in its font at 11 without an outline, as its sheet
+-- draws them; the off hand's above it (its anvil is under it). The game's look: on the
+-- icon's bottom right corner in the game's outlined number font, where it writes counts.
+local NO_LEVEL = { [4] = true, [19] = true }
+local function MakeLevel(b, slot, side)
+    if NO_LEVEL[slot] then return end
+    local fs
+    if Flat() then
+        fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        ns.SkinText(fs)
+        local path = fs:GetFont()
+        if type(path) == "string" then fs:SetFont(path, 11, "") end
+        if slot == 17 then
+            fs:SetPoint("BOTTOM", b, "TOP", 0, 3)
+        elseif side == "right" or slot == 16 then
+            fs:SetPoint("RIGHT", b, "LEFT", -5, 10)
+        else
+            fs:SetPoint("LEFT", b, "RIGHT", 5, 10)
+        end
+    else
+        fs = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        fs:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+        ns.SkinText(fs) -- ElvUI's font, if it's the UI addon in use
+    end
+    fs:SetAlpha(0.9)
+    b.ilvl = fs
+end
+
+-- An item's level from its link (a random suffix or bonus included); nil until the game has
+-- the item, which is then asked for: the page fills again when it arrives (LevelArrived).
+local levelWait = false
+local function ItemLevel(link, id)
+    local level = GetDetailedItemLevelInfo and GetDetailedItemLevelInfo(link)
+    if not issecretvalue(level) and type(level) == "number" and level > 0 then return level end
+    if id and C_Item.RequestLoadItemDataByID then
+        levelWait = true
+        C_Item.RequestLoadItemDataByID(id)
+    end
+end
+
+-- Items arriving while a level was missing: the Character page is filled again, once per
+-- burst. A failed load brings nothing, so it changes nothing (an item that never loads
+-- can't keep it going).
+local levelSoon = false
+local function LevelsArrived()
+    levelSoon = false
+    if ns.CharacterWindowShown and ns.CharacterWindowShown() == "character" then ns.CharacterWindowChanged() end
+end
+ns.On("GET_ITEM_INFO_RECEIVED", function(_, success)
+    if not levelWait or issecretvalue(success) or success == false then return end
+    levelWait = false
+    if not (C_Timer and C_Timer.After) then return LevelsArrived() end
+    if not levelSoon then
+        levelSoon = true
+        C_Timer.After(0.5, LevelsArrived)
+    end
+end)
+
+-- EllesmereUI's look: an eye at the left of the title bar shows or hides the item levels,
+-- as its sheet's Show/Hide Item Text (owner, 2026-12-02). Account-wide, db.sheetLevelsOff.
+-- The game's look has no such button and always shows them.
+local EYE_SIZE, EYE_INSET = 18, 22
+local function LevelsShown() return not (ns.db and ns.db.sheetLevelsOff) end
+
+local function PaintEye(page)
+    local eye = page.eye
+    if not eye then return end
+    local shown = LevelsShown()
+    if eye.icons then
+        eye.art:SetTexture(shown and eye.icons[1] or eye.icons[2])
+    else
+        eye.art:SetDesaturated(not shown)
+    end
+    eye.art:SetAlpha(shown and 1 or 0.5)
+    for _, b in pairs(page.slots) do
+        if b.ilvl then b.ilvl:SetShown(shown) end
+    end
+    if page.avg then page.avg:SetShown(shown and page.avg.value ~= nil) end
+end
+
+local function EyeEnter(eye)
+    GameTooltip:SetOwner(eye, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:SetText(LevelsShown() and L["Hide item levels"] or L["Show item levels"], 1, 1, 1)
+    GameTooltip:Show()
+end
+
+local function MakeEye(page)
+    if not Flat() then return end
+    local eye = CreateFrame("Button", nil, page)
+    eye:SetSize(EYE_SIZE, 20)
+    eye:SetPoint("CENTER", page:GetParent(), "TOPLEFT", EYE_INSET, -13)
+    eye:SetFrameLevel(page:GetFrameLevel() + 20)
+    eye.art = eye:CreateTexture(nil, "OVERLAY")
+    eye.art:SetSize(EYE_SIZE, EYE_SIZE)
+    eye.art:SetPoint("CENTER")
+    local on, off = ns.SkinEyeIcons()
+    if on then
+        eye.icons = { on, off }
+    else
+        eye.art:SetTexture("Interface\\Minimap\\Tracking\\None")
+    end
+    eye:SetScript("OnClick", function(self)
+        ns.db.sheetLevelsOff = LevelsShown() or nil
+        PaintEye(page)
+        if GameTooltip:IsOwned(self) then EyeEnter(self) end
+    end)
+    eye:SetScript("OnEnter", EyeEnter)
+    eye:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    page.eye = eye
+end
+
+local function QualityText(text, quality)
+    local qc = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    if not qc then return text end
+    if type(qc.hex) == "string" then return qc.hex .. text .. "|r" end -- the game's own code
+    return ("|cff%02x%02x%02x%s|r"):format(floor(qc.r * 255 + 0.5), floor(qc.g * 255 + 0.5), floor(qc.b * 255 + 0.5), text)
+end
+
 local function MakeSlot(page, slot, x, y, side)
     local b = CreateFrame("Button", nil, page)
     b:SetSize(SLOT, SLOT)
@@ -552,6 +709,7 @@ local function MakeSlot(page, slot, x, y, side)
     local ok, _, emptyTexture = pcall(GetInventorySlotInfo, SLOT_NAMES[slot])
     b.emptyArt = ok and emptyTexture or nil
     b.slot = slot
+    MakeLevel(b, slot, side)
     b:SetScript("OnEnter", SlotEnter)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     b:SetScript("OnClick", SlotClick)
@@ -565,21 +723,46 @@ end
 
 local function BuildCharacter(page)
     page.slots = {}
-    local top = TOP - 6
+    local top, width = TOP - 6, PageWidth()
     for i, slot in ipairs(LEFT) do MakeSlot(page, slot, 16, top - (i - 1) * SLOT_GAP, "left") end
-    for i, slot in ipairs(RIGHT) do MakeSlot(page, slot, WIDTH - 16 - SLOT, top - (i - 1) * SLOT_GAP, "right") end
+    for i, slot in ipairs(RIGHT) do MakeSlot(page, slot, width - 16 - SLOT, top - (i - 1) * SLOT_GAP, "right") end
     for i, slot in ipairs(BOTTOM) do
-        MakeSlot(page, slot, WIDTH / 2 - (SLOT * 3 + 10 * 2) / 2 + (i - 1) * (SLOT + 10), top - 8 * SLOT_GAP - 6, "bottom")
+        MakeSlot(page, slot, width / 2 - (SLOT * 3 + 10 * 2) / 2 + (i - 1) * (SLOT + 10), top - 8 * SLOT_GAP - 6, "bottom")
     end
+    MakeEye(page)
     page:HookScript("OnHide", function() if ns.HideCraftPanel then ns.HideCraftPanel(page) end end)
     -- The facts: a label and its value per line, between the two columns of slots, each in
     -- a space of its own so a long value (a hearthstone place in another language) is cut
     -- short rather than running into the label or the gear names; hovering shows it whole.
-    local left = 16 + SLOT + 3 + 18 + 8 -- past the slot and its anvil
-    local right = WIDTH - left
+    local left = 16 + SLOT + ns.SheetAnvilGap() + 18 + 8 -- past the slot and its anvil
+    local right = width - left
+    -- EllesmereUI's look: the equipped item level large at the top, as its sheet's ("49.81",
+    -- size 18, its purple; owner 2026-12-02); the eye hides it with the slots' levels, and
+    -- the facts start under it, without their own Item level line.
+    local factsTop = top - 4
+    if Flat() then
+        local avg = page:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        ns.SkinText(avg)
+        local path = avg:GetFont()
+        if type(path) == "string" then avg:SetFont(path, 18, "") end
+        avg:SetTextColor(0.6, 0.2, 1)
+        avg:SetPoint("TOP", page, "TOPLEFT", width / 2, top - 2)
+        local hover = CreateFrame("Frame", nil, page)
+        hover:SetPoint("TOPLEFT", page, "TOPLEFT", left, top)
+        hover:SetSize(right - left, 22)
+        hover:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L["Item level"], 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        avg.hover = hover
+        page.avg = avg
+        factsTop = top - 28
+    end
     page.facts = {}
     for i = 1, FACT_LINES do
-        local y = top - 4 - (i - 1) * 19
+        local y = factsTop - (i - 1) * 19
         local label = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         label:SetPoint("TOPLEFT", page, "TOPLEFT", left, y)
         label:SetWidth(LABEL_W)
@@ -659,20 +842,37 @@ local function FillCharacter(page, key, c)
         b.link = link
         local id, icon, _
         if link then id, _, _, _, icon = GetItemInfoInstant(link) end
+        local level
         if icon then
             b.icon:SetTexture(icon)
-            ns.SlotQuality(b, id and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id))
+            local quality = id and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
+            ns.SlotQuality(b, quality)
+            level = b.ilvl and ItemLevel(link, id)
+            if level then level = QualityText(tostring(level), quality) end
         elseif not ns.SlotEmpty(b, b.emptyArt) then
             b.icon:SetTexture(b.emptyArt)
         end
+        if b.ilvl then b.ilvl:SetText(level or "") end
         if b.craft then ns.SetCraftGlyph(b.craft, slot, lists, key ~= ns.charKey and c or nil) end
         local pct = c.duraSlots and c.duraSlots[slot]
         -- Nearly broken items are tinted red, as on the game's own panel.
         if pct and pct < LOW_DURABILITY then b.icon:SetVertexColor(1, 0.3, 0.3) else b.icon:SetVertexColor(1, 1, 1) end
     end
+    local avg = page.avg
+    if avg then
+        avg.value = c.ilvl
+        avg:SetText(c.ilvl and ("%.2f"):format(c.ilvl) or "")
+        avg.hover:SetShown(c.ilvl ~= nil)
+    end
+    PaintEye(page)
     -- An open craft panel follows its anvil: another character's list now, or closed.
     if ns.FollowCraftPanel then ns.FollowCraftPanel(page) end
     local facts = ns.CharacterFacts(key, c, time())
+    if avg then
+        for i = #facts, 1, -1 do
+            if facts[i][1] == L["Item level"] then table.remove(facts, i) end
+        end
+    end
     for i, line in ipairs(page.facts) do
         local f = facts[i]
         line[1]:SetText(f and f[1] or "")

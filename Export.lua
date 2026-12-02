@@ -83,6 +83,23 @@ end
 
 local function When(t) return t and date("%Y-%m-%d %H:%M", t) or nil end
 
+-- The secondary professions, as the overview's columns (a player's request, 2026-12-02): skill
+-- line, and the name to use when the game hasn't given its own.
+local SECONDARY = { { 185, L["Cooking"] }, { 129, L["First Aid"] }, { 356, L["Fishing"] } }
+local function SecondaryName(i)
+    return ns.ProfessionLineName(SECONDARY[i][1]) or SECONDARY[i][2]
+end
+
+-- The secondary professions learned, as "Cooking 150, Fishing 75"; nil when none is known.
+local function Secondary(c)
+    local out
+    for i, s in ipairs(SECONDARY) do
+        local skill = ns.LineSkill(c, s[1])
+        if skill then out = (out and (out .. ", ") or "") .. SecondaryName(i) .. " " .. skill end
+    end
+    return out
+end
+
 -- What the readable formats show of a character, as text; nil where it isn't known.
 local function Readable(key, c, now)
     local _, pct = ns.LevelParts(c)
@@ -102,6 +119,7 @@ local function Readable(key, c, now)
         if n2 ~= "" then p = (p ~= "" and (p .. ", ") or "") .. n2 .. " " .. s2 end
         if p ~= "" then r.profs = p end
     end
+    r.secondary = Secondary(c)
     if c.mail and c.mailExpires then r.mailLeft = c.mailExpires - now end
     local played = ns.PlayedNow(c, now)
     if played then r.played = ns.FormatPlayed(played) end
@@ -125,6 +143,7 @@ local function Line(key, c, now)
     Add(r.legacy and L["Legacy %s"]:format(r.legacy))
     Add(r.gold)
     Add(r.profs)
+    Add(r.secondary)
     if r.mailLeft then
         Add(r.mailLeft > 0 and L["Mail expires in %s"]:format(ns.ExpiryText(r.mailLeft)) or L["Mail has expired"])
     end
@@ -137,17 +156,18 @@ end
 -- A Markdown table: the header, then the line under it (numbers right-aligned).
 local function MarkdownHeader()
     return "| " .. concat({ L["Character"], L["Class"], L["Level"], L["XP"], L["Rested"], L["Well Rested"],
-        L["Legacy"], L["Gold"], L["Professions"], L["Mail expires"], L["Zone"], L["Played"], L["Last seen"] }, " | ")
-        .. " |", "|---|---|--:|--:|--:|:-:|:-:|--:|---|---|---|--:|---|"
+        L["Legacy"], L["Gold"], L["Professions"], L["Secondary professions"], L["Mail expires"], L["Zone"],
+        L["Played"], L["Last seen"] }, " | ")
+        .. " |", "|---|---|--:|--:|--:|:-:|:-:|--:|---|---|---|---|--:|---|"
 end
 
 local function MarkdownRow(key, c, now)
     local r = Readable(key, c, now)
     local mail = r.mailLeft and ns.ExpiryText(r.mailLeft)
-    local cells = { key, r.class, c.level, r.xp, r.rested, r.wellRested, r.legacy, r.gold, r.profs, mail,
-        r.zone, r.played, r.seen or r.ago }
+    local cells = { key, r.class, c.level, r.xp, r.rested, r.wellRested, r.legacy, r.gold, r.profs,
+        r.secondary, mail, r.zone, r.played, r.seen or r.ago }
     local out = {}
-    for i = 1, 13 do
+    for i = 1, 14 do
         -- A | in a cell would end it.
         out[i] = cells[i] == nil and "" or (tostring(cells[i]):gsub("[\r\n]", " "):gsub("|", "\\|"))
     end
@@ -168,7 +188,8 @@ end
 local function Header(groups)
     local cols = { L["Character"], L["Class"], L["Level"], L["XP"], L["Rested"], L["Well Rested"],
         L["Legacy spent"], L["Legacy to spend"], L["Gold"], L["Profession"], L["Skill"],
-        L["Profession"], L["Skill"], L["Mail expires"], L["Zone"], L["Played (hours)"], L["Last seen"] }
+        L["Profession"], L["Skill"], SecondaryName(1), SecondaryName(2), SecondaryName(3),
+        L["Mail expires"], L["Zone"], L["Played (hours)"], L["Last seen"] }
     if groups then table.insert(cols, 1, L["Group"]) end
     return concat(cols, TAB)
 end
@@ -185,12 +206,13 @@ local function Row(key, c, now, group)
         unspent and c.legacySpent, unspent,
         c.money and GoldNumber(c.money),
         n1, n1 and s1 ~= "" and s1 or nil, n2, n2 and s2 ~= "" and s2 or nil,
+        ns.LineSkill(c, 185), ns.LineSkill(c, 129), ns.LineSkill(c, 356),
         c.mail and When(c.mailExpires), c.zone, played and floor(played / 3600),
         When(key == ns.charKey and now or c.updated or c.seen),
     }
     local out = {}
     if group then out[1] = Cell(group) end
-    for i = 1, 17 do out[#out + 1] = Cell(cells[i]) end
+    for i = 1, 20 do out[#out + 1] = Cell(cells[i]) end
     return concat(out, TAB)
 end
 
