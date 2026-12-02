@@ -933,7 +933,8 @@ end
 -- and left it short of the window (owner's screenshot, 2026-12-02: "disconnected").
 local BOTTOM_TAB_H, BOTTOM_TAB_PAD, BOTTOM_TAB_INSET = 30, 16, 12
 local function MakeBottomTabs(f)
-    if not Flat() then return end
+    -- Its "Use Side Tabs" on: every tab down the side, as its sheet then has them.
+    if not Flat() or ns.SkinSideTabsChosen() then return end
     local tabs, prev = {}, nil
     for i, def in ipairs(ns.SHEETS or {}) do
         local tab = CreateFrame("Button", nil, f)

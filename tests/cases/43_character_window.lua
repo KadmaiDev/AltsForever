@@ -341,10 +341,47 @@ test("with EllesmereUI's look the Reputation and Skills lists are drawn as its o
     assert(row.bar.text:GetText():find("%d+ / %d+"), "the numbers stay: " .. tostring(row.bar.text:GetText()))
 end)
 
+test("with EllesmereUI's look: its Use Side Tabs puts every tab down the side; the eye hides item levels", function()
+    wow.withEllesmere = true
+    local ns = wow.load(FILES)
+    wow.skinCallback(wow.skinFacade)
+    EllesmereUIDB = EllesmereUIDB or {}
+    EllesmereUIDB.charSheetForeverTabs = true
+    wow.skills = skMage()
+    wow.login({ v = 2, chars = cwChars(), factions = {}, sheetLevelsOff = true })
+    cwGear(ns)
+    ns.ShowCharacter("Vesp Ash")
+    local f = AltsForeverCharacterFrame
+    EllesmereUIDB.charSheetForeverTabs = nil
+    eq(f.bottomTabs, nil)
+    local labels = {}
+    for _, tab in ipairs(f.tabs) do if tab:IsShown() then labels[#labels + 1] = tab.label end end
+    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Blacksmithing, Mining, Cooking")
+    eq(f.tabs[1].accentBar:IsShown(), true, "in the side tab look")
+    -- The eye.
+    local page = ns.CharacterPage("character")
+    local eye = page.eye
+    eq(eye.point[1] .. " " .. eye.point[3], "CENTER TOPLEFT", "at the left of the title bar")
+    eq(page.slots[1].ilvl:IsShown(), false, "hidden from the start: the choice is kept")
+    eye.scripts.OnClick(eye)
+    eq(ns.db.sheetLevelsOff, nil)
+    eq(page.slots[1].ilvl:IsShown(), true)
+    eye.scripts.OnClick(eye)
+    eq(ns.db.sheetLevelsOff, true)
+    eq(page.slots[1].ilvl:IsShown(), false)
+    eq(page.slots[16].ilvl:IsShown(), false)
+    ns.CharacterWindowChanged()
+    eq(page.slots[1].ilvl:IsShown(), false, "kept hidden when the page fills again")
+    eye.scripts.OnClick(eye)
+    eq(ns.db.sheetLevelsOff, nil)
+    eq(page.slots[1].ilvl:IsShown(), true)
+end)
+
 test("the game's look keeps its side tabs: no bottom tabs", function()
     local ns = cwStart()
     ns.ShowCharacter("Vesp Ash")
     eq(AltsForeverCharacterFrame.bottomTabs, nil)
+    eq(ns.CharacterPage("character").eye, nil, "nor the eye: the game's sheet has none")
 end)
 
 test("the side tabs: the three pages, then each profession; the picker keeps the page", function()

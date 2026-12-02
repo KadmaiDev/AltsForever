@@ -329,6 +329,23 @@ local function Pixel()
 end
 ns.SkinPixel = Pixel
 
+-- The player's choice of tabs for EllesmereUI's character sheet: its "Use Side Tabs"
+-- (Character Sheet Layout; EllesmereUIDB.charSheetForeverTabs, not part of its API: read
+-- only; off by default = tabs along the bottom). It takes a reload there, as here.
+function ns.SkinSideTabsChosen()
+    local db = EllesmereUIDB
+    return type(db) == "table" and db.charSheetForeverTabs == true
+end
+
+-- EllesmereUI's eye icons (shown, hidden) for its sheet's Show/Hide Item Text button; nil
+-- without them.
+function ns.SkinEyeIcons()
+    local e = EllesmereUI
+    if type(e) ~= "table" then return nil end
+    local on, off = e.EYE_VISIBLE_ICON, e.EYE_INVISIBLE_ICON
+    if type(on) == "string" and type(off) == "string" then return on, off end
+end
+
 -- A side tab (the character window's professions) in EllesmereUI's look: the game's tab art
 -- out, a flat plate as its tabs', a faint wash on hover, and the tab picked marked by its
 -- accent line down the edge against the window, where its bottom tabs have it underneath

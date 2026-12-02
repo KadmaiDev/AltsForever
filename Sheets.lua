@@ -626,6 +626,58 @@ ns.On("GET_ITEM_INFO_RECEIVED", function(_, success)
     end
 end)
 
+-- EllesmereUI's look: an eye at the left of the title bar shows or hides the item levels,
+-- as its sheet's Show/Hide Item Text (owner, 2026-12-02). Account-wide, db.sheetLevelsOff.
+-- The game's look has no such button and always shows them.
+local EYE_SIZE, EYE_INSET = 18, 22
+local function LevelsShown() return not (ns.db and ns.db.sheetLevelsOff) end
+
+local function PaintEye(page)
+    local eye = page.eye
+    if not eye then return end
+    local shown = LevelsShown()
+    if eye.icons then
+        eye.art:SetTexture(shown and eye.icons[1] or eye.icons[2])
+    else
+        eye.art:SetDesaturated(not shown)
+    end
+    eye.art:SetAlpha(shown and 1 or 0.5)
+    for _, b in pairs(page.slots) do
+        if b.ilvl then b.ilvl:SetShown(shown) end
+    end
+end
+
+local function EyeEnter(eye)
+    GameTooltip:SetOwner(eye, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:SetText(LevelsShown() and L["Hide item levels"] or L["Show item levels"], 1, 1, 1)
+    GameTooltip:Show()
+end
+
+local function MakeEye(page)
+    if not Flat() then return end
+    local eye = CreateFrame("Button", nil, page)
+    eye:SetSize(EYE_SIZE, 20)
+    eye:SetPoint("CENTER", page:GetParent(), "TOPLEFT", EYE_INSET, -13)
+    eye:SetFrameLevel(page:GetFrameLevel() + 20)
+    eye.art = eye:CreateTexture(nil, "OVERLAY")
+    eye.art:SetSize(EYE_SIZE, EYE_SIZE)
+    eye.art:SetPoint("CENTER")
+    local on, off = ns.SkinEyeIcons()
+    if on then
+        eye.icons = { on, off }
+    else
+        eye.art:SetTexture("Interface\\Minimap\\Tracking\\None")
+    end
+    eye:SetScript("OnClick", function(self)
+        ns.db.sheetLevelsOff = LevelsShown() or nil
+        PaintEye(page)
+        if GameTooltip:IsOwned(self) then EyeEnter(self) end
+    end)
+    eye:SetScript("OnEnter", EyeEnter)
+    eye:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    page.eye = eye
+end
+
 local function QualityText(text, quality)
     local qc = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
     if not qc then return text end
@@ -666,6 +718,7 @@ local function BuildCharacter(page)
     for i, slot in ipairs(BOTTOM) do
         MakeSlot(page, slot, width / 2 - (SLOT * 3 + 10 * 2) / 2 + (i - 1) * (SLOT + 10), top - 8 * SLOT_GAP - 6, "bottom")
     end
+    MakeEye(page)
     page:HookScript("OnHide", function() if ns.HideCraftPanel then ns.HideCraftPanel(page) end end)
     -- The facts: a label and its value per line, between the two columns of slots, each in
     -- a space of its own so a long value (a hearthstone place in another language) is cut
@@ -770,6 +823,7 @@ local function FillCharacter(page, key, c)
         -- Nearly broken items are tinted red, as on the game's own panel.
         if pct and pct < LOW_DURABILITY then b.icon:SetVertexColor(1, 0.3, 0.3) else b.icon:SetVertexColor(1, 1, 1) end
     end
+    PaintEye(page)
     -- An open craft panel follows its anvil: another character's list now, or closed.
     if ns.FollowCraftPanel then ns.FollowCraftPanel(page) end
     local facts = ns.CharacterFacts(key, c, time())
