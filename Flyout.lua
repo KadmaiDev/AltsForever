@@ -46,7 +46,7 @@ local dollTries, MAX_RETRIES = 0, 5
 local panel
 local buttons = {}
 
-local function GainText(e) return ns.GainLabel(e.gain, e.empty) end
+local function GainText(e) return ns.GainLabel(e.gain, e.empty) .. ns.SetNote(e.set) end
 
 ---------------------------------------------------------------------------
 -- The panel of item buttons

@@ -263,7 +263,7 @@ local DB_FIELDS = {
     cooldownsSeen = "number", cooldownNoticeOff = "boolean",
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
-    factionGroups = "table", factionHeadings = "table",
+    factionGroups = "table", factionHeadings = "table", setSteps = "table",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -271,6 +271,52 @@ local function KeepOnly(t, keyType, valueType)
     for k, v in pairs(t) do
         if type(k) ~= keyType or (valueType and type(v) ~= valueType) then t[k] = nil end
     end
+end
+
+-- A game format string ("Requires %s (%d)") as a pattern capturing each argument, in any
+-- language: some number the placeholders (German "Benötigt %1$s (%2$d)", a player's PR
+-- #36), and could put them in another order ("%2$d ... %1$s"). Returns the pattern and
+-- `at`, which capture holds each argument (at[1] = the capture of the first). The one
+-- copy: Professions' and Upgrades' "Requires" lines, "Classes:", Sync's offline line.
+function ns.ArgPattern(fmt)
+    local out, at, pos, n = {}, {}, 1, 0
+    while true do
+        local s, e, index, kind = fmt:find("%%(%d*)%$?([sd])", pos)
+        if not s then break end
+        out[#out + 1] = (fmt:sub(pos, s - 1):gsub("%p", "%%%0"))
+        n = n + 1
+        at[tonumber(index) or n] = n
+        out[#out + 1] = kind == "d" and "(%d+)" or "(.+)"
+        pos = e + 1
+    end
+    out[#out + 1] = (fmt:sub(pos):gsub("%p", "%%%0"))
+    return "^" .. table.concat(out) .. "$", at
+end
+
+-- The game's string `name` as ArgPattern does it, or the English `fallback` when the game
+-- has none or it lacks one of its `args` arguments.
+function ns.GamePattern(name, fallback, args)
+    local fmt = _G[name]
+    if type(fmt) == "string" then
+        local pattern, at = ns.ArgPattern(fmt)
+        local whole = true
+        for i = 1, args do whole = whole and at[i] ~= nil end
+        if whole then return pattern, at end
+    end
+    return ns.ArgPattern(fallback)
+end
+
+local function Pick(i, a, b, c)
+    if i == 1 then return a elseif i == 2 then return b end
+    return c
+end
+
+-- A line's arguments (up to three) in the format string's order, whatever order the
+-- language writes them in; nil when the line doesn't match. Creates nothing.
+function ns.MatchArgs(text, pattern, at)
+    local a, b, c = text:match(pattern)
+    if a == nil then return nil end
+    return Pick(at[1] or 1, a, b, c), Pick(at[2] or 2, a, b, c), Pick(at[3] or 3, a, b, c)
 end
 
 -- GetTime() counts the PC's uptime in milliseconds in 32 bits, so it rolls over every 2^32 ms
@@ -377,6 +423,7 @@ local function Repair(saved)
     if saved.forgotten then KeepOnly(saved.forgotten, "string", "number") end
     if saved.factionGroups then KeepOnly(saved.factionGroups, "number", "number") end
     if saved.factionHeadings then KeepOnly(saved.factionHeadings, "number", "number") end
+    if saved.setSteps then KeepOnly(saved.setSteps, "string", "string") end -- Upgrades.lua
     if saved.goldDaysBy then
         KeepOnly(saved.goldDaysBy, "string", "table")
         for _, days in pairs(saved.goldDaysBy) do KeepOnly(days, "number", "number") end
