@@ -662,6 +662,7 @@ test("the game's look: the overview and the character pages on the game's copper
     sameCoords(page.copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 432, 422), "under the title bar")
     local art = page.classArt
     eq(art:IsShown(), true); eq(art.texture, 5678, "Vesp Ash is a paladin")
+    eq(art.desaturated, nil, "in colour in the game's look"); eq(art:GetAlpha(), 0.85)
     eq(page.classMask.texture, "Interface\\AddOns\\AltsForever\\media\\fade.tga", "its edges faded by our mask")
     local release = assert(io.open("tools/release.py")):read("*a")
     assert(release:find('"media/fade.tga"', 1, true), "fade.tga ships")
@@ -691,6 +692,7 @@ test("EllesmereUI's and ElvUI's looks keep their own backgrounds: no copper; Ell
         if which == "withEllesmere" then
             eq(art:IsShown(), true, which); eq(art.texture, 5678, "the paladin's backdrop in EllesmereUI's look too")
             assert(ns.CharacterPage("character").classMask, "faded at its edges")
+            eq(art.desaturated, true, "greyed, in its tones"); eq(art:GetAlpha(), 0.45, "and fainter")
         else
             eq(art, nil, which)
         end

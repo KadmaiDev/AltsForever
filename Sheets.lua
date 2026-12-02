@@ -886,7 +886,14 @@ local function BuildCharacter(page)
             art:AddMaskTexture(mask)
             page.classMask = mask
         end
-        art:SetAlpha(0.85)
+        -- EllesmereUI's look is greys and black: there the art is greyed and fainter, a texture
+        -- in its tones rather than a brown picture on it (owner's screenshot, 2026-12-02).
+        if Flat() then
+            art:SetDesaturated(true)
+            art:SetAlpha(0.45)
+        else
+            art:SetAlpha(0.85)
+        end
         art:Hide()
         page.classArt = art
     end
