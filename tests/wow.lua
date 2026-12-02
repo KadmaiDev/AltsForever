@@ -771,13 +771,14 @@ function M.load(files)
     end
     GetMoney = function() return M.money end
     -- The currency list as the game lists it: { id, name, amount, isHeader, depth, icon, max,
-    -- description } (headings have no id); hiddenCurrencies are under a heading folded shut
-    -- (not listed, but readable by ID).
+    -- description, isTypeUnused } (headings have no id); hiddenCurrencies are under a heading
+    -- folded shut (not listed, but readable by ID).
     M.currencies, M.hiddenCurrencies = {}, {}
     local function currencyData(e)
         if not e then return nil end
         return { currencyID = not e[4] and e[1] or nil, name = e[2], quantity = e[3] or 0, isHeader = e[4] or false,
-            currencyListDepth = e[5] or 0, iconFileID = e[6], maxQuantity = e[7] or 0, description = e[8] }
+            currencyListDepth = e[5] or 0, iconFileID = e[6], maxQuantity = e[7] or 0, description = e[8],
+            isTypeUnused = e[9] or false }
     end
     C_CurrencyInfo = {
         GetCoinTextureString = function(copper, height)
