@@ -286,7 +286,13 @@ test("with EllesmereUI's look: item levels beside the slots, the anvils past the
     local labels = {}
     for _, tab in ipairs(bottom) do if tab:IsShown() then labels[#labels + 1] = tab:GetText() end end
     eq(table.concat(labels, ", "), "Character, Reputation, Skills")
-    eq(bottom[1].point[1] .. " " .. bottom[1].point[3], "TOPLEFT BOTTOMLEFT", "under the window")
+    eq(table.concat({ bottom[1].point[1], bottom[1].point[3], bottom[1].point[4], bottom[1].point[5] }, " "),
+        "TOPLEFT BOTTOMLEFT 12 0", "flush under the window, as its sheet's")
+    eq(bottom[1]:GetHeight(), 30)
+    eq(bottom[2].point[2], bottom[1], "each after the one before")
+    local bordered = 0
+    for _, call in ipairs(wow.skinned) do if call[1] == "Panel" and call[2] == bottom[1] then bordered = bordered + 1 end end
+    eq(bordered, 1, "its thin border, joining the window's")
     eq(skinCalls("Tab") >= 3, true)
     eq(wow.tabPicked[bottom[1]], true)
     eq(wow.tabPicked[bottom[2]], false)

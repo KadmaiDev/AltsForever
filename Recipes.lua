@@ -927,31 +927,34 @@ end
 -- every page, so any profession is one click away (a Professions tab in between made it
 -- two: dropped the same day). Made with the window, while hidden; none if its API can't
 -- style tabs (the side tabs as in the game's look then).
-local BOTTOM_TAB_H, BOTTOM_TAB_MIN = 32, 90
+-- Placed as its sheet places them (BuildBottomModeTabs, read 2026-12-02): flush under the
+-- window from 12 in, 30 tall, the label with 16 either side, a pixel apart, each with its
+-- thin border. Plain buttons: the game's tab template kept art of its own above the tab
+-- and left it short of the window (owner's screenshot, 2026-12-02: "disconnected").
+local BOTTOM_TAB_H, BOTTOM_TAB_PAD, BOTTOM_TAB_INSET = 30, 16, 12
 local function MakeBottomTabs(f)
     if not Flat() then return end
-    local defs = {}
-    for _, def in ipairs(ns.SHEETS or {}) do defs[#defs + 1] = { def.id, def.label } end
     local tabs, prev = {}, nil
-    for i, def in ipairs(defs) do
-        local ok, tab = pcall(CreateFrame, "Button", nil, f, "PanelTabButtonTemplate")
-        if not ok then tab = CreateFrame("Button", nil, f) end
-        tab:SetText(def[2])
+    for i, def in ipairs(ns.SHEETS or {}) do
+        local tab = CreateFrame("Button", nil, f)
+        tab:SetNormalFontObject("GameFontHighlightSmall")
+        tab:SetText(def.label)
+        local fs = tab:GetFontString()
+        local w = type(fs) == "table" and fs.GetStringWidth and fs:GetStringWidth()
+        if type(w) ~= "number" or issecretvalue(w) or w <= 0 then w = 60 end
+        tab:SetSize(w + 2 * BOTTOM_TAB_PAD, BOTTOM_TAB_H)
+        ns.SkinPanel(tab, { noBg = true })
         if not ns.SkinTab(tab) then
             tab:Hide()
             for _, made in ipairs(tabs) do made:Hide() end
             return
         end
-        tab.sheet = def[1]
+        tab.sheet = def.id
         tab:SetScript("OnClick", function(self) TabClick(self, "LeftButton", true) end)
-        local fs = tab.Text or (tab.GetFontString and tab:GetFontString())
-        local w = type(fs) == "table" and fs.GetStringWidth and fs:GetStringWidth()
-        if type(w) ~= "number" or issecretvalue(w) then w = 0 end
-        tab:SetSize(max(BOTTOM_TAB_MIN, w + 36), BOTTOM_TAB_H)
         if prev then
-            tab:SetPoint("LEFT", prev, "RIGHT", 1, 0)
+            tab:SetPoint("TOPLEFT", prev, "TOPRIGHT", ns.SkinPixel and ns.SkinPixel() or 1, 0)
         else
-            tab:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 14, -1)
+            tab:SetPoint("TOPLEFT", f, "BOTTOMLEFT", BOTTOM_TAB_INSET, 0)
         end
         tabs[i], prev = tab, tab
     end

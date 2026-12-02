@@ -327,6 +327,7 @@ local function Pixel()
     local pp = EllesmereUI and EllesmereUI.PP
     return type(pp) == "table" and type(pp.mult) == "number" and pp.mult > 0 and pp.mult or 1
 end
+ns.SkinPixel = Pixel
 
 -- A side tab (the character window's professions) in EllesmereUI's look: the game's tab art
 -- out, a flat plate as its tabs', a faint wash on hover, and the tab picked marked by its
