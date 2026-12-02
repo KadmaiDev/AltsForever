@@ -308,6 +308,14 @@ end
 -- The colour EllesmereUI draws its tabs' accent line in: the player's own colour when they
 -- picked one for the game's windows (EllesmereUIDB.blizzWinAccentBar, not part of its API:
 -- read only), else its accent colour (its API). Nil when they turned the line off.
+local function AccentBar0()
+    if skin and skin.GetAccentColor then
+        local ok, r, g, b = pcall(skin.GetAccentColor)
+        if ok and type(r) == "number" then return r, g, b end
+    end
+    return 0.047, 0.824, 0.616
+end
+
 local function AccentBar()
     local db = EllesmereUIDB
     local c = type(db) == "table" and db.blizzWinAccentBar
@@ -319,8 +327,26 @@ local function AccentBar()
             return 1, 1, 1
         end
     end
-    if skin and skin.GetAccentColor then return skin.GetAccentColor() end
-    return 0.047, 0.824, 0.616
+    return AccentBar0()
+end
+
+-- The colour EllesmereUI fills the game's skill bars with (its WSkin.BarFillColor, read
+-- 2026-12-02): the player's bar fill colour for the game's windows when they picked one
+-- (EllesmereUIDB.blizzWinBarFill, not part of its API: read only), else its accent (its
+-- API; the theme's, a soft bronze on Forever by default) at 80%; at 95% opacity unless
+-- they set another. Reputation bars keep their standing's colour there, as ours do.
+function ns.SkinBarFill()
+    if not skin then return nil end
+    local db = EllesmereUIDB
+    local c = type(db) == "table" and type(db.blizzWinBarFill) == "table" and db.blizzWinBarFill or nil
+    local a = c and type(c.alpha) == "number" and c.alpha or 0.95
+    if c and c.useCustom then
+        local col = type(c.color) == "table" and c.color
+        if col then return col.r or 1, col.g or 1, col.b or 1, a end
+        return 1, 1, 1, a
+    end
+    local r, g, b = AccentBar0()
+    return r * 0.8, g * 0.8, b * 0.8, a
 end
 
 local function Pixel()
@@ -428,6 +454,7 @@ local function Recolour()
     end
     ns.InvalidateCache()
     if ns.RefreshOverview then ns.RefreshOverview() end
+    if ns.CharacterWindowChanged then ns.CharacterWindowChanged() end -- skill bars
 end
 
 -- CUSTOM_CLASS_COLORS (ElvUI's custom class colours, !ClassColors) tells listeners when

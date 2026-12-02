@@ -324,6 +324,7 @@ end)
 test("with EllesmereUI's look the Reputation and Skills lists are drawn as its own: flat bars, white headings", function()
     wow.withEllesmere = true
     local ns = wow.load(FILES)
+    wow.skinFacade.GetAccentColor = function() return 220 / 255, 167 / 255, 127 / 255 end
     wow.skinCallback(wow.skinFacade)
     wow.atlases["UI-QuestTrackerButton-Secondary-Collapse"] = {}
     wow.skills = skMage()
@@ -340,6 +341,19 @@ test("with EllesmereUI's look the Reputation and Skills lists are drawn as its o
     eq(row.bar.kind, "StatusBar")
     assert(row.bar.text:GetText():find("%d+ / %d+"), "the numbers stay: " .. tostring(row.bar.text:GetText()))
     eq(select(3, row.bar.text:GetFont()) == "OUTLINE", false, "no outline, as its bars' text")
+    -- Its skill bar fill: the theme's accent at 80% (bronze here), at 95%.
+    local function Fill()
+        local t = {}
+        for i, v in ipairs(row.bar.barColour) do t[i] = ("%.3f"):format(v) end
+        return table.concat(t, ",")
+    end
+    eq(Fill(), "0.690,0.524,0.398")
+    -- The player's own bar fill colour, followed when its looks change.
+    EllesmereUIDB = EllesmereUIDB or {}
+    EllesmereUIDB.blizzWinBarFill = { useCustom = true, color = { r = 1, g = 0, b = 0 }, alpha = 0.5 }
+    wow.looksChanged()
+    eq(Fill(), "1.000,0.000,0.000")
+    EllesmereUIDB.blizzWinBarFill = nil
 end)
 
 test("with EllesmereUI's look: its Use Side Tabs puts every tab down the side; the eye hides item levels", function()

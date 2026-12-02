@@ -297,7 +297,7 @@ function M.load(files)
     function frameMethods:GetTop() return self.rect and self.rect[3] end
     function frameMethods:GetBottom() return self.rect and self.rect[4] end
     function frameMethods:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
-    function frameMethods:SetStatusBarColor(r, g, b) self.barColour = { r, g, b } end
+    function frameMethods:SetStatusBarColor(r, g, b, a) self.barColour = { r, g, b }; self.barAlpha = a end
     function frameMethods:GetFont() if self.font then return unpack(self.font) end end
     function frameMethods:SetFont(path, size, flags) self.font = { path, size, flags } return true end
     function frameMethods:GetValue() return self.value end

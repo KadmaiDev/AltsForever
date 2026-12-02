@@ -174,14 +174,22 @@ ns.SheetWidth = PageWidth
 -- A row's bar: the game's (fill cut to the share and tinted) or our plain one.
 local function FillBar(bar, e)
     local max, value = e.max and e.max > 0 and e.max or 1, e.value or 0
-    local r, g, b = e.r or 0.15, e.g or 0.4, e.b or 0.9
+    local r, g, b, a = e.r, e.g, e.b, 1
+    -- A bar of no colour of its own (skills): the game's blue, or EllesmereUI's skill bar fill.
+    if not r then
+        r, g, b, a = 0.15, 0.4, 0.9, 1
+        if Flat() and ns.SkinBarFill then
+            local fr, fg, fb, fa = ns.SkinBarFill()
+            if fr then r, g, b, a = fr, fg, fb, fa end
+        end
+    end
     if bar.game then
         bar:SetFillPercent(value / max)
         bar.Fill:SetVertexColor(r, g, b)
     else
         bar:SetMinMaxValues(0, max)
         bar:SetValue(value)
-        bar:SetStatusBarColor(r, g, b)
+        bar:SetStatusBarColor(r, g, b, a)
     end
     bar.text:SetText(e.text or "")
 end
