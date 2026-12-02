@@ -5,7 +5,7 @@
 -- owner's idea, 2026-11-25: one window per character instead of a window per thing).
 -- Pages are built the first time they're shown; the lists are worked out by functions
 -- without UI (tested).
-local _, ns = ...
+local ADDON, ns = ...
 if ns.disabled then return end -- another copy of Alts Forever is running (Core.lua)
 local L = ns.L
 
@@ -842,6 +842,8 @@ local function MakeSlot(page, slot, x, y, side)
     page.slots[slot] = b
 end
 
+local FADE_MASK = "Interface\\AddOns\\" .. ADDON .. "\\media\\fade.tga"
+
 -- The game's look: the class's own backdrop behind the facts, as the game draws behind its
 -- stats (UI-Character-Info-<CLASS>-BG, CharacterFrame.lua; owner 2026-12-02), above the copper.
 local function ClassArt(page, c)
@@ -874,9 +876,16 @@ local function BuildCharacter(page)
         art:SetPoint("TOPLEFT", page, "TOPLEFT", x1, y1)
         art:SetPoint("BOTTOMRIGHT", page, "TOPLEFT", x2, y2)
         art.w, art.h = x2 - x1, y1 - y2
-        -- Half see-through, so it blends into the copper rather than sitting on it as a box
-        -- (owner's screenshot, 2026-12-02).
-        art:SetAlpha(0.5)
+        -- Faded out towards its edges by our own mask, so it blends into the copper rather than
+        -- sitting on it as a box (owner, 2026-12-02: at half alpha all over it all but went).
+        if page.CreateMaskTexture and art.AddMaskTexture then
+            local mask = page:CreateMaskTexture()
+            mask:SetTexture(FADE_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(art)
+            art:AddMaskTexture(mask)
+            page.classMask = mask
+        end
+        art:SetAlpha(0.85)
         art:Hide()
         page.classArt = art
     end
