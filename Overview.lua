@@ -1666,6 +1666,8 @@ local function CreateWindow()
         local close = ns.CloseHides(CreateFrame("Button", nil, f, "UIPanelCloseButton"))
         close:SetPoint("TOPRIGHT", -4, -4)
     end
+    -- The game's look: the game's copper behind the rows, not the inset's black.
+    if f.Inset and ns.SkinGameLook() then f.copper = ns.CopperBackground(f.Inset, 2, -2, -2, 2) end
     frame = f
     rows, heads = {}, {}
     f:SetSize(width, 200)

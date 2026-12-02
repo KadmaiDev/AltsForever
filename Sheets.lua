@@ -479,7 +479,16 @@ local function MakeRow(list)
     return row
 end
 
+-- The game's look: the game's copper behind a page, as its own character window has
+-- (owner 2026-12-02), under the title bar and the character button, as the dark fill was.
+local function MakeCopper(page)
+    if ns.SkinGameLook() then page.copper = ns.CopperBackground(page, 4, -58, -4, 4) end
+end
+
+local SCROLL_LINE = "UI-Character-Info-ScrollLine-Long" -- the game's lines across a list's ends
+
 local function MakeList(page)
+    MakeCopper(page)
     local list = CreateFrame("Frame", nil, page)
     list:SetPoint("TOPLEFT", page, "TOPLEFT", 16, TOP)
     list:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -28, 14)
@@ -502,6 +511,16 @@ local function MakeList(page)
     list.down = ns.PageButton(page, false, function() Scroll(list, list.perPage - 2) end)
     list.down:SetSize(16, 16)
     list.down:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -8, 14)
+    -- The game's look: its line across the top and bottom of the list, as on its Reputation tab.
+    if page.copper and HasAtlas(SCROLL_LINE) then
+        list.lines = {}
+        for i, at in ipairs({ "TOP", "BOTTOM" }) do
+            local line = page:CreateTexture(nil, "OVERLAY")
+            line:SetAtlas(SCROLL_LINE, true)
+            line:SetPoint("CENTER", list, at, 0, 0)
+            list.lines[i] = line
+        end
+    end
     list.empty = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     list.empty:SetPoint("CENTER", page, "CENTER", 0, 20)
     list.empty:SetWidth(PageWidth() - 60)
@@ -516,6 +535,8 @@ local function SetEntries(list, entries, emptyText, keepOffset)
     local h = list:GetParent():GetParent():GetHeight()
     if type(h) ~= "number" or issecretvalue(h) or h <= 0 then h = HEIGHT end
     list.perPage = max(5, min(MAX_ROWS, floor((h - 64 - 14) / (ROW_H + GAP))))
+    local copper = list:GetParent().copper
+    if copper then copper.Fit() end
     list.entries = entries
     if not keepOffset then list.offset = 0 end
     list.empty:SetText(emptyText or "")
@@ -821,7 +842,17 @@ local function MakeSlot(page, slot, x, y, side)
     page.slots[slot] = b
 end
 
+-- The game's look: the class's own backdrop behind the facts, as the game draws behind its
+-- stats (UI-Character-Info-<CLASS>-BG, CharacterFrame.lua; owner 2026-12-02), above the copper.
+local function ClassArt(page, c)
+    local art = page.classArt
+    if not art then return end
+    local class = type(c.class) == "string" and c.class or nil
+    ns.GameArt(art, class and ("UI-Character-Info-" .. class .. "-BG"), art.w, art.h)
+end
+
 local function BuildCharacter(page)
+    MakeCopper(page)
     page.slots = {}
     local top, width = TOP - 6, PageWidth()
     for i, slot in ipairs(LEFT) do MakeSlot(page, slot, 16, top - (i - 1) * SLOT_GAP, "left") end
@@ -836,6 +867,16 @@ local function BuildCharacter(page)
     -- short rather than running into the label or the gear names; hovering shows it whole.
     local left = 16 + SLOT + ns.SheetAnvilGap() + 18 + 8 -- past the slot and its anvil
     local right = width - left
+    if page.copper then
+        -- Between the slot columns, from the top row down to the weapons.
+        local art = page:CreateTexture(nil, "BACKGROUND", nil, 3)
+        local x1, y1, x2, y2 = left - 12, top + 4, right + 12, top - 8 * SLOT_GAP + 6
+        art:SetPoint("TOPLEFT", page, "TOPLEFT", x1, y1)
+        art:SetPoint("BOTTOMRIGHT", page, "TOPLEFT", x2, y2)
+        art.w, art.h = x2 - x1, y1 - y2
+        art:Hide()
+        page.classArt = art
+    end
     -- EllesmereUI's look: the equipped item level large at the top, as its sheet's ("49.81",
     -- size 18, its purple; owner 2026-12-02); the eye hides it with the slots' levels, and
     -- the facts start under it, without their own Item level line.
@@ -936,6 +977,8 @@ local function FillCharacter(page, key, c)
     end
     local gear = c.gear
     local lists = CraftLists(key, c)
+    if page.copper then page.copper.Fit() end
+    ClassArt(page, c)
     page.empty:SetShown(not gear)
     for slot, b in pairs(page.slots) do
         local link = gear and gear[slot]

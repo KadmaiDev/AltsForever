@@ -604,3 +604,76 @@ test("damaged currency records are dropped at load", function()
     local c = ns.db.chars["Tarn Moon"].currencies
     eq(c[1], 4); eq(c[2], nil); eq(c.y, nil)
 end)
+
+-- The game's look takes the game's art (owner 2026-12-02): its copper behind the overview's
+-- rows and the character window's pages, its class backdrop behind the Character page's facts.
+function copperAtlases()
+    wow.atlases["UI-Character-Info-General-BG"] = { width = 400, height = 600, leftTexCoord = 0, rightTexCoord = 0.5,
+        topTexCoord = 0, bottomTexCoord = 0.75, file = 1234 }
+    wow.atlases["UI-Character-Info-PALADIN-BG"] = { width = 200, height = 400, leftTexCoord = 0.5, rightTexCoord = 1,
+        topTexCoord = 0, bottomTexCoord = 1, file = 5678 }
+end
+
+-- The texture coordinates covering w x h with an atlas of aw x ah over l..r, t..b, cut to fit.
+function coverCoords(aw, ah, l, r, t, b, w, h)
+    local s = math.max(w / aw, h / ah)
+    local across, down = w / (aw * s), h / (ah * s)
+    local from = (1 - across) / 2
+    return { l + (r - l) * from, l + (r - l) * (from + across), t, t + (b - t) * down }
+end
+
+function sameCoords(got, want, what)
+    for i = 1, 4 do
+        assert(math.abs(got[i] - want[i]) < 1e-9, what .. ": " .. table.concat(got, ",") .. " vs " .. table.concat(want, ","))
+    end
+end
+
+test("the game's look: the overview and the character pages on the game's copper, the class backdrop behind the facts", function()
+    local ns = wow.load(FILES)
+    copperAtlases()
+    wow.skills = skMage()
+    wow.login({ v = 2, chars = cwChars(), factions = {} })
+    SlashCmdList.ALTSFOREVER("")
+    local inset = AltsForeverFrame.Inset
+    local copper = AltsForeverFrame.copper
+    assert(copper, "the overview has the copper")
+    inset:SetSize(1000, 300)
+    inset.scripts.OnSizeChanged(inset)
+    eq(copper:IsShown(), true); eq(copper.texture, 1234)
+    sameCoords(copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 996, 296), "wide: the top of it, not stretched")
+    inset:SetSize(300, 900)
+    inset.scripts.OnSizeChanged(inset)
+    sameCoords(copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 296, 896), "tall: its middle, the sides cut")
+    -- The character window's pages.
+    ns.ShowCharacter("Vesp Ash", "character")
+    local page = ns.CharacterPage("character")
+    page:SetSize(440, 484)
+    page.scripts.OnSizeChanged(page)
+    eq(page.copper.texture, 1234)
+    sameCoords(page.copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 432, 422), "under the title bar")
+    local art = page.classArt
+    eq(art:IsShown(), true); eq(art.texture, 5678, "Vesp Ash is a paladin")
+    sameCoords(art.texCoord, coverCoords(200, 400, 0.5, 1, 0, 1, art.w, art.h), "the paladin's backdrop")
+    ns.ShowCharacter("Tarn Moon", "character", nil, true)
+    eq(art:IsShown(), false, "no backdrop for a druid on this client: nothing")
+    for _, id in ipairs({ "reputation", "skills", "currency" }) do
+        assert(ns.CharacterPage(id).copper, id .. " has the copper")
+    end
+end)
+
+test("EllesmereUI's and ElvUI's looks keep their own backgrounds: no copper", function()
+    for _, which in ipairs({ "withEllesmere", "withElvUI" }) do
+        wow[which] = true
+        local ns = wow.load(FILES)
+        if which == "withEllesmere" then wow.skinCallback(wow.skinFacade) end
+        copperAtlases()
+        wow.skills = skMage()
+        wow.login({ v = 2, chars = cwChars(), factions = {} })
+        SlashCmdList.ALTSFOREVER("")
+        eq(AltsForeverFrame.copper, nil, which)
+        ns.ShowCharacter("Vesp Ash", "character")
+        eq(ns.CharacterPage("character").copper, nil, which)
+        eq(ns.CharacterPage("character").classArt, nil, which)
+        eq(ns.CharacterPage("reputation").copper, nil, which)
+    end
+end)

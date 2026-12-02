@@ -290,6 +290,10 @@ end
 -- window) fade it then for flat panels, as EllesmereUI does to the game's windows.
 function ns.SkinFlat() return skin ~= nil end
 
+-- True when neither EllesmereUI nor ElvUI draws our windows: the game's own look, where
+-- windows take the game's art (the copper backgrounds, owner 2026-12-02).
+function ns.SkinGameLook() return skin == nil and Elv() == nil end
+
 -- A side tab of the character window in EllesmereUI's look: its house tab through its API
 -- (a flat plate, the accent underline on the tab picked; the icon kept). Our tabs aren't
 -- the game's tab system, so which one is picked is told to it as SetChecked changes.
