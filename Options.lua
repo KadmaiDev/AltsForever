@@ -133,9 +133,9 @@ function ns.NewWindow(name)
 end
 
 -- The game's own art as its windows draw it, at no stretch: scaled to cover the space w x h
--- and cut to fit (the top kept, the sides cut evenly), from the atlas's file and texture
--- coordinates. Hidden, false, if the client hasn't got it.
-function ns.GameArt(tex, atlas, w, h)
+-- and cut to fit (the top kept, or with `middle` its middle; the sides cut evenly), from the
+-- atlas's file and texture coordinates. Hidden, false, if the client hasn't got it.
+function ns.GameArt(tex, atlas, w, h, middle)
     local info = atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
     if type(info) ~= "table" or issecretvalue(w) or issecretvalue(h) or type(w) ~= "number"
         or type(h) ~= "number" or w <= 0 or h <= 0 then
@@ -149,8 +149,9 @@ function ns.GameArt(tex, atlas, w, h)
         local s = math.max(w / aw, h / ah)
         local across, down = w / (aw * s), h / (ah * s) -- the share of it that fits
         local from = (1 - across) / 2
+        local start = middle and (1 - down) / 2 or 0
         tex:SetTexture(file)
-        tex:SetTexCoord(l + (r - l) * from, l + (r - l) * (from + across), t, t + (b - t) * down)
+        tex:SetTexCoord(l + (r - l) * from, l + (r - l) * (from + across), t + (b - t) * start, t + (b - t) * (start + down))
     else
         tex:SetAtlas(atlas)
     end
@@ -161,10 +162,11 @@ end
 -- The game's copper background (its character window's, UI-Character-Info-General-BG,
 -- Blizzard_UIPanels_Game Camelot/CharacterFrame.xml; owner 2026-12-02: in place of our black)
 -- over a frame, inset by l, t, r, b as SetPoint offsets; fitted again as the frame's size
--- changes, and by its .Fit().
+-- changes, and by its .Fit(). `middle`: its middle band where it's cut, not its top (the
+-- overview: wide and short, so the top band alone read nearly black; owner 2026-12-02).
 local COPPER = "UI-Character-Info-General-BG"
 
-function ns.CopperBackground(holder, l, t, r, b)
+function ns.CopperBackground(holder, l, t, r, b, middle)
     local tex = holder:CreateTexture(nil, "BACKGROUND", nil, 2)
     tex:SetPoint("TOPLEFT", holder, "TOPLEFT", l, t)
     tex:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", r, b)
@@ -172,7 +174,7 @@ function ns.CopperBackground(holder, l, t, r, b)
     local function Fit()
         local w, h = holder:GetWidth(), holder:GetHeight()
         if issecretvalue(w) or issecretvalue(h) or type(w) ~= "number" or type(h) ~= "number" then return end
-        ns.GameArt(tex, COPPER, w - l + r, h + t - b)
+        ns.GameArt(tex, COPPER, w - l + r, h + t - b, middle)
     end
     holder:HookScript("OnSizeChanged", Fit)
     tex.Fit = Fit

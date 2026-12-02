@@ -615,11 +615,12 @@ function copperAtlases()
 end
 
 -- The texture coordinates covering w x h with an atlas of aw x ah over l..r, t..b, cut to fit.
-function coverCoords(aw, ah, l, r, t, b, w, h)
+function coverCoords(aw, ah, l, r, t, b, w, h, middle)
     local s = math.max(w / aw, h / ah)
     local across, down = w / (aw * s), h / (ah * s)
     local from = (1 - across) / 2
-    return { l + (r - l) * from, l + (r - l) * (from + across), t, t + (b - t) * down }
+    local start = middle and (1 - down) / 2 or 0
+    return { l + (r - l) * from, l + (r - l) * (from + across), t + (b - t) * start, t + (b - t) * (start + down) }
 end
 
 function sameCoords(got, want, what)
@@ -640,10 +641,11 @@ test("the game's look: the overview and the character pages on the game's copper
     inset:SetSize(1000, 300)
     inset.scripts.OnSizeChanged(inset)
     eq(copper:IsShown(), true); eq(copper.texture, 1234)
-    sameCoords(copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 996, 296), "wide: the top of it, not stretched")
+    sameCoords(copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 996, 296, true), "wide: its middle band, not stretched")
+    assert(copper.texCoord[3] > 0.2, "not from its top: " .. copper.texCoord[3])
     inset:SetSize(300, 900)
     inset.scripts.OnSizeChanged(inset)
-    sameCoords(copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 296, 896), "tall: its middle, the sides cut")
+    sameCoords(copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 296, 896, true), "tall: its middle, the sides cut")
     -- The character window's pages.
     ns.ShowCharacter("Vesp Ash", "character")
     local page = ns.CharacterPage("character")
