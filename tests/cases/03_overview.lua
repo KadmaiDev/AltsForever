@@ -39,7 +39,7 @@ test("character info is recorded at login and kept current", function()
     eq(c.level, 24); eq(c.xp, 5700); eq(c.xpMax, 10000)
     eq(c.rested, 2000); eq(c.resting, true)
     eq(c.zone, "Durotar"); eq(c.hearth, "Razor Hill")
-    eq(c.ilvl, 22, "equipped item level, rounded")
+    eq(c.ilvl, 21.6, "equipped item level, to two decimals")
     eq(c.updated, NOW)
     wow.stats.xp, wow.stats.rested, wow.stats.resting = 6000, nil, false
     wow.fire("PLAYER_XP_UPDATE", "player")
@@ -58,7 +58,7 @@ test("logging out keeps the real stats, though the game reports zeros by then", 
     wow.now = NOW + 60
     wow.fire("PLAYER_LOGOUT")
     local c = ns.char
-    eq(c.xp, 5700); eq(c.xpMax, 10000); eq(c.rested, 2000); eq(c.resting, true); eq(c.ilvl, 22)
+    eq(c.xp, 5700); eq(c.xpMax, 10000); eq(c.rested, 2000); eq(c.resting, true); eq(c.ilvl, 21.6)
     eq(c.updated, NOW + 60, "logout time is where the offline estimate starts")
 end)
 
@@ -68,7 +68,7 @@ test("a zeroed reading at any other time is ignored too", function()
     wow.stats.xp, wow.stats.xpMax, wow.stats.ilvl = 0, 0, 0
     wow.fire("PLAYER_ENTERING_WORLD")
     eq(ns.char.xpMax, 10000)
-    eq(ns.char.ilvl, 22)
+    eq(ns.char.ilvl, 21.6)
 end)
 
 test("secret values are never stored as character info", function()

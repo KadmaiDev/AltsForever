@@ -149,7 +149,7 @@ test("Skills and Reputation bars are the game's own, the fill cut to the share; 
     eq(bar.template, "ColoredProgressBarTemplate")
     eq(bar.game, true)
     eq(bar.fillPercent, 500 / 6000, "Friendly 500 of 6000")
-    eq(bar.text.point[5], 1, "its text a pixel up")
+    eq(bar.text.point[5], 0, "its text in the bar's middle")
     eq(bar.Text:GetText(), "Friendly  500 / 6000")
     -- A client without the template: our plain bar.
     ns = wow.load(FILES)
@@ -214,6 +214,196 @@ test("the Character page: gear in the game's layout, and what's known about them
     assert(facts:find("Zone = Undercity", 1, true), facts)
     assert(facts:find("Gold = ", 1, true), facts)
     assert(not facts:find("Bank", 1, true), "nothing unknown is listed")
+end)
+
+-- Vesp Ash in a helm (blue, 40), a shirt (white) and a sword (green, 38).
+function cwGear(ns)
+    local c = ns.db.chars["Vesp Ash"]
+    c.gear = { [1] = "|cff0070dd|Hitem:9001::::::::|h[Helm]|h|r", [4] = "|cffffffff|Hitem:9002::::::::|h[Shirt]|h|r",
+        [16] = "|cff1eff00|Hitem:9003::::::::|h[Sword]|h|r" }
+    wow.itemQuality[9001], wow.itemQuality[9002], wow.itemQuality[9003] = 3, 1, 2
+    wow.itemLevels[9001], wow.itemLevels[9002], wow.itemLevels[9003] = 40, 1, 38
+    return c
+end
+
+function skinCalls(kind)
+    local n = 0
+    for _, call in ipairs(wow.skinned) do if call[1] == kind then n = n + 1 end end
+    return n
+end
+
+test("the Character page: each slot's item level in its quality colour, on the icon in the game's look", function()
+    local ns = cwStart()
+    cwGear(ns)
+    wow.uncached[9003] = true
+    ns.ShowCharacter("Vesp Ash")
+    local slots = ns.CharacterPage("character").slots
+    eq(slots[1].ilvl.text, "|cff0070de40|r", "the fake's colour has no .hex: worked out")
+    eq(slots[1].ilvl.point[1], "BOTTOMRIGHT", "on the icon's corner, where the game writes counts")
+    eq(slots[1].ilvl.point[2], slots[1])
+    eq(slots[4].ilvl, nil, "none for the shirt, as the game's and EllesmereUI's sheets")
+    eq(slots[5].ilvl.text, "", "an empty slot")
+    eq(slots[16].ilvl.text, "", "the sword isn't loaded yet")
+    local asked = false
+    for _, id in ipairs(wow.itemLoads or {}) do asked = asked or id == 9003 end
+    eq(asked, true, "so it's asked for")
+    -- It arrives: the page fills again (once per burst).
+    wow.uncached[9003] = nil
+    wow.fire("GET_ITEM_INFO_RECEIVED", 9003, true)
+    runTimers()
+    eq(slots[16].ilvl.text, "|cff1aff1a38|r")
+    -- The game's look keeps the game's side tabs and the anvils' place.
+    local f = AltsForeverCharacterFrame
+    eq(f:GetWidth(), 440)
+    eq(f.tabs[1].selectedTex ~= nil, true, "our stand-in for the game's tab, untouched")
+    eq(slots[1].craft.point[4], 3)
+end)
+
+test("with EllesmereUI's look: item levels beside the slots, the anvils past them, its own tabs", function()
+    wow.withEllesmere = true
+    local ns = wow.load(FILES)
+    wow.skinCallback(wow.skinFacade)
+    wow.skills = skMage()
+    wow.login({ v = 2, chars = cwChars(), factions = {} })
+    cwGear(ns)
+    ns.ShowCharacter("Vesp Ash")
+    local f = AltsForeverCharacterFrame
+    local slots = ns.CharacterPage("character").slots
+    ITEM_QUALITY_COLORS[3].hex = "|cff0070dd"
+    ns.ShowCharacter("Vesp Ash", "character", nil, true)
+    eq(slots[1].ilvl.text, "|cff0070dd40|r", "the game's own colour code")
+    eq(table.concat({ slots[1].ilvl.point[1], slots[1].ilvl.point[3], slots[1].ilvl.point[4], slots[1].ilvl.point[5] }, " "),
+        "LEFT RIGHT 5 10", "left column: beside the slot on the inner side, a little above its middle, as its sheet")
+    eq(table.concat({ slots[10].ilvl.point[1], slots[10].ilvl.point[3], slots[10].ilvl.point[4] }, " "), "RIGHT LEFT -5",
+        "right column: on its inner side")
+    eq(slots[17].ilvl.point[1], "BOTTOM", "the off hand: above it, its anvil being under it")
+    eq(slots[1].craft.point[4], 24, "the anvil goes past the number")
+    eq(slots[10].craft.point[4], -24)
+    eq(f:GetWidth(), 482, "wider by as much on each side: the facts keep their room")
+    -- Text tabs along the bottom for the pages, as its sheet, in its tab look; the one picked
+    -- follows the page. Each profession is an icon tab down the side on every page: one click.
+    local bottom = f.bottomTabs
+    local labels = {}
+    for _, tab in ipairs(bottom) do if tab:IsShown() then labels[#labels + 1] = tab:GetText() end end
+    eq(table.concat(labels, ", "), "Character, Reputation, Skills")
+    eq(table.concat({ bottom[1].point[1], bottom[1].point[3], bottom[1].point[4], bottom[1].point[5] }, " "),
+        "TOPLEFT BOTTOMLEFT 12 0", "flush under the window, as its sheet's")
+    eq(bottom[1]:GetHeight(), 30)
+    eq(bottom[2].point[2], bottom[1], "each after the one before")
+    local bordered = 0
+    for _, call in ipairs(wow.skinned) do if call[1] == "Panel" and call[2] == bottom[1] then bordered = bordered + 1 end end
+    eq(bordered, 0, "no border of its own, as its sheet's")
+    eq(skinCalls("Tab") >= 3, true)
+    eq(wow.tabPicked[bottom[1]], true)
+    eq(wow.tabPicked[bottom[2]], false)
+    local function Side()
+        local out = {}
+        for _, tab in ipairs(f.tabs) do if tab:IsShown() then out[#out + 1] = tab.label end end
+        return table.concat(out, ", ")
+    end
+    eq(Side(), "Blacksmithing, Mining, Cooking", "only the professions down the side")
+    eq(f.tabs[1].point[1] .. " " .. f.tabs[1].point[3], "TOPLEFT TOPRIGHT", "the first at the top: no gap before it")
+    bottom[2].scripts.OnClick(bottom[2])
+    eq(f.titleText, "Reputation")
+    eq(wow.tabPicked[bottom[2]], true)
+    eq(wow.tabPicked[bottom[1]], false)
+    eq(f:GetWidth(), 482, "the Reputation page too")
+    -- A profession straight from the side: no bottom tab picked then.
+    f.tabs[2].scripts.OnClick(f.tabs[2])
+    eq(f.titleText, "Mining")
+    eq(f.tabs[2].accentBar:IsShown(), true, "the side tab's line, down its edge against the window")
+    eq(f.tabs[2].accentBar.point[1], "BOTTOMRIGHT", "down the outer edge (the fake keeps the last point)")
+    eq(f.tabs[1].accentBar:IsShown(), false)
+    eq(wow.tabPicked[bottom[2]], false)
+    eq(Side(), "Blacksmithing, Mining, Cooking")
+    bottom[3].scripts.OnClick(bottom[3])
+    eq(f.titleText, "Skills")
+    eq(f.tabs[2].accentBar:IsShown(), false)
+end)
+
+test("with EllesmereUI's look the Reputation and Skills lists are drawn as its own: flat bars, white headings", function()
+    wow.withEllesmere = true
+    local ns = wow.load(FILES)
+    wow.skinFacade.GetAccentColor = function() return 220 / 255, 167 / 255, 127 / 255 end
+    wow.skinCallback(wow.skinFacade)
+    wow.atlases["UI-QuestTrackerButton-Secondary-Collapse"] = {}
+    wow.skills = skMage()
+    wow.login({ v = 2, chars = cwChars(), factions = { [68] = "Undercity", [76] = "Orgrimmar", [530] = "Darkspear Trolls" } })
+    ns.ShowCharacter("Vesp Ash", "skills")
+    local page = ns.CharacterPage("skills")
+    local head, row
+    for _, r in ipairs(page.list.rows) do
+        if r:IsShown() and r.headText:IsShown() then head = head or r end
+        if r:IsShown() and not r.headText:IsShown() then row = row or r end
+    end
+    eq(head.toggle.atlas, "UI-QuestTrackerButton-Secondary-Collapse", "its sign")
+    eq(row.bar.game, nil, "a flat bar, not the game's")
+    eq(row.bar.kind, "StatusBar")
+    assert(row.bar.text:GetText():find("%d+ / %d+"), "the numbers stay: " .. tostring(row.bar.text:GetText()))
+    eq(select(3, row.bar.text:GetFont()) == "OUTLINE", false, "no outline, as its bars' text")
+    -- Its skill bar fill: the theme's accent at 80% (bronze here), at 95%.
+    local function Fill()
+        local t = {}
+        for i, v in ipairs(row.bar.barColour) do t[i] = ("%.3f"):format(v) end
+        return table.concat(t, ",")
+    end
+    eq(Fill(), "0.690,0.524,0.398")
+    -- The player's own bar fill colour, followed when its looks change.
+    EllesmereUIDB = EllesmereUIDB or {}
+    EllesmereUIDB.blizzWinBarFill = { useCustom = true, color = { r = 1, g = 0, b = 0 }, alpha = 0.5 }
+    wow.looksChanged()
+    eq(Fill(), "1.000,0.000,0.000")
+    EllesmereUIDB.blizzWinBarFill = nil
+end)
+
+test("with EllesmereUI's look: its Use Side Tabs puts every tab down the side; the eye hides item levels", function()
+    wow.withEllesmere = true
+    local ns = wow.load(FILES)
+    wow.skinCallback(wow.skinFacade)
+    EllesmereUIDB = EllesmereUIDB or {}
+    EllesmereUIDB.charSheetForeverTabs = true
+    wow.skills = skMage()
+    wow.login({ v = 2, chars = cwChars(), factions = {}, sheetLevelsOff = true })
+    cwGear(ns).ilvl = 49.81
+    ns.ShowCharacter("Vesp Ash")
+    local f = AltsForeverCharacterFrame
+    EllesmereUIDB.charSheetForeverTabs = nil
+    eq(f.bottomTabs, nil)
+    local labels = {}
+    for _, tab in ipairs(f.tabs) do if tab:IsShown() then labels[#labels + 1] = tab.label end end
+    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Blacksmithing, Mining, Cooking")
+    eq(f.tabs[1].accentBar:IsShown(), true, "in the side tab look")
+    -- The eye.
+    local page = ns.CharacterPage("character")
+    local eye = page.eye
+    eq(eye.point[1] .. " " .. eye.point[3], "CENTER TOPLEFT", "at the left of the title bar")
+    eq(page.slots[1].ilvl:IsShown(), false, "hidden from the start: the choice is kept")
+    eq(page.avg:IsShown(), false, "the equipped item level with them")
+    eye.scripts.OnClick(eye)
+    eq(ns.db.sheetLevelsOff, nil)
+    eq(page.slots[1].ilvl:IsShown(), true)
+    eq(page.avg:IsShown(), true)
+    eq(page.avg:GetText(), "49.81", "large at the top, to two decimals, as its sheet's")
+    local labels = {}
+    for _, line in ipairs(page.facts) do labels[#labels + 1] = line[1]:GetText() end
+    eq(table.concat(labels, ","):find("Item level", 1, true), nil, "not again in the facts")
+    eye.scripts.OnClick(eye)
+    eq(ns.db.sheetLevelsOff, true)
+    eq(page.slots[1].ilvl:IsShown(), false)
+    eq(page.slots[16].ilvl:IsShown(), false)
+    ns.CharacterWindowChanged()
+    eq(page.slots[1].ilvl:IsShown(), false, "kept hidden when the page fills again")
+    eye.scripts.OnClick(eye)
+    eq(ns.db.sheetLevelsOff, nil)
+    eq(page.slots[1].ilvl:IsShown(), true)
+end)
+
+test("the game's look keeps its side tabs: no bottom tabs", function()
+    local ns = cwStart()
+    ns.ShowCharacter("Vesp Ash")
+    eq(AltsForeverCharacterFrame.bottomTabs, nil)
+    eq(ns.CharacterPage("character").eye, nil, "nor the eye: the game's sheet has none")
+    eq(ns.CharacterPage("character").avg, nil, "nor the large item level: its Item level line")
 end)
 
 test("the side tabs: the three pages, then each profession; the picker keeps the page", function()

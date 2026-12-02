@@ -211,12 +211,14 @@ local function Glyph(b, side, inside)
     -- there's only an anvil's width between the left column and the window's edge.
     -- "stack" (the character window's Character page, Sheets.lua): inside the columns, the
     -- chevrons under the anvil, so the facts between keep their room.
+    -- With EllesmereUI's look the item level is beside the slot there: the anvil goes past it.
     local stack = inside == "stack"
     if stack then
+        local gap = ns.SheetAnvilGap and ns.SheetAnvilGap() or 3
         if side == "left" then
-            g:SetPoint("TOPLEFT", b, "TOPRIGHT", 3, 0)
+            g:SetPoint("TOPLEFT", b, "TOPRIGHT", gap, 0)
         elseif side == "right" then
-            g:SetPoint("TOPRIGHT", b, "TOPLEFT", -3, 0)
+            g:SetPoint("TOPRIGHT", b, "TOPLEFT", -gap, 0)
         else
             g:SetPoint("TOP", b, "BOTTOM", 0, -2)
         end

@@ -541,6 +541,8 @@ test("clicking a group heading collapses it to the heading, and opens it again",
     eq(#overviewRows(), 4)
     local normal = overviewHeads()[1]
     eq(normal.icon.texture, "Interface\\Buttons\\UI-MinusButton-Up")
+    eq(normal.icon.point[4] > 0, true, "the sign clear of the window's edge")
+    eq(normal.label.point[4] >= normal.icon.point[4] + 12, true, "the name after it")
     normal.scripts.OnClick(normal)
     local rows = overviewRows()
     eq(#rows, 2, "Aldric and Tarn hidden")

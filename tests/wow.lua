@@ -38,6 +38,7 @@ function M.load(files)
     M.itemClass = {}   -- [itemID] = classID (9 = recipe)
     M.itemNames = {}   -- [itemID] = name
     M.itemQuality = {} -- [itemID] = quality (nil: not loaded yet)
+    M.itemLevels = {}  -- [itemID] = item level (nil while it isn't loaded, as uncached items)
     M.items = {}       -- [itemID] = { loc = equip location, sub = subclass, level = required level, bind = bind type }
     M.itemStats = {}   -- [itemID or link] = { [ITEM_MOD_..._SHORT] = value }
     M.uncached = {}    -- [itemID] = true: the game hasn't loaded it yet
@@ -296,7 +297,7 @@ function M.load(files)
     function frameMethods:GetTop() return self.rect and self.rect[3] end
     function frameMethods:GetBottom() return self.rect and self.rect[4] end
     function frameMethods:SetMinMaxValues(lo, hi) self.min, self.max = lo, hi end
-    function frameMethods:SetStatusBarColor(r, g, b) self.barColour = { r, g, b } end
+    function frameMethods:SetStatusBarColor(r, g, b, a) self.barColour = { r, g, b }; self.barAlpha = a end
     function frameMethods:GetFont() if self.font then return unpack(self.font) end end
     function frameMethods:SetFont(path, size, flags) self.font = { path, size, flags } return true end
     function frameMethods:GetValue() return self.value end
@@ -634,6 +635,11 @@ function M.load(files)
                 ["2:6"] = "Polearms", ["2:8"] = "Two-Handed Swords" })[class .. ":" .. sub]
         end,
         GetItemQualityByID = function(id) return M.itemQuality[id] end,
+        GetDetailedItemLevelInfo = function(item)
+            local id = type(item) == "number" and item or tonumber(item:match("item:(%d+)"))
+            if M.uncached[id] then return nil end
+            return M.itemLevels[id]
+        end,
         GetItemMaxStackSizeByID = function(id) return (M.items[id] or {}).stack end,
         -- name, link, ..., required level (5th), ..., equip location (9th), ..., bind type (14th)
         GetItemInfo = function(item)
@@ -911,6 +917,10 @@ function M.load(files)
             end
         end
         M.skinFacade.OnLooksChanged = function(fn) M.looksChanged = fn end
+        -- Tabs (apiVersion 2): which one shows as picked is kept in M.tabPicked.
+        M.tabPicked = {}
+        M.skinFacade.Tab = function(tab) M.skinned[#M.skinned + 1] = { "Tab", tab } end
+        M.skinFacade.SetTabSelection = function(tab, on) M.tabPicked[tab] = on end
     end
     -- ElvUI, only if a test asked for it (wow.withElvUI): its engine (M.elv, initialised
     -- as at login), its Skins module and the toolkit methods it adds to every widget. Each
