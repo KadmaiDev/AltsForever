@@ -465,6 +465,7 @@ function M.load(files)
     function frameMethods:SetTexCoord(l, r, t, b) self.texCoord = { l, r, t, b } end
     function frameMethods:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
     function frameMethods:SetDesaturated(on) self.desaturated = on end
+    function frameMethods:SetBlendMode(mode) self.blendMode = mode end
     -- The eight corner values, as the game gives them: UL, LL, UR, LR (x, y each).
     function frameMethods:GetTexCoord()
         local c = self.texCoord or { 0, 1, 0, 1 }

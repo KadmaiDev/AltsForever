@@ -662,7 +662,12 @@ test("the game's look: the overview and the character pages on the game's copper
     sameCoords(page.copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 432, 422), "under the title bar")
     local art = page.classArt
     eq(art:IsShown(), true); eq(art.texture, 5678, "Vesp Ash is a paladin")
-    eq(art.desaturated, nil, "in colour in the game's look"); eq(art:GetAlpha(), 0.85)
+    eq(art.desaturated, nil, "in colour in the game's look"); eq(art:GetAlpha(), 1)
+    -- Its emblem lifted by a copy added over it, under the same fade.
+    local glow = art.glow
+    eq(glow:IsShown(), true); eq(glow.texture, 5678); eq(glow.blendMode, "ADD")
+    assert(glow:GetAlpha() > 0 and glow:GetAlpha() < 1, "part strength: " .. glow:GetAlpha())
+    sameCoords(glow.texCoord, art.texCoord, "the same part of the art")
     eq(page.classMask.texture, "Interface\\AddOns\\AltsForever\\media\\fade.tga", "its edges faded by our mask")
     local release = assert(io.open("tools/release.py")):read("*a")
     assert(release:find('"media/fade.tga"', 1, true), "fade.tga ships")
@@ -671,6 +676,7 @@ test("the game's look: the overview and the character pages on the game's copper
     sameCoords(art.texCoord, coverCoords(200, 400, 0.5, 1, 0, 1, art.w, art.h), "the paladin's backdrop")
     ns.ShowCharacter("Tarn Moon", "character", nil, true)
     eq(art:IsShown(), false, "no backdrop for a druid on this client: nothing")
+    eq(art.glow:IsShown(), false, "nor its lift")
     for _, id in ipairs({ "reputation", "skills", "currency" }) do
         assert(ns.CharacterPage(id).copper, id .. " has the copper")
     end
@@ -693,6 +699,7 @@ test("EllesmereUI's and ElvUI's looks keep their own backgrounds: no copper; Ell
             eq(art:IsShown(), true, which); eq(art.texture, 5678, "the paladin's backdrop in EllesmereUI's look too")
             assert(ns.CharacterPage("character").classMask, "faded at its edges")
             eq(art.desaturated, true, "greyed, in its tones"); eq(art:GetAlpha(), 0.45, "and fainter")
+            eq(art.glow, nil, "no lift there")
         else
             eq(art, nil, which)
         end

@@ -850,8 +850,12 @@ local function ClassArt(page, c)
     local art = page.classArt
     if not art then return end
     local class = type(c.class) == "string" and c.class or nil
-    ns.GameArt(art, class and ("UI-Character-Info-" .. class .. "-BG"), art.w, art.h)
+    local atlas = class and ("UI-Character-Info-" .. class .. "-BG")
+    ns.GameArt(art, atlas, art.w, art.h)
+    if art.glow then ns.GameArt(art.glow, atlas, art.w, art.h) end
 end
+
+local CLASS_GLOW = 0.35 -- the added copy's strength: how much the emblem is lifted
 
 local function BuildCharacter(page)
     MakeCopper(page)
@@ -892,7 +896,18 @@ local function BuildCharacter(page)
             art:SetDesaturated(true)
             art:SetAlpha(0.45)
         else
-            art:SetAlpha(0.85)
+            -- The game's look: whole, and a second copy added over it (ADD) to lift the class
+            -- emblem, its light parts, while its dark ground barely changes, under the same
+            -- fade (owner 2026-12-02: the emblem to stand out, still blended).
+            art:SetAlpha(1)
+            local glow = page:CreateTexture(nil, "BACKGROUND", nil, 4)
+            glow:SetPoint("TOPLEFT", page, "TOPLEFT", x1, y1)
+            glow:SetPoint("BOTTOMRIGHT", page, "TOPLEFT", x2, y2)
+            glow:SetBlendMode("ADD")
+            glow:SetAlpha(CLASS_GLOW)
+            if page.classMask and glow.AddMaskTexture then glow:AddMaskTexture(page.classMask) end
+            glow:Hide()
+            art.glow = glow
         end
         art:Hide()
         page.classArt = art
