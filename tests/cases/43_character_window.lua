@@ -663,6 +663,7 @@ test("the game's look: the overview and the character pages on the game's copper
     local art = page.classArt
     eq(art:IsShown(), true); eq(art.texture, 5678, "Vesp Ash is a paladin")
     eq(art.desaturated, nil, "in colour in the game's look"); eq(art:GetAlpha(), 1)
+    eq(art.glow.desaturated, nil, "its lift in colour too")
     -- Its emblem lifted by a copy added over it, under the same fade.
     local glow = art.glow
     eq(glow:IsShown(), true); eq(glow.texture, 5678); eq(glow.blendMode, "ADD")
@@ -698,8 +699,10 @@ test("EllesmereUI's and ElvUI's looks keep their own backgrounds: no copper; Ell
         if which == "withEllesmere" then
             eq(art:IsShown(), true, which); eq(art.texture, 5678, "the paladin's backdrop in EllesmereUI's look too")
             assert(ns.CharacterPage("character").classMask, "faded at its edges")
-            eq(art.desaturated, true, "greyed, in its tones"); eq(art:GetAlpha(), 0.45, "and fainter")
-            eq(art.glow, nil, "no lift there")
+            eq(art.desaturated, true, "greyed, in its tones")
+            assert(art:GetAlpha() < 1, "and fainter: " .. art:GetAlpha())
+            eq(art.glow:IsShown(), true, "its emblem lifted too"); eq(art.glow.blendMode, "ADD")
+            eq(art.glow.desaturated, true, "in grey")
         else
             eq(art, nil, which)
         end

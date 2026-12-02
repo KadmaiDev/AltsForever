@@ -855,7 +855,10 @@ local function ClassArt(page, c)
     if art.glow then ns.GameArt(art.glow, atlas, art.w, art.h) end
 end
 
-local CLASS_GLOW = 0.35 -- the added copy's strength: how much the emblem is lifted
+-- The class backdrop's strength (base) and its added copy's (lift: how much the emblem is
+-- raised), in the game's look and in EllesmereUI's.
+local CLASS_GAME = { base = 1, lift = 0.35 }
+local CLASS_FLAT = { base = 0.55, lift = 0.25 }
 
 local function BuildCharacter(page)
     MakeCopper(page)
@@ -890,24 +893,24 @@ local function BuildCharacter(page)
             art:AddMaskTexture(mask)
             page.classMask = mask
         end
-        -- EllesmereUI's look is greys and black: there the art is greyed and fainter, a texture
-        -- in its tones rather than a brown picture on it (owner's screenshot, 2026-12-02).
+        -- A second copy added over it (ADD) lifts the class emblem, its light parts, while its
+        -- dark ground barely changes, under the same fade (owner 2026-12-02: the emblem to
+        -- stand out, still blended).
+        local glow = page:CreateTexture(nil, "BACKGROUND", nil, 4)
+        glow:SetPoint("TOPLEFT", page, "TOPLEFT", x1, y1)
+        glow:SetPoint("BOTTOMRIGHT", page, "TOPLEFT", x2, y2)
+        glow:SetBlendMode("ADD")
+        if page.classMask and glow.AddMaskTexture then glow:AddMaskTexture(page.classMask) end
+        glow:Hide()
+        art.glow = glow
+        -- EllesmereUI's look is greys and black: there both are greyed and fainter, a texture
+        -- in its tones rather than a brown picture on it (owner's screenshots, 2026-12-02).
+        local look = Flat() and CLASS_FLAT or CLASS_GAME
+        art:SetAlpha(look.base)
+        glow:SetAlpha(look.lift)
         if Flat() then
             art:SetDesaturated(true)
-            art:SetAlpha(0.45)
-        else
-            -- The game's look: whole, and a second copy added over it (ADD) to lift the class
-            -- emblem, its light parts, while its dark ground barely changes, under the same
-            -- fade (owner 2026-12-02: the emblem to stand out, still blended).
-            art:SetAlpha(1)
-            local glow = page:CreateTexture(nil, "BACKGROUND", nil, 4)
-            glow:SetPoint("TOPLEFT", page, "TOPLEFT", x1, y1)
-            glow:SetPoint("BOTTOMRIGHT", page, "TOPLEFT", x2, y2)
-            glow:SetBlendMode("ADD")
-            glow:SetAlpha(CLASS_GLOW)
-            if page.classMask and glow.AddMaskTexture then glow:AddMaskTexture(page.classMask) end
-            glow:Hide()
-            art.glow = glow
+            glow:SetDesaturated(true)
         end
         art:Hide()
         page.classArt = art
