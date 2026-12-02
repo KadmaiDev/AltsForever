@@ -280,42 +280,37 @@ test("with EllesmereUI's look: item levels beside the slots, the anvils past the
     eq(slots[1].craft.point[4], 24, "the anvil goes past the number")
     eq(slots[10].craft.point[4], -24)
     eq(f:GetWidth(), 482, "wider by as much on each side: the facts keep their room")
-    -- Text tabs along the bottom, as its sheet, in its tab look; the one picked follows the page.
+    -- Text tabs along the bottom for the pages, as its sheet, in its tab look; the one picked
+    -- follows the page. Each profession is an icon tab down the side on every page: one click.
     local bottom = f.bottomTabs
     local labels = {}
     for _, tab in ipairs(bottom) do if tab:IsShown() then labels[#labels + 1] = tab:GetText() end end
-    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Professions")
+    eq(table.concat(labels, ", "), "Character, Reputation, Skills")
     eq(bottom[1].point[1] .. " " .. bottom[1].point[3], "TOPLEFT BOTTOMLEFT", "under the window")
-    eq(skinCalls("Tab") >= 4, true)
+    eq(skinCalls("Tab") >= 3, true)
     eq(wow.tabPicked[bottom[1]], true)
     eq(wow.tabPicked[bottom[2]], false)
-    local side = 0
-    for _, tab in ipairs(f.tabs) do if tab:IsShown() then side = side + 1 end end
-    eq(side, 0, "no side tabs on the character pages")
+    local function Side()
+        local out = {}
+        for _, tab in ipairs(f.tabs) do if tab:IsShown() then out[#out + 1] = tab.label end end
+        return table.concat(out, ", ")
+    end
+    eq(Side(), "Blacksmithing, Mining, Cooking", "only the professions down the side")
+    eq(f.tabs[1].point[1] .. " " .. f.tabs[1].point[3], "TOPLEFT TOPRIGHT", "the first at the top: no gap before it")
     bottom[2].scripts.OnClick(bottom[2])
     eq(f.titleText, "Reputation")
     eq(wow.tabPicked[bottom[2]], true)
     eq(wow.tabPicked[bottom[1]], false)
     eq(f:GetWidth(), 482, "the Reputation page too")
-    -- Professions: each profession an icon tab down the side, there only.
-    bottom[4].scripts.OnClick(bottom[4])
-    eq(f.titleText, "Blacksmithing")
-    eq(wow.tabPicked[bottom[4]], true)
-    labels = {}
-    for _, tab in ipairs(f.tabs) do if tab:IsShown() then labels[#labels + 1] = tab.label end end
-    eq(table.concat(labels, ", "), "Blacksmithing, Mining, Cooking")
-    eq(wow.tabPicked[f.tabs[1]], true)
+    -- A profession straight from the side: no bottom tab picked then.
     f.tabs[2].scripts.OnClick(f.tabs[2])
     eq(f.titleText, "Mining")
-    eq(wow.tabPicked[bottom[4]], true, "still on Professions")
+    eq(wow.tabPicked[f.tabs[2]], true)
+    eq(wow.tabPicked[bottom[2]], false)
+    eq(Side(), "Blacksmithing, Mining, Cooking")
     bottom[3].scripts.OnClick(bottom[3])
     eq(f.titleText, "Skills")
-    side = 0
-    for _, tab in ipairs(f.tabs) do if tab:IsShown() then side = side + 1 end end
-    eq(side, 0, "the profession tabs go with their page")
-    -- A character without professions: no Professions tab.
-    ns.ShowCharacter("Tarn Moon", "character", nil, true)
-    eq(bottom[4]:IsShown(), false)
+    eq(wow.tabPicked[f.tabs[2]], false)
 end)
 
 test("the game's look keeps its side tabs: no bottom tabs", function()
