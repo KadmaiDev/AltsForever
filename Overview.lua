@@ -647,21 +647,48 @@ end
 -- Which columns show (db.hiddenColumns[id] = true hides one; a player's request,
 -- 2026-11-12) and where each starts: worked out when the window is made and when a column
 -- is hidden or shown, never per refresh. Returns the window's width.
-local colX, colShown = {}, {}
+--
+-- Wider by dragging the grip (a player, 2026-12-03: text was cut off at their UI scale, and
+-- a bigger Window size took too much screen; owner chose the grip): db.overviewExtra = the
+-- room added, shared by every column with text (not the profession icons) in proportion to
+-- its width, so text drawn a little larger fits in all of them alike. colW = each column's
+-- width; `natural` = the window's width without the extra.
+local colX, colShown, colW = {}, {}, {}
+local natural = MIN_WIDTH
 
-local function Measure()
+local function Extra(extra)
+    if extra == nil then extra = ns.db.overviewExtra end
+    if type(extra) ~= "number" or extra ~= extra or extra < 1 then return 0 end
+    return floor(math.min(extra, 4000))
+end
+
+local function Measure(extra)
     local hidden = ns.db.hiddenColumns
-    local x = 12
+    local grow = 0
     for i, col in ipairs(COLUMNS) do
-        local shown = Visible(col.id, hidden)
-        colShown[i] = shown
-        if shown then
+        colShown[i] = Visible(col.id, hidden)
+        if colShown[i] and not col.cell then grow = grow + col.width end
+    end
+    extra = Extra(extra)
+    local x, given, sofar = 12, 0, 0
+    for i, col in ipairs(COLUMNS) do
+        local w = col.width
+        if colShown[i] then
             x = x + (col.gap or 0)
             colX[i] = x
-            x = x + col.width
+            if not col.cell and grow > 0 then
+                -- Shared out without rounding drift: the columns so far get their share of it.
+                sofar = sofar + col.width
+                local upto = floor(extra * sofar / grow)
+                w = w + upto - given
+                given = upto
+            end
+            x = x + w
         end
+        colW[i] = w
     end
-    return max(x + 20, MIN_WIDTH)
+    natural = max(x - given + 20, MIN_WIDTH)
+    return natural + given
 end
 
 local function PlaceCells(cells, parent)
@@ -669,6 +696,7 @@ local function PlaceCells(cells, parent)
         if colShown[i] then
             fs:ClearAllPoints()
             fs:SetPoint("LEFT", parent, "LEFT", colX[i], 0)
+            if not COLUMNS[i].cell then fs:SetWidth(colW[i] - 8) end
             fs:Show()
         else
             fs:Hide()
@@ -819,7 +847,7 @@ local function CreateSpaceButtons(row)
         if col.space or col.hover then
             local b = CreateFrame("Button", nil, row)
             b:SetPoint("LEFT", row.cells[i], "LEFT", -4, 0)
-            b:SetSize(col.width - 2, ROW_HEIGHT)
+            b:SetSize(colW[i] - 2, ROW_HEIGHT)
             b.row, b.which, b.index = row, col.space or col.hover, i
             b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             b:SetScript("OnClick", col.hover and CooldownClick or SpaceClick)
@@ -828,6 +856,18 @@ local function CreateSpaceButtons(row)
             b:SetShown(colShown[i])
             row.spaces[#row.spaces + 1] = b
         end
+    end
+end
+
+-- A row's cells, its level's percentage and its cell buttons, at the columns' places and widths.
+local function PlaceRow(row)
+    PlaceCells(row.cells, row)
+    row.cells[2]:SetWidth(18)
+    row.pct:SetWidth(colW[2] - 32)
+    row.pct:SetShown(colShown[2])
+    for _, b in ipairs(row.spaces) do
+        b:SetSize(colW[b.index] - 2, ROW_HEIGHT)
+        b:SetShown(colShown[b.index])
     end
 end
 
@@ -843,17 +883,15 @@ local function CreateRow(i)
     -- The Level column: the level right-aligned in a narrow cell, then how far into it,
     -- so the percentages line up whatever the level's width.
     local level = row.cells[2]
-    level:SetWidth(18)
     level:SetJustifyH("RIGHT")
     row.pct = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     ns.SkinText(row.pct)
     row.pct:SetPoint("LEFT", level, "RIGHT", 6, 0)
-    row.pct:SetWidth(COLUMNS[2].width - 32)
     row.pct:SetJustifyH("LEFT")
     row.pct:SetWordWrap(false)
-    row.pct:SetShown(colShown[2])
     row:SetScript("OnEnter", RowTooltip)
     CreateSpaceButtons(row)
+    PlaceRow(row)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     -- Left: gear. Right: the character's menu (Forget...).
     row:SetScript("OnClick", function(self, button)
@@ -928,7 +966,7 @@ end
 -- without some other event, and each minute while a profession cooldown is counting down. One timer at a time: a new one only for a sooner change, and a
 -- numbered `dueTick` so only the latest acts.
 local dueAt, dueTick = nil, 0
-local Refresh, SumSpace, SpaceSum, ApplyColumns
+local Refresh, SumSpace, SpaceSum, ApplyColumns, Layout
 
 -- An `auto` column whose answer has changed since the layout was worked out (a first
 -- cooldown seen, or the last one forgotten). One check per such column per refresh.
@@ -1710,7 +1748,7 @@ local function CreateWindow()
             -- The title is a button: click to order by this column, again to turn it round.
             local b = CreateFrame("Button", nil, header)
             b:SetPoint("LEFT", fs, "LEFT", -4, 0)
-            b:SetSize(col.width - 2, ROW_HEIGHT)
+            b:SetSize(colW[i] - 2, ROW_HEIGHT)
             local hl = b:CreateTexture(nil, "HIGHLIGHT")
             hl:SetAllPoints()
             hl:SetColorTexture(1, 1, 1, 0.08)
@@ -1726,7 +1764,60 @@ local function CreateWindow()
 
     footer = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.footer = footer
-    footer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 12)
+    footer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -24, 12) -- clear of the grip
+
+    -- The grip: drag it to widen the columns (Measure), double-click for their usual
+    -- width. Only the width follows the drag; the height is the rows'. Laid out again as
+    -- it moves, kept (db.overviewExtra) when let go.
+    f:SetResizable(true)
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 3)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    local sizing = false
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then return end
+        GameTooltip:Hide()
+        if f.SetResizeBounds then
+            -- No wider than the screen, in the window's own units (its size setting).
+            local scale = f:GetScale()
+            local most = UIParent:GetWidth()
+            if issecretvalue(most) or type(most) ~= "number" or issecretvalue(scale) or type(scale) ~= "number" or scale <= 0 then most = 0 end
+            f:SetResizeBounds(natural, 1, max(natural, floor(most / scale)), 10000)
+        end
+        sizing = true
+        f:StartSizing("RIGHT")
+    end)
+    grip:SetScript("OnMouseUp", function()
+        if not sizing then return end
+        sizing = false
+        f:StopMovingOrSizing()
+        local width = f:GetWidth()
+        if issecretvalue(width) or type(width) ~= "number" then return ApplyColumns() end
+        local extra = Extra(width - natural + 0.5)
+        ns.db.overviewExtra = extra > 0 and extra or nil
+        ApplyColumns()
+    end)
+    grip:SetScript("OnDoubleClick", function()
+        ns.db.overviewExtra = nil
+        ApplyColumns()
+    end)
+    grip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(L["Drag to widen the columns."], 1, 1, 1)
+        GameTooltip:AddLine(L["Double-click: back to their usual width."], 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.GamepadIgnore(grip) -- mouse only
+    ns.OverTitle(f, grip) -- over the frame's border
+    f.grip = grip
+    f:HookScript("OnSizeChanged", function(_, width)
+        if not sizing or issecretvalue(width) or type(width) ~= "number" then return end
+        Layout(Measure(width - natural + 0.5))
+    end)
     -- Options (cog) button in the title bar, left of the close button.
     local cog = CreateFrame("Button", nil, f)
     cog:SetSize(16, 16)
@@ -1877,19 +1968,23 @@ end
 
 -- Lays the open window out again after a column is hidden or shown: its width, the
 -- titles, every row and group heading made so far. No frame is created.
+-- The titles, every row and group heading made so far, at the columns' places and widths.
+function Layout(width)
+    PlaceCells(frame.titles, frame.header)
+    for _, b in pairs(frame.sorts) do
+        b:SetSize(colW[b.index] - 2, ROW_HEIGHT)
+        b:SetShown(colShown[b.index])
+    end
+    for _, row in ipairs(rows) do PlaceRow(row) end
+    for _, head in ipairs(heads) do PlaceHead(head, width) end
+    MarkSort()
+end
+
 function ApplyColumns()
     if not frame then return end
     local width = Measure()
     frame:SetWidth(width)
-    PlaceCells(frame.titles, frame.header)
-    for _, b in pairs(frame.sorts) do b:SetShown(colShown[b.index]) end
-    for _, row in ipairs(rows) do
-        PlaceCells(row.cells, row)
-        row.pct:SetShown(colShown[2])
-        for _, b in ipairs(row.spaces) do b:SetShown(colShown[b.index]) end
-    end
-    for _, head in ipairs(heads) do PlaceHead(head, width) end
-    MarkSort()
+    Layout(width)
     ns.RefreshOverview()
 end
 

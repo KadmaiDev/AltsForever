@@ -258,7 +258,7 @@ local DB_FIELDS = {
     account = "string", tooltipsOff = "boolean", countsOff = "boolean", craftTipsOff = "boolean",
     canCraftOff = "boolean", recipeTipsOff = "boolean",
     cratesOff = "boolean", totalOff = "boolean", tipShift = "table", goldTipOff = "boolean", barsOff = "boolean", recipeCategories = "table", profArt = "table",
-    inspectAnvilsOff = "boolean", sheetLevelsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean",
+    inspectAnvilsOff = "boolean", sheetLevelsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean", overviewExtra = "number",
     windows = "table", pinned = "table", hiddenColumns = "table",
     cooldownsSeen = "number", cooldownNoticeOff = "boolean",
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", weights = "table",
