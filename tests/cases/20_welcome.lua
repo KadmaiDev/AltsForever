@@ -192,14 +192,30 @@ test("the Options page has sub-pages: each setting on its page, a button to each
     eq(f.modes.counts.frame:GetParent(), ns.OptionsPage("tooltips"), "the grid on Tooltips")
     eq(f.weights:GetParent(), ns.OptionsPage("upgrades"), "Upgrade weights... on Upgrades")
     eq(f.slider:GetParent(), f, "window size on the main page")
-    -- The main page's buttons open each sub-page, straight from the click.
-    for i, id in ipairs({ "tooltips", "upgrades", "mail", "extras" }) do
-        local b = f.pageButtons[id]
-        eq(b.text, wow.subSettings[i].name)
-        wow.settingsOpened = nil
-        b.scripts.OnClick(b)
-        eq(wow.settingsOpened, wow.subSettings[i]:GetID(), id)
+    -- Every page has the same top: the logo, Open overview and a button to each page, General
+    -- (the main page) first, straight from the click; the page shown has its own greyed.
+    local ids = { "general", "tooltips", "upgrades", "mail", "extras" }
+    for _, at in ipairs(ids) do
+        local p = at == "general" and f or ns.OptionsPage(at)
+        assert(p.logo and p.open, at .. ": the header")
+        for i, id in ipairs(ids) do
+            local b = p.pageButtons[id]
+            eq(b.text, i == 1 and "General" or wow.subSettings[i - 1].name)
+            eq(b:IsEnabled(), id ~= at, at .. ": " .. id)
+            wow.settingsOpened = nil
+            b.scripts.OnClick(b)
+            eq(wow.settingsOpened, i == 1 and 77 or wow.subSettings[i - 1]:GetID(), at .. ": " .. id)
+        end
     end
+    -- Open overview works from a sub-page too.
+    wow.settingsShown = true
+    local open = ns.OptionsPage("extras").open
+    open.scripts.OnClick(open)
+    eq(wow.settingsShown, false, "Options closed first")
+    for _, fn in ipairs(wow.timers) do fn() end
+    eq(AltsForeverFrame:IsShown(), true)
+    AltsForeverFrame:Hide()
+    wow.timers = {}
     -- The mail rules' boxes change the same settings as the Mail rules window, and grey out
     -- while Send mail to alts is off, keeping their ticks.
     local fill, pack, sendmail, auto = f.checks[14], f.checks[15], f.checks[6], f.checks[16]

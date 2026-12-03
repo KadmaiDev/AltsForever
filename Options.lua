@@ -502,7 +502,7 @@ end
 -- frame, like the main page). Every page is built the first time any of them shows, so the
 -- tick boxes, grid and slider all live on the main page's frame (`canvas`: f.checks, f.modes,
 -- f.slider...), each parented to its own page.
-local TOP, SUB_TOP, GAP = -164, -56, 20
+local TOP, GAP = -164, 20
 local RIGHT_COLUMN = 34 -- from the page's middle: room after the tooltip grid
 local PAGES = {
     { id = "tooltips", name = L["Tooltips"], frame = "AltsForeverOptionsTooltips" },
@@ -511,16 +511,8 @@ local PAGES = {
     { id = "extras", name = L["Extras"], frame = "AltsForeverOptionsExtras" },
 }
 local pages, subcategories = {}, {} -- by id: each sub-page's frame and its category
-
--- A sub-page's title, top left as the main page's.
-local function PageTitle(p, text)
-    local title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 18, -18)
-    title:SetText(text)
-    ns.SkinText(title)
-    p.title = title
-    return title
-end
+local NAV = { { id = "general", name = L["General"] } } -- the page buttons: page = sub-page id
+for _, page in ipairs(PAGES) do NAV[#NAV + 1] = { id = page.id, name = page.name, page = page.id } end
 
 -- A button that opens one of our windows from a page (OpenFromOptions), with its tooltip.
 local function WindowButton(p, width, text, open, title, help)
@@ -624,53 +616,58 @@ local function OpenPage(id)
     return true
 end
 
--- The main page: the logo, title and Open overview across the top, a button to each
--- sub-page, then the minimap button and window size (left) and the other rulesets'
--- settings (right).
-local function BuildMain(f)
-    local logo = f:CreateTexture(nil, "ARTWORK")
+-- Every page's top (owner, 2026-12-03: the same on each, so the page buttons stay put as
+-- you go between them): the logo, title and Open overview, then a button to each page,
+-- General being the main one; the page shown has its own greyed. The sub-pages are in the
+-- Options list too, folded under Alts Forever, where they're easy to miss.
+local function Header(p, current)
+    local logo = p:CreateTexture(nil, "ARTWORK")
     logo:SetSize(56, 56)
     logo:SetPoint("TOPLEFT", 16, -16)
     logo:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\media\\logo.tga") -- the full badge, big enough here
-    f.logo = logo
-    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    p.logo = logo
+    local title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 10, -6)
     title:SetText("Alts Forever")
-    local by = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local by = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     by:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     by:SetText(L["All your alts at a glance, by Kadmai"])
-    local help = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local help = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     help:SetPoint("TOPLEFT", by, "BOTTOMLEFT", 0, -4)
     help:SetText(L["Type /af help for every command."])
     for _, fs in ipairs({ title, by, help }) do ns.SkinText(fs) end
-    local open = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    local open = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
     open:SetSize(180, 24)
-    open:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -32)
+    open:SetPoint("TOPRIGHT", p, "TOPRIGHT", -16, -32)
     open:SetText(L["Open overview"])
     open:SetScript("OnClick", OpenOverviewFromOptions)
     open:SetScript("OnEnter", function(self)
         Tooltip(self, L["Open overview"], L["Every character at a glance. Right-click a character there to forget them. Same as /af."])
     end)
     open:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    f.open = open
+    p.open = open
     ns.SkinButton(open)
 
-    -- The sub-pages are also in the Options list, folded under Alts Forever, where they're
-    -- easy to miss: a button to each.
-    local more = Heading(f, L["More settings"], "TOPLEFT", f, "TOPLEFT", 18, -96)
-    f.pageButtons = {}
-    local left = more
-    for i, page in ipairs(PAGES) do
-        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        b:SetSize(120, 22)
-        if i == 1 then b:SetPoint("TOPLEFT", more, "BOTTOMLEFT", 0, -6) else b:SetPoint("LEFT", left, "RIGHT", 6, 0) end
+    local more = Heading(p, L["More settings"], "TOPLEFT", p, "TOPLEFT", 18, -96)
+    p.pageButtons = {}
+    local left
+    for _, page in ipairs(NAV) do
+        local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+        b:SetSize(104, 22)
+        if left then b:SetPoint("LEFT", left, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", more, "BOTTOMLEFT", 0, -6) end
         b:SetText(page.name)
-        b:SetScript("OnClick", function() OpenPage(page.id) end)
+        b:SetScript("OnClick", function() OpenPage(page.page) end)
         ns.SkinButton(b)
-        f.pageButtons[page.id] = b
+        if page.id == current then b:SetEnabled(false) end
+        p.pageButtons[page.id] = b
         left = b
     end
+end
 
+-- The main page (General): the minimap button and window size (left) and the other
+-- rulesets' settings (right).
+local function BuildMain(f)
+    Header(f, "general")
     local display = Heading(f, L["Minimap and windows"], "TOPLEFT", f, "TOPLEFT", 18, TOP)
     SizeSlider(f, f, Checks(f, f, "windows", display))
     local worlds = Heading(f, L["Other rulesets and factions"], "TOPLEFT", f, "TOP", RIGHT_COLUMN, TOP)
@@ -679,11 +676,10 @@ end
 
 -- Tooltips: the switch, the grid of parts and the boxes under it (left), the icons (right).
 local function BuildTooltips(f, p)
-    local title = PageTitle(p, L["Tooltips"])
-    local above = Checks(f, p, "tooltips", title)
+    local above = Checks(f, p, "tooltips", Heading(p, L["Tooltips"], "TOPLEFT", p, "TOPLEFT", 18, TOP))
     above = TipGrid(f, p, above)
     Checks(f, p, "tooltipsMore", above, INDENT)
-    local heading = Heading(p, L["Tooltip icons"], "TOPLEFT", p, "TOP", RIGHT_COLUMN, SUB_TOP)
+    local heading = Heading(p, L["Tooltip icons"], "TOPLEFT", p, "TOP", RIGHT_COLUMN, TOP)
     f.icons = {}
     local row = heading
     for i, place in ipairs(ns.ICON_PLACES) do
@@ -704,7 +700,7 @@ end
 -- Upgrades: the two anvil boxes, then Upgrade weights (Weights.lua). Always clickable: the
 -- anvils use the weights too, with upgrades in tooltips Never.
 local function BuildUpgrades(f, p)
-    local above = Checks(f, p, "upgrades", PageTitle(p, L["Upgrades"]))
+    local above = Checks(f, p, "upgrades", Heading(p, L["Upgrades"], "TOPLEFT", p, "TOPLEFT", 18, TOP))
     local b = WindowButton(p, 150, L["Upgrade weights..."], OpenWeightsFromOptions, L["Upgrade weights"],
         L["What each stat is worth to each role when upgrades are judged; you can change any of them. Same as /af weights."])
     b:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 4, -6)
@@ -714,7 +710,7 @@ end
 -- Mail: Send mail to alts, the mail rules' two boxes under it (also in the Mail rules
 -- window), then the window itself.
 local function BuildMail(f, p)
-    local above, indent = Checks(f, p, "mail", PageTitle(p, L["Mail"]))
+    local above, indent = Checks(f, p, "mail", Heading(p, L["Mail"], "TOPLEFT", p, "TOPLEFT", 18, TOP))
     local b = WindowButton(p, 150, L["Mail rules..."], function()
         OpenFromOptions(function() ns.ToggleMailRules(true) end)
     end, L["Mail rules"], L["/af mailrules lists which items always go to which character by mail; make rules from the arrow beside the To box at the mailbox."])
@@ -724,7 +720,7 @@ end
 
 -- Extras: the reminders and the rest, then automatic sync (Sync.lua).
 local function BuildExtras(f, p)
-    local above = Checks(f, p, "extras", PageTitle(p, L["Extras"]))
+    local above = Checks(f, p, "extras", Heading(p, L["Extras"], "TOPLEFT", p, "TOPLEFT", 18, TOP))
     Checks(f, p, "sync", Heading(p, L["Sync"], "TOPLEFT", above, "BOTTOMLEFT", 2, -GAP))
 end
 
@@ -737,7 +733,10 @@ local function BuildPages()
     BuildMain(canvas)
     for _, page in ipairs(PAGES) do
         local p = pages[page.id]
-        if p then BUILD[page.id](canvas, p) end
+        if p then
+            Header(p, page.id)
+            BUILD[page.id](canvas, p)
+        end
     end
 end
 
