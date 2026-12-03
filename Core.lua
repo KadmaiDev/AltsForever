@@ -1169,7 +1169,7 @@ function commands.stats()
 end
 
 function commands.icons()
-    if not ns.OpenSettings() then ns.OpenIconPicker("bags") end
+    if not ns.OpenSettings("tooltips") then ns.OpenIconPicker("bags") end
 end
 
 -- /af search [text], /af find [text] or /afs: the search window (Search.lua). /af find

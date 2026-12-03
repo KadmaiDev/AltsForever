@@ -283,22 +283,22 @@ local function Tooltip(owner, title, text)
     GameTooltip:Show()
 end
 
--- The tick boxes, in this order in f.checks; `section` is where the page puts each one.
--- `sub` ones sit indented under "Show Alts Forever in tooltips" and grey out while it's off
--- (the owner's layout, 2026-11-08), keeping their ticks for when it's turned back on.
+-- The tick boxes, in this order in f.checks; `section` is where the pages put each one.
+-- `sub` ones sit indented under the one before; with `needs` they grey out while that is
+-- off (the owner's layout, 2026-11-08), keeping their ticks for when it's turned back on.
 local SETTINGS = {
     { L["Show Alts Forever in tooltips"], TooltipsSelected, function(on) ns.SetTooltips(on) end,
         L["Everything Alts Forever adds to tooltips: item counts, Can craft and recipes, upgrades, Waylaid Crates, gold on your bag money and the XP and reputation bars. Untick it to leave tooltips as the game shows them; the overview, bags, bank, search and lockouts still work. The boxes under it turn each part on or off. Same as /af tooltips."], section = "tooltips" },
     { L["Show alts' gold on bag money"], GoldTipSelected, function(on) ns.SetGoldTip(on) end,
-        L["Hovering the gold in your bags lists every character's gold and the total. Same as /af gold."], section = "tooltipsMore", sub = true },
+        L["Hovering the gold in your bags lists every character's gold and the total. Same as /af gold."], section = "tooltipsMore", sub = true, needs = TooltipsSelected },
     { L["Show alts on the XP and reputation bars"], BarsSelected, function(on) ns.SetBars(on) end,
-        L["Hovering your XP bar lists your characters still levelling, and the reputation bar their standing with the faction you're watching. Same as /af bars."], section = "tooltipsMore", sub = true },
+        L["Hovering your XP bar lists your characters still levelling, and the reputation bar their standing with the faction you're watching. Same as /af bars."], section = "tooltipsMore", sub = true, needs = TooltipsSelected },
     { L["Show craftable upgrades on the character sheet"], AnvilsSelected, function(on) ns.SetAnvils(on) end,
         L["An anvil beside a slot on your character sheet means you or an alt can craft an upgrade for it that you can wear now and that binds when equipped. Hover or click it to see which. Same as /af anvils."], section = "upgrades" },
     { L["Show craftable upgrades when inspecting a player"], InspectAnvilsSelected, function(on) ns.SetInspectAnvils(on) end,
         L["An anvil beside a slot in the inspect window means you or an alt can craft an upgrade for that player that they can wear now and that binds when equipped. Hover or click it to see which. Same as /af inspect."], section = "upgrades" },
     { L["Send mail to alts"], SendToAltSelected, function(on) ns.SetSendToAlt(on) end,
-        L["An arrow next to the To box at the mailbox to pick one of your characters, and your mail rules. Same as /af sendmail."], section = "extras" },
+        L["An arrow next to the To box at the mailbox to pick one of your characters, and your mail rules. Same as /af sendmail."], section = "mail" },
     { L["Show session stats"], StatsSelected, function(on) ns.SetStats(on) end,
         L["Off by default. Your XP bar shows this session's XP and time to level; your bag gold shows gold gained or lost this session, today and this week. Same as /af stats."], section = "extras" },
     { L["Legacy reminders"], LegacySelected, function(on) ns.SetLegacyReminders(on) end,
@@ -308,11 +308,23 @@ local SETTINGS = {
     { L["Save item names for use outside the game"], ItemNamesSelected, function(on) ns.SetItemNames(on) end,
         L["Off by default. Only for reading Alts Forever's saved file (AltsForever.lua in your WTF folder) with other programs: it saves the name and quality of every item your characters have when you log out. It adds nothing in the game and uses a little more memory, so leave it off unless you need it. Same as /af itemnames."], section = "extras" },
     { L["Show minimap button"], MinimapSelected, function(on) ns.SetMinimapButton(on) end,
-        L["Same as /af minimap. Alts Forever is also in the minimap's addon menu."], section = "display" },
+        L["Same as /af minimap. Alts Forever is also in the minimap's addon menu."], section = "windows" },
     { L["Overview: show other rulesets and factions"], OtherCharsSelected, function(on) ns.SetOtherChars(on) end,
-        L["The overview lists your characters on other rulesets (Normal, PvP...) and the other faction too, under their own headings. Untick to see only the characters you can mail from here. Same as /af rulesets overview."], section = "display" },
+        L["The overview lists your characters on other rulesets (Normal, PvP...) and the other faction too, under their own headings. Untick to see only the characters you can mail from here. Same as /af rulesets overview."], section = "worlds" },
     { L["Count other rulesets and factions in gold totals"], OtherGoldSelected, function(on) ns.SetOtherGold(on) end,
-        L["Off by default: gold totals in the overview and on your bag money count only characters you can mail from here, since gold can't be sent to another ruleset or faction. Each group's heading in the overview still shows its own gold. Same as /af rulesets gold."], section = "display" },
+        L["Off by default: gold totals in the overview and on your bag money count only characters you can mail from here, since gold can't be sent to another ruleset or faction. Each group's heading in the overview still shows its own gold. Same as /af rulesets gold."], section = "worlds" },
+    -- The mail rules' two boxes (MailRules.lua), also in the Mail rules window; they do
+    -- nothing while Send mail to alts is off, so they grey out with it.
+    { L["Fill in the To box from these rules"], function() return ns.MailFillOn() end, function(on) ns.SetMailFill(on) end,
+        L["When the first item you attach has a rule, its character goes in the To box, unless you've typed or picked a name."],
+        section = "mail", sub = true, needs = SendToAltSelected },
+    { L["Show the Pack button at the mailbox"], function() return ns.MailPackOn() end, function(on) ns.SetMailPack(on) end,
+        L["A button above the attachments that attaches from your bags what your rules send to that character."],
+        section = "mail", sub = true, needs = SendToAltSelected },
+    -- Automatic sync (Sync.lua), also in the Sync window.
+    { L["Sync by itself when both are online"], function() return ns.SyncAutoOn() end, function(on) ns.SetSyncAuto(on) end,
+        L["Once you've synced, your accounts swap changes by themselves whenever both are online: when either logs in, then every 10 minutes. Same as /af sync auto."],
+        section = "sync" },
 }
 
 -- The parts of item tooltips, each Always, only with Shift, or Never (Tooltip.lua
@@ -324,7 +336,7 @@ local TIP_HELP = {
     crafting = L["Item tooltips name which of your characters can craft the item. /af crafting turns it on or off."],
     skillups = L["On materials, the recipes your characters can still skill up with (Skill-ups). Never also leaves skill-ups out of Can craft and the overview. /af skillups turns it on or off."],
     recipes = L["Recipe tooltips say whether each of your characters knows the recipe, can learn it or needs more skill. /af recipes turns it on or off."],
-    upgrades = L["Item tooltips name which of your characters an item would be an upgrade for, judged by their talents. Right-click a character in the overview to change their role; Upgrade weights..., under the anvil boxes, changes what each stat is worth. /af upgrades turns it on or off."],
+    upgrades = L["Item tooltips name which of your characters an item would be an upgrade for, judged by their talents. Right-click a character in the overview to change their role; Upgrade weights..., on the Upgrades page, changes what each stat is worth. /af upgrades turns it on or off."],
     crates = L["A Waylaid Crate's tooltip shows how much of each material it asks for your characters have. /af crates turns it on or off."],
     rulesets = L["Tooltips also list your characters on other rulesets (Normal, PvP...) and the other faction, under their own heading. They can't trade or mail with this one, so they're Never by default; the overview has its own settings for them. /af rulesets turns it on or off."],
 }
@@ -350,10 +362,13 @@ local function RefreshCanvas(f)
     local tips = ns.TooltipsOn()
     local shade = tips and 1 or 0.5
     for i, check in pairs(f.checks) do
-        check:SetChecked(SETTINGS[i][2]() and true or false)
-        if SETTINGS[i].sub then
-            check:SetEnabled(tips)
-            check.label:SetTextColor(shade, shade, shade)
+        local entry = SETTINGS[i]
+        check:SetChecked(entry[2]() and true or false)
+        if entry.needs then
+            local on = entry.needs() and true or false
+            local grey = on and 1 or 0.5
+            check:SetEnabled(on)
+            check.label:SetTextColor(grey, grey, grey)
         end
     end
     for part, row in pairs(f.modes or {}) do
@@ -394,17 +409,18 @@ end
 -- The section's tick boxes under its heading; returns the last one and how far it's
 -- indented. A `sub` one is indented under the one before it.
 local INDENT = 20
-local function Checks(f, section, above, aboveIndent)
+local function Checks(f, p, section, above, aboveIndent)
     -- Under the heading, rather than under another tick box (or a row indented by aboveIndent).
     local first, indent = aboveIndent == nil, aboveIndent or 0
     for i, entry in ipairs(SETTINGS) do
         if entry.section == section then
-            local check = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+            local check = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
             check:SetSize(26, 26)
+            check.page = p
             local dx = (entry.sub and INDENT or 0) - indent
             check:SetPoint("TOPLEFT", above, "BOTTOMLEFT", (first and -2 or 0) + dx, first and -6 or -2)
             first, indent = false, entry.sub and INDENT or 0
-            local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            local label = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             label:SetPoint("LEFT", check, "RIGHT", 4, 0)
             label:SetText(entry[1])
             check.label = label
@@ -430,9 +446,9 @@ end
 -- is ~143 wide in English (owner's screenshot, 2026-11-26); the grid then ends ~50 short of
 -- the right column, which starts a little past the page's middle (RIGHT_COLUMN).
 local GRID_LABEL, GRID_COL = 165, 40
-local function TipGrid(f, above)
+local function TipGrid(f, p, above)
     f.modes, f.modeHeads = {}, {}
-    local head = CreateFrame("Frame", nil, f)
+    local head = CreateFrame("Frame", nil, p)
     head:SetSize(GRID_LABEL + 3 * GRID_COL, 16)
     head:SetPoint("TOPLEFT", above, "BOTTOMLEFT", INDENT, -4)
     for j, mode in ipairs(MODES) do
@@ -444,7 +460,7 @@ local function TipGrid(f, above)
     end
     local row = head
     for _, part in ipairs(ns.TIP_PARTS) do
-        local r = CreateFrame("Frame", nil, f)
+        local r = CreateFrame("Frame", nil, p)
         r:SetSize(GRID_LABEL + 3 * GRID_COL, 22)
         r:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, row == head and -2 or 0)
         local label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -480,13 +496,138 @@ local function TipGrid(f, above)
     return row
 end
 
--- The page (the owner's redesign, 2026-10-16: one column had run off the bottom): the
--- logo, title and Open overview across the top, then two columns. Left: what tooltips
--- show and their icons. Right: the extras, then the minimap button and window size.
-local TOP, GAP = -100, 20
+-- The pages (owner, 2026-12-03: the one page had filled up): Alts Forever itself, then a
+-- sub-page each for Tooltips, Upgrades, Mail and Extras under it in the Options list, as
+-- other addons have (Settings.RegisterCanvasLayoutSubcategory: each is a canvas, our own
+-- frame, like the main page). Every page is built the first time any of them shows, so the
+-- tick boxes, grid and slider all live on the main page's frame (`canvas`: f.checks, f.modes,
+-- f.slider...), each parented to its own page.
+local TOP, SUB_TOP, GAP = -164, -56, 20
 local RIGHT_COLUMN = 34 -- from the page's middle: room after the tooltip grid
+local PAGES = {
+    { id = "tooltips", name = L["Tooltips"], frame = "AltsForeverOptionsTooltips" },
+    { id = "upgrades", name = L["Upgrades"], frame = "AltsForeverOptionsUpgrades" },
+    { id = "mail", name = L["Mail"], frame = "AltsForeverOptionsMail" },
+    { id = "extras", name = L["Extras"], frame = "AltsForeverOptionsExtras" },
+}
+local pages, subcategories = {}, {} -- by id: each sub-page's frame and its category
 
-local function BuildCanvas(f)
+-- A sub-page's title, top left as the main page's.
+local function PageTitle(p, text)
+    local title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 18, -18)
+    title:SetText(text)
+    ns.SkinText(title)
+    p.title = title
+    return title
+end
+
+-- A button that opens one of our windows from a page (OpenFromOptions), with its tooltip.
+local function WindowButton(p, width, text, open, title, help)
+    local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    b:SetSize(width, 22)
+    b:SetText(text)
+    b:SetScript("OnClick", open)
+    b:SetScript("OnEnter", function(self) Tooltip(self, title, help) end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.SkinButton(b)
+    return b
+end
+
+-- Window size: a slider in 5% steps with the size beside it (as EllesmereUI's Window
+-- Scale), plain (no template, as Advanced Graphics Tuner's) so it looks the same in any skin.
+local function SizeSlider(f, p, above)
+    local sizeLabel = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    sizeLabel:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 4, -8)
+    sizeLabel:SetText(L["Window size"])
+    ns.SkinText(sizeLabel)
+    local slider = CreateFrame("Slider", nil, p)
+    slider:SetOrientation("HORIZONTAL")
+    slider:SetSize(160, 16)
+    slider:SetHitRectInsets(0, 0, -4, -4)
+    -- - and + either side, a step each: a controller's D-pad can't drag a slider.
+    local smaller = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    smaller:SetSize(24, 22)
+    smaller:SetPoint("TOPLEFT", sizeLabel, "BOTTOMLEFT", 0, -6)
+    smaller:SetText("-")
+    slider:SetPoint("LEFT", smaller, "RIGHT", 8, 0)
+    local bigger = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+    bigger:SetSize(24, 22)
+    bigger:SetPoint("LEFT", slider, "RIGHT", 8, 0)
+    bigger:SetText("+")
+    local track = slider:CreateTexture(nil, "BACKGROUND")
+    track:SetPoint("LEFT")
+    track:SetPoint("RIGHT")
+    track:SetHeight(4)
+    track:SetColorTexture(1, 1, 1, 0.18)
+    local thumb = slider:CreateTexture(nil, "OVERLAY")
+    thumb:SetSize(10, 16)
+    thumb:SetColorTexture(1, 0.82, 0, 0.95)
+    slider:SetThumbTexture(thumb)
+    slider:SetMinMaxValues(MIN_SCALE * 100, MAX_SCALE * 100)
+    slider:SetValueStep(5)
+    slider:SetObeyStepOnDrag(true)
+    local scaleText = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    scaleText:SetPoint("LEFT", bigger, "RIGHT", 10, 0)
+    ns.SkinText(scaleText)
+    slider:SetScript("OnValueChanged", function(_, value)
+        if f.filling then return end
+        scaleText:SetText(ns.ScaleText(ns.SetWindowScale(value / 100)))
+        f.followEui:SetChecked(false)
+    end)
+    local function SizeTooltip(self)
+        Tooltip(self, L["Window size"], L["Makes Alts Forever's windows (overview, bags, reputation, gear, icons, craftable upgrades) bigger or smaller, on top of the game's UI scale. Tooltips follow the game's. Same as /af scale."])
+    end
+    for _, b in ipairs({ slider, smaller, bigger }) do
+        b:SetScript("OnEnter", SizeTooltip)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    for b, step in pairs({ [smaller] = -0.05, [bigger] = 0.05 }) do
+        b:SetScript("OnClick", function()
+            ns.SetWindowScale(ns.WindowScale() + step)
+            RefreshCanvas(f)
+        end)
+        ns.SkinButton(b)
+    end
+    -- With EllesmereUI: follow its Window Scale (the default) or not. Moving the slider
+    -- chooses our own size, which unticks it. Hidden without EllesmereUI.
+    local follow = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
+    follow:SetSize(26, 26)
+    follow:SetPoint("TOPLEFT", smaller, "BOTTOMLEFT", -4, -6) -- in line with the tick boxes above
+    local followLabel = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    followLabel:SetPoint("LEFT", follow, "RIGHT", 4, 0)
+    followLabel:SetText(L["Same as EllesmereUI's Window Scale"])
+    follow:SetScript("OnClick", function(self)
+        if self:GetChecked() then ns.FollowEllesmere() else ns.SetWindowScale(ns.WindowScale()) end
+        RefreshCanvas(f)
+    end)
+    follow:SetScript("OnEnter", function(self)
+        Tooltip(self, L["Same as EllesmereUI's Window Scale"], L["Your Alts Forever windows take the Window Scale set in EllesmereUI's options. Move the slider to choose a size of your own instead. Same as /af scale eui."])
+    end)
+    follow:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.SkinCheck(follow)
+    ns.SkinText(followLabel)
+    f.slider, f.scaleText, f.followEui, f.smaller, f.bigger = slider, scaleText, follow, smaller, bigger
+end
+
+-- Opens a sub-page by its id (or the main page); false if there's none. Straight from a
+-- click or command only (see ns.OpenSettings).
+local function OpenPage(id)
+    local cat = id and subcategories[id] or category
+    if not (cat and Settings.OpenToCategory) then return false end
+    if InCombatLockdown() then
+        ns.Print(L["The options can't be opened during combat."])
+        return true
+    end
+    local ok, err = pcall(Settings.OpenToCategory, cat:GetID())
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+    return true
+end
+
+-- The main page: the logo, title and Open overview across the top, a button to each
+-- sub-page, then the minimap button and window size (left) and the other rulesets'
+-- settings (right).
+local function BuildMain(f)
     local logo = f:CreateTexture(nil, "ARTWORK")
     logo:SetSize(56, 56)
     logo:SetPoint("TOPLEFT", 16, -16)
@@ -513,174 +654,149 @@ local function BuildCanvas(f)
     open:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.open = open
     ns.SkinButton(open)
-    f.checks = {}
 
-    -- Left column: tooltips, then their icons.
-    local tips = Heading(f, L["Tooltips"], "TOPLEFT", f, "TOPLEFT", 18, TOP)
-    local above = Checks(f, "tooltips", tips)
-    above = TipGrid(f, above)
-    local indent
-    above, indent = Checks(f, "tooltipsMore", above, INDENT)
-    local heading = Heading(f, L["Tooltip icons"], "TOPLEFT", above, "BOTTOMLEFT", 2 - indent, -GAP)
+    -- The sub-pages are also in the Options list, folded under Alts Forever, where they're
+    -- easy to miss: a button to each.
+    local more = Heading(f, L["More settings"], "TOPLEFT", f, "TOPLEFT", 18, -96)
+    f.pageButtons = {}
+    local left = more
+    for i, page in ipairs(PAGES) do
+        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        b:SetSize(120, 22)
+        if i == 1 then b:SetPoint("TOPLEFT", more, "BOTTOMLEFT", 0, -6) else b:SetPoint("LEFT", left, "RIGHT", 6, 0) end
+        b:SetText(page.name)
+        b:SetScript("OnClick", function() OpenPage(page.id) end)
+        ns.SkinButton(b)
+        f.pageButtons[page.id] = b
+        left = b
+    end
+
+    local display = Heading(f, L["Minimap and windows"], "TOPLEFT", f, "TOPLEFT", 18, TOP)
+    SizeSlider(f, f, Checks(f, f, "windows", display))
+    local worlds = Heading(f, L["Other rulesets and factions"], "TOPLEFT", f, "TOP", RIGHT_COLUMN, TOP)
+    Checks(f, f, "worlds", worlds)
+end
+
+-- Tooltips: the switch, the grid of parts and the boxes under it (left), the icons (right).
+local function BuildTooltips(f, p)
+    local title = PageTitle(p, L["Tooltips"])
+    local above = Checks(f, p, "tooltips", title)
+    above = TipGrid(f, p, above)
+    Checks(f, p, "tooltipsMore", above, INDENT)
+    local heading = Heading(p, L["Tooltip icons"], "TOPLEFT", p, "TOP", RIGHT_COLUMN, SUB_TOP)
     f.icons = {}
     local row = heading
     for i, place in ipairs(ns.ICON_PLACES) do
-        local change = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        local change = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
         change:SetSize(100, 22)
         change:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, i == 1 and -8 or -4)
         change:SetText(L["Change..."])
         change:SetScript("OnClick", function() ns.OpenIconPicker(place) end)
         ns.SkinButton(change)
-        local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        local label = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         label:SetPoint("LEFT", change, "RIGHT", 10, 0)
         ns.SkinText(label)
         f.icons[place] = label
         row = change
     end
+end
 
-    -- Right column, from the page's middle: extras, then the minimap button and window size.
-    local extras = Heading(f, L["Extras"], "TOPLEFT", f, "TOP", RIGHT_COLUMN, TOP)
-    above = Checks(f, "upgrades", extras)
-    -- Upgrade weights (Weights.lua), under the two anvil boxes, with the upgrade settings.
-    -- Always clickable: the anvils use the weights too, with upgrades in tooltips Never.
-    local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    b:SetSize(150, 22)
-    b:SetPoint("TOPLEFT", above, "BOTTOMLEFT", INDENT + 4, -2)
-    b:SetText(L["Upgrade weights..."])
-    b:SetScript("OnClick", OpenWeightsFromOptions)
-    b:SetScript("OnEnter", function(self)
-        Tooltip(self, L["Upgrade weights"], L["What each stat is worth to each role when upgrades are judged; you can change any of them. Same as /af weights."])
-    end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    ns.SkinButton(b)
+-- Upgrades: the two anvil boxes, then Upgrade weights (Weights.lua). Always clickable: the
+-- anvils use the weights too, with upgrades in tooltips Never.
+local function BuildUpgrades(f, p)
+    local above = Checks(f, p, "upgrades", PageTitle(p, L["Upgrades"]))
+    local b = WindowButton(p, 150, L["Upgrade weights..."], OpenWeightsFromOptions, L["Upgrade weights"],
+        L["What each stat is worth to each role when upgrades are judged; you can change any of them. Same as /af weights."])
+    b:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 4, -6)
     f.weights = b
-    above = Checks(f, "extras", b, INDENT + 4)
-    local display = Heading(f, L["Minimap and windows"], "TOPLEFT", above, "BOTTOMLEFT", 2, -GAP)
-    above = Checks(f, "display", display)
-    -- Window size: a slider in 5% steps with the size beside it (as EllesmereUI's Window
-    -- Scale), plain (no template, as Advanced Graphics Tuner's) so it looks the same in any skin.
-    local sizeLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    sizeLabel:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 4, -8)
-    sizeLabel:SetText(L["Window size"])
-    ns.SkinText(sizeLabel)
-    local slider = CreateFrame("Slider", nil, f)
-    slider:SetOrientation("HORIZONTAL")
-    slider:SetSize(160, 16)
-    slider:SetHitRectInsets(0, 0, -4, -4)
-    -- - and + either side, a step each: a controller's D-pad can't drag a slider.
-    local smaller = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    smaller:SetSize(24, 22)
-    smaller:SetPoint("TOPLEFT", sizeLabel, "BOTTOMLEFT", 0, -6)
-    smaller:SetText("-")
-    slider:SetPoint("LEFT", smaller, "RIGHT", 8, 0)
-    local bigger = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    bigger:SetSize(24, 22)
-    bigger:SetPoint("LEFT", slider, "RIGHT", 8, 0)
-    bigger:SetText("+")
-    local track = slider:CreateTexture(nil, "BACKGROUND")
-    track:SetPoint("LEFT")
-    track:SetPoint("RIGHT")
-    track:SetHeight(4)
-    track:SetColorTexture(1, 1, 1, 0.18)
-    local thumb = slider:CreateTexture(nil, "OVERLAY")
-    thumb:SetSize(10, 16)
-    thumb:SetColorTexture(1, 0.82, 0, 0.95)
-    slider:SetThumbTexture(thumb)
-    slider:SetMinMaxValues(MIN_SCALE * 100, MAX_SCALE * 100)
-    slider:SetValueStep(5)
-    slider:SetObeyStepOnDrag(true)
-    local scaleText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    scaleText:SetPoint("LEFT", bigger, "RIGHT", 10, 0)
-    ns.SkinText(scaleText)
-    slider:SetScript("OnValueChanged", function(_, value)
-        if f.filling then return end
-        scaleText:SetText(ns.ScaleText(ns.SetWindowScale(value / 100)))
-        f.followEui:SetChecked(false)
-    end)
-    local function SizeTooltip(self)
-        Tooltip(self, L["Window size"], L["Makes Alts Forever's windows (overview, bags, reputation, gear, icons, craftable upgrades) bigger or smaller, on top of the game's UI scale. Tooltips follow the game's. Same as /af scale."])
+end
+
+-- Mail: Send mail to alts, the mail rules' two boxes under it (also in the Mail rules
+-- window), then the window itself.
+local function BuildMail(f, p)
+    local above, indent = Checks(f, p, "mail", PageTitle(p, L["Mail"]))
+    local b = WindowButton(p, 150, L["Mail rules..."], function()
+        OpenFromOptions(function() ns.ToggleMailRules(true) end)
+    end, L["Mail rules"], L["/af mailrules lists which items always go to which character by mail; make rules from the arrow beside the To box at the mailbox."])
+    b:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 4 - indent, -6)
+    f.mailRules = b
+end
+
+-- Extras: the reminders and the rest, then automatic sync (Sync.lua).
+local function BuildExtras(f, p)
+    local above = Checks(f, p, "extras", PageTitle(p, L["Extras"]))
+    Checks(f, p, "sync", Heading(p, L["Sync"], "TOPLEFT", above, "BOTTOMLEFT", 2, -GAP))
+end
+
+local BUILD = { tooltips = BuildTooltips, upgrades = BuildUpgrades, mail = BuildMail, extras = BuildExtras }
+
+local function BuildPages()
+    if canvas.built then return end
+    canvas.built = true
+    canvas.checks = {}
+    BuildMain(canvas)
+    for _, page in ipairs(PAGES) do
+        local p = pages[page.id]
+        if p then BUILD[page.id](canvas, p) end
     end
-    for _, b in ipairs({ slider, smaller, bigger }) do
-        b:SetScript("OnEnter", SizeTooltip)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    end
-    for b, step in pairs({ [smaller] = -0.05, [bigger] = 0.05 }) do
-        b:SetScript("OnClick", function()
-            ns.SetWindowScale(ns.WindowScale() + step)
-            RefreshCanvas(f)
-        end)
-        ns.SkinButton(b)
-    end
-    -- With EllesmereUI: follow its Window Scale (the default) or not. Moving the slider
-    -- chooses our own size, which unticks it. Hidden without EllesmereUI.
-    local follow = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    follow:SetSize(26, 26)
-    follow:SetPoint("TOPLEFT", smaller, "BOTTOMLEFT", -4, -6) -- in line with the tick boxes above
-    local followLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    followLabel:SetPoint("LEFT", follow, "RIGHT", 4, 0)
-    followLabel:SetText(L["Same as EllesmereUI's Window Scale"])
-    follow:SetScript("OnClick", function(self)
-        if self:GetChecked() then ns.FollowEllesmere() else ns.SetWindowScale(ns.WindowScale()) end
-        RefreshCanvas(f)
+end
+
+-- A page's frame: hidden until the Options window shows it (a new frame starts shown, so
+-- its Show() there fired no OnShow and the page came up blank until you left it and came
+-- back), then every page is built and this one filled.
+local function PageFrame(name)
+    local f = CreateFrame("Frame", name)
+    f:Hide()
+    f:SetScript("OnShow", function()
+        BuildPages()
+        RefreshCanvas(canvas)
     end)
-    follow:SetScript("OnEnter", function(self)
-        Tooltip(self, L["Same as EllesmereUI's Window Scale"], L["Your Alts Forever windows take the Window Scale set in EllesmereUI's options. Move the slider to choose a size of your own instead. Same as /af scale eui."])
-    end)
-    follow:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    ns.SkinCheck(follow)
-    ns.SkinText(followLabel)
-    f.slider, f.scaleText, f.followEui, f.smaller, f.bigger = slider, scaleText, follow, smaller, bigger
+    return f
 end
 
 local function RegisterSettings()
-    local f = CreateFrame("Frame", "AltsForeverOptionsPanel")
-    -- Hidden until the Options window shows it: a new frame starts shown, so its Show()
-    -- there fired no OnShow and the page came up blank until you left it and came back.
-    f:Hide()
-    f:SetScript("OnShow", function(self)
-        if not self.built then
-            self.built = true
-            BuildCanvas(self)
-        end
-        RefreshCanvas(self)
-    end)
-    local cat = Settings.RegisterCanvasLayoutCategory(f, "Alts Forever")
+    canvas = PageFrame("AltsForeverOptionsPanel")
+    local cat = Settings.RegisterCanvasLayoutCategory(canvas, "Alts Forever")
+    -- The sub-pages before the category is added, as other addons do. Without the call
+    -- (not seen on Forever) the settings stay on the main page's menu fallback.
+    for _, page in ipairs(PAGES) do
+        local p = PageFrame(page.frame)
+        subcategories[page.id] = Settings.RegisterCanvasLayoutSubcategory(cat, p, page.name)
+        pages[page.id] = p
+    end
     Settings.RegisterAddOnCategory(cat)
-    category, canvas = cat, f
+    category = cat
 end
 
 function ns.StartOptions()
-    if category or not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
+    if category or not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory
+        and Settings.RegisterCanvasLayoutSubcategory) then return end
     -- The settings API isn't in Forever's documentation: report a failure, but keep going.
     local ok, err = pcall(RegisterSettings)
     if not ok then
         category, canvas = nil, nil
+        wipe(pages)
+        wipe(subcategories)
         if geterrorhandler then geterrorhandler()(err) end
     end
 end
 
--- Opens Options > AddOns > Alts Forever; false if there's no page. It must run straight
--- from the player's click or command: the game blocks opening the Options window from a
--- timer (ADDON_ACTION_BLOCKED on OpenSettingsPanel, seen 2026-09-28 when this waited a
--- frame) and during combat, where it says so in chat instead. A failure is reported.
-function ns.OpenSettings()
-    if not (category and Settings.OpenToCategory) then return false end
-    if InCombatLockdown() then
-        ns.Print(L["The options can't be opened during combat."])
-        return true
-    end
-    local ok, err = pcall(Settings.OpenToCategory, category:GetID())
-    if not ok and geterrorhandler then geterrorhandler()(err) end
-    return true
+-- Opens Options > AddOns > Alts Forever, or one of its sub-pages by id ("tooltips"...);
+-- false if there's no page. It must run straight from the player's click or command: the
+-- game blocks opening the Options window from a timer (ADDON_ACTION_BLOCKED on
+-- OpenSettingsPanel, seen 2026-09-28 when this waited a frame) and during combat, where it
+-- says so in chat instead. A failure is reported.
+function ns.OpenSettings(page)
+    return OpenPage(page)
 end
 
--- Builds the Options page ahead of its first showing (Gamepad.lua: with the Gamepad UI on).
+-- Builds the Options pages ahead of their first showing (Gamepad.lua: with the Gamepad UI on).
 function ns.PrebuildOptions()
-    if canvas and not canvas.built then
-        canvas.built = true
-        BuildCanvas(canvas)
-    end
+    if canvas then BuildPages() end
 end
+
+-- The sub-page frame by id, for tests and the controller.
+function ns.OptionsPage(id) return pages[id] end
 
 function ns.HasSettings() return category ~= nil end
 function ns.OptionsPanel() return canvas end

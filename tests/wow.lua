@@ -68,7 +68,7 @@ function M.load(files)
     M.now = nil -- set to freeze the clock
     time = function(t) if t then return os.time(t) end return M.now or os.time() end
     -- Blizzard's settings API (Options > AddOns): the page is recorded in M.settings.
-    M.settings, M.settingsOpened = nil, nil
+    M.settings, M.settingsOpened, M.subSettings = nil, nil, {}
     Settings = {
         VarType = { Boolean = "boolean" },
         RegisterVerticalLayoutCategory = function(name)
@@ -85,6 +85,15 @@ function M.load(files)
         RegisterCanvasLayoutCategory = function(frame, name)
             M.settings = { name = name, frame = frame, GetID = function() return 77 end }
             return M.settings
+        end,
+        -- A sub-page under a category (as other addons' on Forever): ids 78 on, in order;
+        -- `added` says whether the category was already added when it came.
+        RegisterCanvasLayoutSubcategory = function(parent, frame, name)
+            local id = 78 + #M.subSettings
+            local cat = { name = name, frame = frame, parent = parent, added = parent.registered,
+                GetID = function() return id end }
+            M.subSettings[#M.subSettings + 1] = cat
+            return cat
         end,
         RegisterAddOnCategory = function(category) category.registered = true end,
         OpenToCategory = function(id) M.settingsOpened = id end,

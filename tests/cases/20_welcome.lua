@@ -17,7 +17,7 @@ test("the Options page is built the first time the Options window shows it", fun
     assert(f.built and f.logo, "not blank on the first visit")
 end)
 
-test("Options > AddOns > Alts Forever: logo, Open overview, and the thirteen settings as tick boxes", function()
+test("Options > AddOns > Alts Forever: logo, Open overview, and the sixteen settings as tick boxes", function()
     wow.load(FILES)
     wow.login(nil)
     eq(wow.settings.name, "Alts Forever")
@@ -25,7 +25,7 @@ test("Options > AddOns > Alts Forever: logo, Open overview, and the thirteen set
     eq(f.logo.texture, "Interface\\AddOns\\AltsForever\\media\\logo.tga", "the full logo")
     local names = {}
     for _, check in ipairs(f.checks) do names[#names + 1] = check.label.text end
-    eq(table.concat(names, " | "), "Show Alts Forever in tooltips | Show alts' gold on bag money | Show alts on the XP and reputation bars | Show craftable upgrades on the character sheet | Show craftable upgrades when inspecting a player | Send mail to alts | Show session stats | Legacy reminders | Cooldown reminders | Save item names for use outside the game | Show minimap button | Overview: show other rulesets and factions | Count other rulesets and factions in gold totals")
+    eq(table.concat(names, " | "), "Show Alts Forever in tooltips | Show alts' gold on bag money | Show alts on the XP and reputation bars | Show craftable upgrades on the character sheet | Show craftable upgrades when inspecting a player | Send mail to alts | Show session stats | Legacy reminders | Cooldown reminders | Save item names for use outside the game | Show minimap button | Overview: show other rulesets and factions | Count other rulesets and factions in gold totals | Fill in the To box from these rules | Show the Pack button at the mailbox | Sync by itself when both are online")
     -- The tick boxes show and change the same settings as the menu and commands.
     local stats, minimap = f.checks[7], f.checks[11]
     eq(stats:GetChecked(), false, "session stats off by default")
@@ -145,4 +145,99 @@ test("with only one character the overview says how to add the others", function
     wow.login(saved)
     SlashCmdList.ALTSFOREVER("")
     eq(AltsForeverFrame.credit.text, "Alts Forever by Kadmai")
+end)
+
+-- Sub-pages under Alts Forever in the Options list (owner, 2026-12-03: the one page was
+-- full): Tooltips, Upgrades, Mail, Extras, each its own canvas.
+test("the Options page has sub-pages: each setting on its page, a button to each, mail and sync boxes", function()
+    local ns = wow.load(FILES)
+    wow.login(nil)
+    local names = {}
+    for _, sub in ipairs(wow.subSettings) do
+        names[#names + 1] = sub.name
+        eq(sub.parent, wow.settings, sub.name .. ": under Alts Forever")
+        eq(sub.added, nil, sub.name .. ": made before the category is added, as other addons do")
+    end
+    eq(table.concat(names, " | "), "Tooltips | Upgrades | Mail | Extras")
+    eq(wow.settings.registered, true)
+    -- Showing any one page builds them all, once.
+    local mail = wow.subSettings[3].frame
+    eq(mail, ns.OptionsPage("mail"))
+    mail:Show()
+    mail.scripts.OnShow(mail)
+    local f = ns.OptionsPanel()
+    eq(f.built, true)
+    local checks = #f.checks
+    eq(checks, 16)
+    f.scripts.OnShow(f)
+    eq(#f.checks, checks, "built once")
+    -- Where each box went.
+    local where = {}
+    for _, check in ipairs(f.checks) do
+        local page = check.page == f and "main" or nil
+        for id in pairs({ tooltips = 1, upgrades = 1, mail = 1, extras = 1 }) do
+            if check.page == ns.OptionsPage(id) then page = id end
+        end
+        where[#where + 1] = check.label.text .. "=" .. tostring(page)
+    end
+    eq(table.concat(where, "\n"), table.concat({
+        "Show Alts Forever in tooltips=tooltips", "Show alts' gold on bag money=tooltips",
+        "Show alts on the XP and reputation bars=tooltips",
+        "Show craftable upgrades on the character sheet=upgrades", "Show craftable upgrades when inspecting a player=upgrades",
+        "Send mail to alts=mail", "Show session stats=extras", "Legacy reminders=extras", "Cooldown reminders=extras",
+        "Save item names for use outside the game=extras", "Show minimap button=main",
+        "Overview: show other rulesets and factions=main", "Count other rulesets and factions in gold totals=main",
+        "Fill in the To box from these rules=mail", "Show the Pack button at the mailbox=mail",
+        "Sync by itself when both are online=extras" }, "\n"))
+    eq(f.modes.counts.frame:GetParent(), ns.OptionsPage("tooltips"), "the grid on Tooltips")
+    eq(f.weights:GetParent(), ns.OptionsPage("upgrades"), "Upgrade weights... on Upgrades")
+    eq(f.slider:GetParent(), f, "window size on the main page")
+    -- The main page's buttons open each sub-page, straight from the click.
+    for i, id in ipairs({ "tooltips", "upgrades", "mail", "extras" }) do
+        local b = f.pageButtons[id]
+        eq(b.text, wow.subSettings[i].name)
+        wow.settingsOpened = nil
+        b.scripts.OnClick(b)
+        eq(wow.settingsOpened, wow.subSettings[i]:GetID(), id)
+    end
+    -- The mail rules' boxes change the same settings as the Mail rules window, and grey out
+    -- while Send mail to alts is off, keeping their ticks.
+    local fill, pack, sendmail, auto = f.checks[14], f.checks[15], f.checks[6], f.checks[16]
+    eq(fill:GetChecked(), true); eq(pack:GetChecked(), true)
+    pack:SetChecked(false)
+    pack.scripts.OnClick(pack)
+    eq(AltsForeverDB.mailPackOff, true)
+    eq(ns.MailPackOn(), false)
+    sendmail:SetChecked(false)
+    sendmail.scripts.OnClick(sendmail)
+    eq(fill:IsEnabled(), false, "greyed with Send mail to alts off")
+    eq(fill:GetChecked(), true, "keeping its tick")
+    sendmail:SetChecked(true)
+    sendmail.scripts.OnClick(sendmail)
+    eq(fill:IsEnabled(), true)
+    -- Automatic sync, as the Sync window's box and /af sync auto.
+    eq(auto:GetChecked(), true)
+    auto:SetChecked(false)
+    auto.scripts.OnClick(auto)
+    eq(AltsForeverDB.syncAutoOff, true)
+    SlashCmdList.ALTSFOREVER("sync auto")
+    mail.scripts.OnShow(mail)
+    eq(auto:GetChecked(), true, "changed elsewhere: shown next time")
+    -- Mail rules... closes the Options window, then opens the window.
+    wow.settingsShown = true
+    f.mailRules.scripts.OnClick(f.mailRules)
+    eq(wow.settingsShown, false)
+    for _, fn in ipairs(wow.timers) do fn() end
+    eq(AltsForeverMailRulesFrame:IsShown(), true)
+end)
+
+test("without sub-pages in the settings API there's no page, and the menu has every setting", function()
+    wow.load(FILES)
+    Settings.RegisterCanvasLayoutSubcategory = nil
+    wow.login(nil)
+    eq(wow.settings, nil)
+    AltsForever_OnAddonCompartmentClick("AltsForever", "RightButton", UIParent)
+    eq(wow.menuItem("Settings..."), nil)
+    eq(wow.menuItem("Fill in the To box from these rules").kind, "checkbox")
+    eq(wow.menuItem("Sync by itself when both are online").kind, "checkbox")
 end)
