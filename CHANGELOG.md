@@ -1,3 +1,11 @@
+## Alts Forever 1.16.0
+
+- **Currency tab:** the character window has a Currency page after Skills, listing each character's currencies under the game's own headings with their amounts and icons, as the game's Currency tab does. Hover one for its description and maximum. One you've moved to Unused in the game stays under its own heading. A character's currencies are read the next time you log in on them.
+- **The game's look, in the game's art:** without EllesmereUI or ElvUI, the overview and the character window now sit on the game's own copper background instead of black, and the Character page shows the class's emblem behind its stats, as the game's character window does. The class emblem shows in EllesmereUI's look too.
+- **Wider overview:** drag the grip at the overview's bottom right to make it wider. Every column with text gets a share of the room, so names, zones and the like that were cut off now fit, without making the whole window bigger. The width is kept between sessions; double-click the grip to put it back. Thanks to the player who asked.
+- **Bags and Bank columns sort by size:** smallest bags first, then the fewest free slots, so the order no longer changes with every item looted and you can see who needs bigger bags. Thanks to the player who suggested it.
+- **Options in pages:** the Options page is now split into General, Tooltips, Upgrades, Mail and Extras, with buttons to each at the top of every page. The Mail page also has the mail rules' switches (fill in the To box, the Pack button), and Extras has automatic sync.
+
 ## Alts Forever 1.15.0
 
 - **Set bonuses in upgrades:** upgrades now weigh the set bonuses an item would bring or cost. An item that would break a set bonus says "loses set bonus" in orange, and one whose stats gain less than the bonus it costs says "set bonus worth more" in grey and isn't offered on the character sheet's anvils. A set piece that completes a bonus says "adds set bonus", without arrows if it's worse on its stats. Common stat bonuses (armor, defense, stats, attack and spell power, crit, hit and the like) count towards the score on English clients; other bonuses, such as procs, are named but not scored. Piece counts the game hides while you wear a set are learnt as you see the set's items and remembered.
