@@ -120,11 +120,11 @@ test("pointing at a Bags cell lists each bag, its kind and empty bag slots; a cl
     eq(opened, "High bank", "and opens nothing else")
 end)
 
-test("Bags and Bank sort fewest free first; their titles add up every character", function()
+test("Bags and Bank sort smallest first; their titles add up every character", function()
     local click = spaceStart()
     click("bags")
     local names = overviewNames()
-    eq(names:sub(1, 9), "Low, High", "fewest free first, unknown last")
+    eq(names:sub(1, 9), "Low, High", "smallest first (16 then 32), unknown last")
     local f = AltsForeverFrame
     f.sorts.bags.scripts.OnEnter(f.sorts.bags)
     local lines = tipLines()
@@ -337,4 +337,19 @@ test("quivers, ammo pouches and soul bags aren't free space: left out of the cou
     lines = tipLines()
     assert(hasLine(lines, "[ROGUE]Low = " .. AMMO .. "8|r   3" .. G .. "/28|r"), table.concat(lines, " | "))
     assert(not hasLine(lines, "Counted as free space"), "no reagent bag in the bank: no key for it")
+end)
+
+-- A player (2026-12-02) sorts to see who to send replaced bags to: by size, not by how full.
+test("Bags sort by all slots, not free ones; free ones break a tie", function()
+    local saved = spaceAlts()
+    -- Low: 36 slots, all full; High: 32 with 7 free. By free space Low would come first.
+    saved.chars.Low.layout[1] = bagSlots(20, 0, TRAVELER)
+    local click, ns = spaceStart(saved)
+    click("bags")
+    eq(overviewNames():sub(1, 9), "High, Low", "32 slots before 36")
+    click("bags")
+    eq(overviewNames():sub(1, 9), "Low, High", "again: the biggest first")
+    -- Same size: the fewer free first.
+    eq(ns.BagSizeSort(ns.db.chars.Low, "bags") < ns.BagSizeSort({ layout = { [0] = bagSlots(36, 3) } }, "bags"), true)
+    eq(ns.BagSizeSort({ layout = {} }, "bags"), nil, "nothing known")
 end)

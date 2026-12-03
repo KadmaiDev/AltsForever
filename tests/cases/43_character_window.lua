@@ -16,6 +16,7 @@ function sheetRows(page)
             else
                 local text = row.label:GetText()
                 if row.bar:IsShown() then text = text .. " = " .. tostring(row.bar.text:GetText()) end
+                if row.count:IsShown() then text = text .. " = " .. tostring(row.count:GetText()) end
                 out[#out + 1] = text
             end
         end
@@ -285,7 +286,7 @@ test("with EllesmereUI's look: item levels beside the slots, the anvils past the
     local bottom = f.bottomTabs
     local labels = {}
     for _, tab in ipairs(bottom) do if tab:IsShown() then labels[#labels + 1] = tab:GetText() end end
-    eq(table.concat(labels, ", "), "Character, Reputation, Skills")
+    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Currency")
     eq(table.concat({ bottom[1].point[1], bottom[1].point[3], bottom[1].point[4], bottom[1].point[5] }, " "),
         "TOPLEFT BOTTOMLEFT 12 0", "flush under the window, as its sheet's")
     eq(bottom[1]:GetHeight(), 30)
@@ -371,7 +372,7 @@ test("with EllesmereUI's look: its Use Side Tabs puts every tab down the side; t
     eq(f.bottomTabs, nil)
     local labels = {}
     for _, tab in ipairs(f.tabs) do if tab:IsShown() then labels[#labels + 1] = tab.label end end
-    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Blacksmithing, Mining, Cooking")
+    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Currency, Blacksmithing, Mining, Cooking")
     eq(f.tabs[1].accentBar:IsShown(), true, "in the side tab look")
     -- The eye.
     local page = ns.CharacterPage("character")
@@ -406,20 +407,20 @@ test("the game's look keeps its side tabs: no bottom tabs", function()
     eq(ns.CharacterPage("character").avg, nil, "nor the large item level: its Item level line")
 end)
 
-test("the side tabs: the three pages, then each profession; the picker keeps the page", function()
+test("the side tabs: the four pages, then each profession; the picker keeps the page", function()
     local ns = cwStart()
     ns.ShowCharacter("Vesp Ash", "reputation")
     local f = AltsForeverCharacterFrame
     local labels = {}
     for _, tab in ipairs(f.tabs) do if tab:IsShown() then labels[#labels + 1] = tab.label end end
-    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Blacksmithing, Mining, Cooking")
+    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Currency, Blacksmithing, Mining, Cooking")
     eq(tabOn(f.tabs[2]), true)
     -- A profession tab: the professions page with its rank bar.
-    f.tabs[4].scripts.OnClick(f.tabs[4])
+    f.tabs[5].scripts.OnClick(f.tabs[5])
     eq(f.titleText, "Blacksmithing")
     eq(f.profPage:IsShown(), true)
     eq(ns.CharacterPage("reputation"):IsShown(), false)
-    eq(tabOn(f.tabs[4]), true); eq(tabOn(f.tabs[2]), false)
+    eq(tabOn(f.tabs[5]), true); eq(tabOn(f.tabs[2]), false)
     -- The skills tab, then another character from the picker: still on Skills.
     f.tabs[3].scripts.OnClick(f.tabs[3])
     f.who.scripts.OnClick(f.who)
@@ -429,7 +430,7 @@ test("the side tabs: the three pages, then each profession; the picker keeps the
     eq(select(2, ns.CharacterWindowShown()), "Tarn Moon")
     local shown = 0
     for _, tab in ipairs(f.tabs) do if tab:IsShown() then shown = shown + 1 end end
-    eq(shown, 3, "no professions: just the three pages")
+    eq(shown, 4, "no professions: just the four pages")
 end)
 
 test("the character pages are narrow, as the game's character window; professions keep their width", function()
@@ -437,23 +438,23 @@ test("the character pages are narrow, as the game's character window; profession
     ns.ShowCharacter("Vesp Ash", "skills")
     local f = AltsForeverCharacterFrame
     eq(f:GetWidth(), 440); eq(f:GetHeight(), 484)
-    f.tabs[4].scripts.OnClick(f.tabs[4])
+    f.tabs[5].scripts.OnClick(f.tabs[5])
     eq(f:GetWidth(), 673, "a profession: the full professions window"); eq(f:GetHeight(), 594)
     f.tabs[1].scripts.OnClick(f.tabs[1])
     eq(f:GetWidth(), 440); eq(f:GetHeight(), 484)
-    -- Six professions: nine side tabs reach past 484, so the window grows to hold them.
+    -- Six professions: ten side tabs reach past 484, so the window grows to hold them.
     local c = ns.db.chars["Vesp Ash"]
     c.profs.Tailoring, c.profs["First Aid"], c.profs.Alchemy = 50, 60, 70
     ns.ShowCharacter("Vesp Ash", "character", nil, true)
     local shown = 0
     for _, tab in ipairs(f.tabs) do if tab:IsShown() then shown = shown + 1 end end
-    eq(shown, 9)
-    eq(f:GetHeight(), 60 + 9 * 44 + 7 * 2 + 14 + 12, "the tabs' bottom and a margin")
-    -- The lists fill the taller window: (496 - 78) / 26 = 16 rows, not 15.
+    eq(shown, 10)
+    eq(f:GetHeight(), 60 + 10 * 44 + 8 * 2 + 14 + 12, "the tabs' bottom and a margin")
+    -- The lists fill the taller window: (542 - 78) / 26 = 17 rows, not 15.
     ns.ShowCharacter("Vesp Ash", "skills", nil, true)
     local rows = 0
     for _, row in ipairs(ns.CharacterPage("skills").list.rows) do if row:IsShown() then rows = rows + 1 end end
-    eq(rows, 16)
+    eq(rows, 17)
 end)
 
 test("the character menu opens each page; the same page again from a row closes it", function()
@@ -514,4 +515,285 @@ test("a Character page fact too long for its space is cut short, and shows whole
     line.hover.scripts.OnEnter(line.hover)
     eq(GameTooltip.lines[1][1], "Level")
     eq(GameTooltip.lines[2][1], line[2]:GetText())
+end)
+
+-- The Currency page (owner, 2026-12-02, from the game's own Currency tab): each character's
+-- currencies under the game's headings, the amount and icon at the right.
+function curList()
+    UNUSED = "Unused"
+    wow.currencies = {
+        { nil, "Dungeon and Raid", 0, true },
+        { 1, "Tarnished Undermine Real", 2, false, 1, 900, 165, "Slowly being phased out." },
+        { nil, "Player vs. Player", 0, true },
+        { 2, "Honor Points", 4, false, 1, 901 },
+        { nil, "Arena", 0, true, 1 },               -- a sub-heading: its currencies stay under PvP
+        { 5, "Arena Points", 0, false, 2, 905 },
+        { nil, "Professions & Tradeskills", 0, true },
+        { 3, "Merchant's Favor", 0, false, 1, 902 },
+        { nil, "Unused", 0, true },
+        { 6, "Old Coin", 7, false, 1, 906 },        -- the Unused heading files nothing
+    }
+    wow.hiddenCurrencies = { { 4, "Folded Coin", 9, false, 1, 904 } }
+end
+
+test("currencies are recorded under the game's headings, folded ones read by ID, and shown as its tab", function()
+    local ns = wow.load(FILES)
+    curList()
+    wow.login({ v = 2, currencyGroups = { [6] = "Dungeon and Raid", [4] = "Player vs. Player" }, chars = {
+        ["Aldric"] = alt("Aldric", "MAGE", { currencies = { [4] = 1 } }) } })
+    runTimers()
+    local c = ns.char
+    eq(c.currencies[1], 2); eq(c.currencies[2], 4); eq(c.currencies[3], 0, "none of it is kept too")
+    eq(c.currencies[4], 9, "under a heading folded shut: read by ID")
+    local g, h = ns.db.currencyGroups, ns.db.currencyHeadings
+    eq(g[1], "Dungeon and Raid"); eq(g[2], "Player vs. Player"); eq(g[5], "Player vs. Player", "a sub-heading's: its top heading")
+    eq(g[3], "Professions & Tradeskills")
+    eq(g[6], "Dungeon and Raid", "the Unused heading files nothing: kept where it was")
+    eq(g[4], "Player vs. Player", "not listed: kept")
+    eq(h["Dungeon and Raid"], 1); eq(h["Player vs. Player"], 2); eq(h["Professions & Tradeskills"], 3)
+    eq(h["Arena"], nil); eq(h["Unused"], nil)
+    ns.ShowCharacter("Aldric", "currency")
+    local f = AltsForeverCharacterFrame
+    eq(f.titleText, "Currency")
+    local page = ns.CharacterPage("currency")
+    eq(sheetRows(page), "# Dungeon and Raid | Old Coin = 7 | Tarnished Undermine Real = 2 | # Player vs. Player"
+        .. " | Arena Points = 0 | Folded Coin = 9 | Honor Points = 4 | # Professions & Tradeskills | Merchant's Favor = 0")
+    local row = page.list.rows[3]
+    eq(row.icon:IsShown(), true); eq(row.icon.texture, 900)
+    eq(row.bar:IsShown(), false, "no bar: the amount instead")
+    eq(row.label.point[1], "RIGHT"); eq(row.label.point[2], row.count, "the name runs up to the amount, not to where a bar starts")
+    row.scripts.OnEnter(row)
+    local lines = {}
+    for _, l in ipairs(GameTooltip.lines) do lines[#lines + 1] = l[1] end
+    eq(table.concat(lines, " | "), "Tarnished Undermine Real | 2 | Maximum: 165 | Slowly being phased out.")
+    UNUSED = nil
+end)
+
+test("a currency change is read again and an open Currency page follows it; an alt with none says so", function()
+    local ns = wow.load(FILES)
+    curList()
+    wow.login({ v = 2, chars = { ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { level = 12 }) } })
+    runTimers()
+    ns.ShowCharacter("Aldric", "currency")
+    local page = ns.CharacterPage("currency")
+    wow.currencies[4][3] = 30
+    wow.fire("CURRENCY_DISPLAY_UPDATE")
+    runTimers()
+    eq(ns.char.currencies[2], 30)
+    assert(sheetRows(page):find("Honor Points = 30", 1, true), sheetRows(page))
+    ns.ShowCharacter("Tarn Moon", "currency", nil, true)
+    eq(page.list.empty:IsShown(), true)
+    eq(page.list.empty:GetText(), "Tarn Moon has no currencies recorded yet.")
+    UNUSED = nil
+end)
+
+test("a currency moved to Unused files nothing, by the game's flag, whatever its heading is called", function()
+    local ns = wow.load(FILES)
+    UNUSED = "Unused"
+    wow.currencies = {
+        { nil, "Player vs. Player", 0, true },
+        { 2, "Honor Points", 4, false, 1 },
+        { 7, "Moved Coin", 1, false, 1, nil, nil, nil, true }, -- flagged, under a real heading
+        { nil, "Ungenutzt", 0, true, 0, nil, nil, nil, true },  -- a heading flagged, not named UNUSED
+        { 8, "Old Mark", 3, false, 1 },
+    }
+    wow.login({ v = 2, currencyGroups = { [7] = "Dungeon and Raid", [8] = "Dungeon and Raid" } })
+    runTimers()
+    local g, h = ns.db.currencyGroups, ns.db.currencyHeadings
+    eq(g[2], "Player vs. Player")
+    eq(g[7], "Dungeon and Raid", "flagged unused: kept where it was")
+    eq(g[8], "Dungeon and Raid", "under a flagged heading: kept where it was")
+    eq(h["Ungenutzt"], nil, "a flagged heading is no heading of ours")
+    eq(ns.char.currencies[7], 1); eq(ns.char.currencies[8], 3, "still recorded")
+    UNUSED = nil
+end)
+
+test("a currency change refills the window only on this character's Currency page", function()
+    local ns = wow.load(FILES)
+    curList()
+    wow.login({ v = 2, chars = { ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { level = 12 }) } })
+    runTimers()
+    local refills = 0
+    local real = ns.CharacterWindowChanged
+    ns.CharacterWindowChanged = function() refills = refills + 1; real() end
+    local function change()
+        wow.currencies[4][3] = wow.currencies[4][3] + 1
+        wow.fire("CURRENCY_DISPLAY_UPDATE")
+        runTimers()
+    end
+    change()
+    eq(refills, 0, "window closed")
+    ns.ShowCharacter("Aldric", "skills")
+    change()
+    eq(refills, 0, "another page")
+    ns.ShowCharacter("Tarn Moon", "currency", nil, true)
+    change()
+    eq(refills, 0, "another character's Currency page")
+    ns.ShowCharacter("Aldric", "currency", nil, true)
+    change()
+    eq(refills, 1, "this character's Currency page")
+    eq(ns.char.currencies[2], 8, "read every time")
+    UNUSED = nil
+end)
+
+test("currencies with no heading filed show without headings; one the game can't name shows its ID", function()
+    local ns = wow.load(FILES)
+    wow.login({ v = 2, chars = { ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { currencies = { [77] = 3, [1] = 1 } }) } })
+    wow.currencies = { { 1, "Honor Points", 5 } }
+    ns.ShowCharacter("Tarn Moon", "currency")
+    eq(sheetRows(ns.CharacterPage("currency")), "#77 = 3 | Honor Points = 1")
+end)
+
+test("damaged currency records are dropped at load", function()
+    local ns = wow.load(FILES)
+    wow.login({ v = 2, currencyGroups = { [5] = "PvP", x = "y", [6] = 2 }, currencyHeadings = { PvP = 1, [2] = 3, Q = "z" },
+        chars = { ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { currencies = { [1] = 4, [2] = "x", y = 3 } }) } })
+    eq(ns.db.currencyGroups[5], "PvP"); eq(ns.db.currencyGroups.x, nil); eq(ns.db.currencyGroups[6], nil)
+    eq(ns.db.currencyHeadings.PvP, 1); eq(ns.db.currencyHeadings[2], nil); eq(ns.db.currencyHeadings.Q, nil)
+    local c = ns.db.chars["Tarn Moon"].currencies
+    eq(c[1], 4); eq(c[2], nil); eq(c.y, nil)
+end)
+
+-- The game's look takes the game's art (owner 2026-12-02): its copper behind the overview's
+-- rows and the character window's pages, its class backdrop behind the Character page's facts.
+function copperAtlases()
+    wow.atlases["UI-Character-Info-General-BG"] = { width = 400, height = 600, leftTexCoord = 0, rightTexCoord = 0.5,
+        topTexCoord = 0, bottomTexCoord = 0.75, file = 1234 }
+    wow.atlases["UI-Character-Info-PALADIN-BG"] = { width = 200, height = 400, leftTexCoord = 0.5, rightTexCoord = 1,
+        topTexCoord = 0, bottomTexCoord = 1, file = 5678 }
+end
+
+-- The texture coordinates covering w x h with an atlas of aw x ah over l..r, t..b, cut to fit.
+function coverCoords(aw, ah, l, r, t, b, w, h, middle)
+    local s = math.max(w / aw, h / ah)
+    local across, down = w / (aw * s), h / (ah * s)
+    local from = (1 - across) / 2
+    local start = middle and (1 - down) / 2 or 0
+    return { l + (r - l) * from, l + (r - l) * (from + across), t + (b - t) * start, t + (b - t) * (start + down) }
+end
+
+function sameCoords(got, want, what)
+    for i = 1, 4 do
+        assert(math.abs(got[i] - want[i]) < 1e-9, what .. ": " .. table.concat(got, ",") .. " vs " .. table.concat(want, ","))
+    end
+end
+
+test("the game's look: the overview and the character pages on the game's copper, the class backdrop behind the facts", function()
+    local ns = wow.load(FILES)
+    copperAtlases()
+    wow.skills = skMage()
+    wow.login({ v = 2, chars = cwChars(), factions = {} })
+    SlashCmdList.ALTSFOREVER("")
+    local inset = AltsForeverFrame.Inset
+    local copper = AltsForeverFrame.copper
+    assert(copper, "the overview has the copper")
+    inset:SetSize(1000, 300)
+    inset.scripts.OnSizeChanged(inset)
+    eq(copper:IsShown(), true); eq(copper.texture, 1234)
+    sameCoords(copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 996, 296, true), "wide: its middle band, not stretched")
+    assert(copper.texCoord[3] > 0.2, "not from its top: " .. copper.texCoord[3])
+    -- Its darker top and bottom, as the game's list has them: black fading in at each edge.
+    local top, bottom = copper.shades[1], copper.shades[2]
+    eq(top:IsShown(), true); eq(bottom:IsShown(), true)
+    eq(top.point[1], "TOPRIGHT"); eq(bottom.point[1], "BOTTOMRIGHT")
+    eq(top.gradient[3].a > 0 and top.gradient[2].a == 0, true, "the top band: dark at its top")
+    eq(bottom.gradient[2].a > 0 and bottom.gradient[3].a == 0, true, "the bottom band: dark at its bottom")
+    inset:SetSize(300, 900)
+    inset.scripts.OnSizeChanged(inset)
+    sameCoords(copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 296, 896, true), "tall: its middle, the sides cut")
+    -- The character window's pages.
+    ns.ShowCharacter("Vesp Ash", "character")
+    local page = ns.CharacterPage("character")
+    page:SetSize(440, 484)
+    page.scripts.OnSizeChanged(page)
+    eq(page.copper.texture, 1234)
+    eq(page.copper.shades, nil, "the pages show the copper whole, its own dark ends with it")
+    sameCoords(page.copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 432, 422), "under the title bar")
+    local art = page.classArt
+    eq(art:IsShown(), true); eq(art.texture, 5678, "Vesp Ash is a paladin")
+    eq(art.desaturated, nil, "in colour in the game's look"); eq(art:GetAlpha(), 0.9)
+    eq(art.glow.desaturated, nil, "its lift in colour too")
+    -- Its emblem lifted by a copy added over it, under the same fade.
+    local glow = art.glow
+    eq(glow:IsShown(), true); eq(glow.texture, 5678); eq(glow.blendMode, "ADD")
+    assert(glow:GetAlpha() > 0 and glow:GetAlpha() < 1, "part strength: " .. glow:GetAlpha())
+    sameCoords(glow.texCoord, art.texCoord, "the same part of the art")
+    eq(page.classMask.texture, "Interface\\AddOns\\AltsForever\\media\\fade.tga", "its edges faded by our mask")
+    local release = assert(io.open("tools/release.py")):read("*a")
+    assert(release:find('"media/fade.tga"', 1, true), "fade.tga ships")
+    local file = assert(io.open("media/fade.tga", "rb"), "fade.tga exists")
+    file:close()
+    sameCoords(art.texCoord, coverCoords(200, 400, 0.5, 1, 0, 1, art.w, art.h), "the paladin's backdrop")
+    ns.ShowCharacter("Tarn Moon", "character", nil, true)
+    eq(art:IsShown(), false, "no backdrop for a druid on this client: nothing")
+    eq(art.glow:IsShown(), false, "nor its lift")
+    for _, id in ipairs({ "reputation", "skills", "currency" }) do
+        local list = ns.CharacterPage(id)
+        assert(list.copper, id .. " has the copper")
+        list:SetSize(440, 484)
+        list.scripts.OnSizeChanged(list)
+        -- No stone strip on these tabs in the game: the copper from just under the title bar.
+        sameCoords(list.copper.texCoord, coverCoords(400, 600, 0, 0.5, 0, 0.75, 432, 459), id .. ": up to the title bar")
+    end
+end)
+
+test("EllesmereUI's and ElvUI's looks keep their own backgrounds: no copper; EllesmereUI's has the class backdrop", function()
+    for _, which in ipairs({ "withEllesmere", "withElvUI" }) do
+        wow[which] = true
+        local ns = wow.load(FILES)
+        if which == "withEllesmere" then wow.skinCallback(wow.skinFacade) end
+        copperAtlases()
+        wow.skills = skMage()
+        wow.login({ v = 2, chars = cwChars(), factions = {} })
+        SlashCmdList.ALTSFOREVER("")
+        eq(AltsForeverFrame.copper, nil, which)
+        ns.ShowCharacter("Vesp Ash", "character")
+        eq(ns.CharacterPage("character").copper, nil, which)
+        local art = ns.CharacterPage("character").classArt
+        if which == "withEllesmere" then
+            eq(art:IsShown(), true, which); eq(art.texture, 5678, "the paladin's backdrop in EllesmereUI's look too")
+            assert(ns.CharacterPage("character").classMask, "faded at its edges")
+            eq(art.desaturated, true, "greyed, in its tones")
+            assert(art:GetAlpha() < 1, "and fainter: " .. art:GetAlpha())
+            eq(art.glow:IsShown(), true, "its emblem lifted too"); eq(art.glow.blendMode, "ADD")
+            eq(art.glow.desaturated, true, "in grey")
+        else
+            eq(art, nil, which)
+        end
+        eq(ns.CharacterPage("reputation").copper, nil, which)
+    end
+end)
+
+-- EllesmereUI's Background Style "Custom Color" (owner 2026-12-02): the class backdrop takes
+-- that colour's hue and is as see-through as it, and follows a change at once.
+test("EllesmereUI's custom window background: the class backdrop in its hue, as see-through as it", function()
+    wow.withEllesmere = true
+    local ns = wow.load(FILES)
+    local style = "eui"
+    wow.skinFacade.GetStyle = function() return style end
+    wow.skinCallback(wow.skinFacade)
+    copperAtlases()
+    wow.skills = skMage()
+    wow.login({ v = 2, chars = cwChars(), factions = {} })
+    ns.ShowCharacter("Vesp Ash", "character")
+    local art = ns.CharacterPage("character").classArt
+    eq(table.concat(art.tint, ","), "1,1,1", "its own background: grey as set")
+    local base, lift = art:GetAlpha(), art.glow:GetAlpha()
+    -- Custom Color: a dark blue at 40%.
+    style = "modern"
+    EllesmereUIDB = { blizzWindowModernDefault = { r = 0.05, g = 0.1, b = 0.2, a = 0.4 } }
+    wow.looksChanged()
+    eq(table.concat(art.tint, ","), "0.25,0.5,1", "its hue, at the art's own brightness")
+    eq(table.concat(art.glow.tint, ","), "0.25,0.5,1")
+    assert(math.abs(art:GetAlpha() - base * 0.4) < 1e-9, "as see-through as the background: " .. art:GetAlpha())
+    assert(math.abs(art.glow:GetAlpha() - lift * 0.4) < 1e-9, "its lift too")
+    -- Nearly black: no hue to take, grey kept.
+    EllesmereUIDB.blizzWindowModernDefault = { r = 0.01, g = 0.01, b = 0.02, a = 1 }
+    wow.looksChanged()
+    eq(table.concat(art.tint, ","), "1,1,1")
+    -- Back to its own background.
+    style = "eui"
+    wow.looksChanged()
+    eq(art:GetAlpha(), base)
+    EllesmereUIDB = nil
 end)

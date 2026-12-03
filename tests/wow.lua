@@ -20,7 +20,7 @@ local KNOWN_EVENTS = {
     PLAYER_ENTERING_WORLD = true, UPDATE_INVENTORY_DURABILITY = true,
     SKILL_LINES_CHANGED = true, TRADE_SKILL_SHOW = true, TRADE_SKILL_LIST_UPDATE = true,
     TRADE_SKILL_DATA_SOURCE_CHANGED = true, TRADE_SKILL_CLOSE = true, NEW_RECIPE_LEARNED = true,
-    TIME_PLAYED_MSG = true, UNIT_NAME_UPDATE = true, UPDATE_FACTION = true,
+    TIME_PLAYED_MSG = true, UNIT_NAME_UPDATE = true, UPDATE_FACTION = true, CURRENCY_DISPLAY_UPDATE = true,
     TRAIT_CONFIG_UPDATED = true, TRAIT_TREE_CURRENCY_INFO_UPDATED = true, GET_ITEM_INFO_RECEIVED = true,
     UPDATE_INSTANCE_INFO = true, ENCOUNTER_END = true, BOSS_KILL = true, CHAT_MSG_ADDON = true, CHAT_MSG_SYSTEM = true,
     PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, MODIFIER_STATE_CHANGED = true, UNIT_SPELLCAST_SUCCEEDED = true,
@@ -68,7 +68,7 @@ function M.load(files)
     M.now = nil -- set to freeze the clock
     time = function(t) if t then return os.time(t) end return M.now or os.time() end
     -- Blizzard's settings API (Options > AddOns): the page is recorded in M.settings.
-    M.settings, M.settingsOpened = nil, nil
+    M.settings, M.settingsOpened, M.subSettings = nil, nil, {}
     Settings = {
         VarType = { Boolean = "boolean" },
         RegisterVerticalLayoutCategory = function(name)
@@ -85,6 +85,15 @@ function M.load(files)
         RegisterCanvasLayoutCategory = function(frame, name)
             M.settings = { name = name, frame = frame, GetID = function() return 77 end }
             return M.settings
+        end,
+        -- A sub-page under a category (as other addons' on Forever): ids 78 on, in order;
+        -- `added` says whether the category was already added when it came.
+        RegisterCanvasLayoutSubcategory = function(parent, frame, name)
+            local id = 78 + #M.subSettings
+            local cat = { name = name, frame = frame, parent = parent, added = parent.registered,
+                GetID = function() return id end }
+            M.subSettings[#M.subSettings + 1] = cat
+            return cat
         end,
         RegisterAddOnCategory = function(category) category.registered = true end,
         OpenToCategory = function(id) M.settingsOpened = id end,
@@ -456,12 +465,16 @@ function M.load(files)
     -- Atlases the client has: M.atlases[name] = { width, height, ..., file } (none unless set).
     M.atlases = {}
     C_Texture = { GetAtlasInfo = function(name) return M.atlases[name] end }
+    CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
     function frameMethods:SetAtlas(name, _, _, _, wrapH, wrapV)
         self.atlas = name
         self.wrap = wrapH and { wrapH, wrapV }
         self.texCoord = { 0, 1, 0, 1 }
     end
     function frameMethods:SetTexCoord(l, r, t, b) self.texCoord = { l, r, t, b } end
+    function frameMethods:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
+    function frameMethods:SetDesaturated(on) self.desaturated = on end
+    function frameMethods:SetBlendMode(mode) self.blendMode = mode end
     -- The eight corner values, as the game gives them: UL, LL, UR, LR (x, y each).
     function frameMethods:GetTexCoord()
         local c = self.texCoord or { 0, 1, 0, 1 }
@@ -766,10 +779,27 @@ function M.load(files)
         return false
     end
     GetMoney = function() return M.money end
+    -- The currency list as the game lists it: { id, name, amount, isHeader, depth, icon, max,
+    -- description, isTypeUnused } (headings have no id); hiddenCurrencies are under a heading
+    -- folded shut (not listed, but readable by ID).
+    M.currencies, M.hiddenCurrencies = {}, {}
+    local function currencyData(e)
+        if not e then return nil end
+        return { currencyID = not e[4] and e[1] or nil, name = e[2], quantity = e[3] or 0, isHeader = e[4] or false,
+            currencyListDepth = e[5] or 0, iconFileID = e[6], maxQuantity = e[7] or 0, description = e[8],
+            isTypeUnused = e[9] or false }
+    end
     C_CurrencyInfo = {
         GetCoinTextureString = function(copper, height)
             M.coinHeight = height
             return copper .. "c"
+        end,
+        GetCurrencyListSize = function() return #M.currencies end,
+        GetCurrencyListInfo = function(i) return currencyData(M.currencies[i]) end,
+        GetCurrencyInfo = function(id)
+            for _, list in ipairs({ M.currencies, M.hiddenCurrencies }) do
+                for _, e in ipairs(list) do if not e[4] and e[1] == id then return currencyData(e) end end
+            end
         end,
     }
     GameTooltipText = { GetFont = function() return "font", 13 end }

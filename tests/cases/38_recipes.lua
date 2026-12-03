@@ -230,7 +230,8 @@ test("the profession window shows an offline alt's recipes as the game's window 
     eq(f.rank.text:GetText():find("120", 1, true) ~= nil, true)
     eq(f.who:GetText(), "[PALADIN]Vesp", "first name only: a full one didn't fit")
     eq(f.tabs[1].sheet, "character"); eq(f.tabs[2].sheet, "reputation"); eq(f.tabs[3].sheet, "skills")
-    eq(f.tabs[4].prof, "Blacksmithing"); eq(f.tabs[5].prof, "Cooking"); eq(f.tabs[6], nil)
+    eq(f.tabs[4].sheet, "currency")
+    eq(f.tabs[5].prof, "Blacksmithing"); eq(f.tabs[6].prof, "Cooking"); eq(f.tabs[7], nil)
     eq(recipeRows(f), "# Weapon Stones | Rough Sharpening Stone [3]  | # Camping | Sharpening Wheel [1]  | "
         .. "# Mail Chestguards | Rough Bronze Cuirass [1] ^ | # Other | old recipe")
     -- The first recipe is shown: made two at a time, its reagent from the bags.
@@ -270,7 +271,7 @@ test("the profession window shows an offline alt's recipes as the game's window 
     f.search:SetText("")
     f.search.scripts.OnTextChanged(f.search, true)
     -- Cooking was never opened on them.
-    f.tabs[5].scripts.OnClick(f.tabs[5])
+    f.tabs[6].scripts.OnClick(f.tabs[6])
     eq(f.titleText, "Cooking")
     eq(recipeRows(f), "")
     eq(d.empty:GetText():find("hasn't opened Cooking", 1, true) ~= nil, true)
@@ -347,8 +348,8 @@ test("professions whose icon wasn't recorded: icons and gathering told apart by 
     eq(line, 186); eq(icon, "Interface\\Icons\\Trade_Mining")
     ns.ShowRecipes("Vesp Ash")
     local f = AltsForeverCharacterFrame
-    eq(f.tabs[5].icon.texture, "Interface\\Icons\\Trade_Mining")
-    eq(f.tabs[4].icon.texture, 134400, "no name from the game for Blacksmithing here: the question mark")
+    eq(f.tabs[6].icon.texture, "Interface\\Icons\\Trade_Mining")
+    eq(f.tabs[5].icon.texture, 134400, "no name from the game for Blacksmithing here: the question mark")
     -- The rank bar: the fill played as the game's flipbook (2 columns, 2 rows of 34), shown
     -- through a mask at 120/150; played again only when the skill or profession changes.
     local bar = f.rank

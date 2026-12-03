@@ -5,7 +5,7 @@
 -- owner's idea, 2026-11-25: one window per character instead of a window per thing).
 -- Pages are built the first time they're shown; the lists are worked out by functions
 -- without UI (tested).
-local _, ns = ...
+local ADDON, ns = ...
 if ns.disabled then return end -- another copy of Alts Forever is running (Core.lua)
 local L = ns.L
 
@@ -143,6 +143,49 @@ function ns.ReputationSections(c)
     return out, not any
 end
 
+-- The Currency page (Currency.lua), as the game's Currency tab: sections { name, rows }
+-- under the game's headings in its order, rows by name: { id, name, amount, icon, max,
+-- description }, the name, icon, cap and description from the game (one it can't name:
+-- "#id"). A currency never filed goes under "Other". The second value is true when none is
+-- filed at all (then the page shows no headings).
+local function Readable(v, kind)
+    if not issecretvalue(v) and type(v) == kind then return v end
+end
+
+function ns.CurrencySections(c)
+    local db = ns.db
+    local groups, headings = db.currencyGroups or {}, db.currencyHeadings or {}
+    local C = C_CurrencyInfo
+    local out, byName, any = {}, {}, false
+    for id, amount in pairs(c.currencies or {}) do
+        local d = C and C.GetCurrencyInfo and C.GetCurrencyInfo(id)
+        if type(d) ~= "table" then d = {} end
+        local name = Readable(d.name, "string")
+        local cap = Readable(d.maxQuantity, "number")
+        local desc = Readable(d.description, "string")
+        local row = { id = id, name = name and name ~= "" and name or ("#" .. id), amount = amount,
+            icon = Readable(d.iconFileID, "number") or Readable(d.iconFileID, "string"),
+            max = cap and cap > 0 and cap or nil, description = desc ~= "" and desc or nil }
+        local h = groups[id]
+        local at = math.huge
+        if type(h) == "string" then
+            any, at = true, headings[h] or math.huge
+        else
+            h = L["Other"]
+        end
+        local s = byName[h]
+        if not s then
+            s = { name = h, rows = {}, at = at }
+            byName[h] = s
+            out[#out + 1] = s
+        end
+        s.rows[#s.rows + 1] = row
+    end
+    for _, s in ipairs(out) do sort(s.rows, ByName) end
+    sort(out, BySection)
+    return out, not any
+end
+
 ---------------------------------------------------------------------------
 -- A list of bars under collapsible headings (Skills and Reputation), drawn from a pool of
 -- rows as far as the page allows; the mouse wheel and the page arrows scroll it.
@@ -204,12 +247,23 @@ local function ListRows(list)
         local head = e.head ~= nil
         for _, part in ipairs({ row.headBg, row.headText, row.toggle }) do part:SetShown(head) end
         row.label:SetShown(not head)
-        row.bar:SetShown(not head and not e.none)
+        -- A currency: its amount and icon at the right in place of a bar.
+        local amount = not head and e.count ~= nil
+        row.bar:SetShown(not head and not e.none and not amount)
+        row.count:SetShown(amount)
+        row.icon:SetShown(amount and e.icon ~= nil)
         -- A profession's levelling tick; the name moves right to make room.
         local prof = not head and e.prof ~= nil
         row.check:SetShown(prof)
         if prof then row.check:SetChecked(not e.notLevelling) end
         row.label:SetPoint("LEFT", prof and 34 or 12, 0)
+        -- Its right end: before the bar, or with no bar (a currency) up to the amount (owner's
+        -- screenshot, 2026-12-02: names cut short with the row's middle empty).
+        if amount then
+            row.label:SetPoint("RIGHT", row.count, "LEFT", -8, 0)
+        else
+            row.label:SetPoint("RIGHT", row, "RIGHT", -BAR_W - 20, 0)
+        end
         row:SetHeight(head and HEAD_H or ROW_H)
         if head then
             row.headText:SetText(e.head)
@@ -230,7 +284,13 @@ local function ListRows(list)
         else
             row.label:SetText(e.label)
             if e.grey then row.label:SetTextColor(0.5, 0.5, 0.5) else row.label:SetTextColor(1, 1, 1) end
-            if not e.none then FillBar(row.bar, e) end
+            if amount then
+                row.count:SetText(e.count)
+                if e.grey then row.count:SetTextColor(0.5, 0.5, 0.5) else row.count:SetTextColor(1, 1, 1) end
+                if e.icon then row.icon:SetTexture(e.icon) end
+            elseif not e.none then
+                FillBar(row.bar, e)
+            end
         end
         row:Show()
     end
@@ -387,6 +447,15 @@ local function MakeRow(list)
         bar.text:SetPoint("CENTER")
     end
     row.bar = bar
+    -- A currency's amount and icon at the right end, as the game's Currency tab has them.
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(16, 16)
+    row.icon:SetPoint("RIGHT", row, "RIGHT", -12, 0)
+    row.icon:Hide()
+    row.count = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.count:SetPoint("RIGHT", row.icon, "LEFT", -8, 0)
+    row.count:SetJustifyH("RIGHT")
+    row.count:Hide()
     local check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
     check:SetSize(22, 22)
     check:SetPoint("LEFT", row, "LEFT", 8, 0)
@@ -402,7 +471,7 @@ local function MakeRow(list)
     row:SetScript("OnClick", RowClick)
     row:SetScript("OnEnter", RowEnter)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    for _, fs in ipairs({ row.headText, row.label, bar.text }) do ns.SkinText(fs) end
+    for _, fs in ipairs({ row.headText, row.label, bar.text, row.count }) do ns.SkinText(fs) end
     if flat then row.headText:SetTextColor(1, 1, 1) end
     -- EllesmereUI's look: its font as it sets it, no outline, as on its own bars (owner's
     -- screenshot, 2026-12-02: ours read heavier beside them).
@@ -410,7 +479,21 @@ local function MakeRow(list)
     return row
 end
 
+-- The game's look: the game's copper behind a page, as its own character window has
+-- (owner 2026-12-02). From `top`: the Character page's starts under the window's stone
+-- strip, as the game's Character tab has one (PaperDollFrame.xml TopBackgroundStripHost);
+-- its Reputation and Currency tabs have none, their copper running up to the title bar
+-- (CharacterFrame.xml LeftPaneHost at y -20; owner's screenshots, 2026-12-02).
+local LIST_TOP, SHEET_TOP = -21, -58
+
+local function MakeCopper(page, top)
+    if ns.SkinGameLook() then page.copper = ns.CopperBackground(page, 4, top, -4, 4) end
+end
+
+local SCROLL_LINE = "UI-Character-Info-ScrollLine-Long" -- the game's lines across a list's ends
+
 local function MakeList(page)
+    MakeCopper(page, LIST_TOP)
     local list = CreateFrame("Frame", nil, page)
     list:SetPoint("TOPLEFT", page, "TOPLEFT", 16, TOP)
     list:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -28, 14)
@@ -433,6 +516,16 @@ local function MakeList(page)
     list.down = ns.PageButton(page, false, function() Scroll(list, list.perPage - 2) end)
     list.down:SetSize(16, 16)
     list.down:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -8, 14)
+    -- The game's look: its line across the top and bottom of the list, as on its Reputation tab.
+    if page.copper and HasAtlas(SCROLL_LINE) then
+        list.lines = {}
+        for i, at in ipairs({ "TOP", "BOTTOM" }) do
+            local line = page:CreateTexture(nil, "OVERLAY")
+            line:SetAtlas(SCROLL_LINE, true)
+            line:SetPoint("CENTER", list, at, 0, 0)
+            list.lines[i] = line
+        end
+    end
     list.empty = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     list.empty:SetPoint("CENTER", page, "CENTER", 0, 20)
     list.empty:SetWidth(PageWidth() - 60)
@@ -447,6 +540,8 @@ local function SetEntries(list, entries, emptyText, keepOffset)
     local h = list:GetParent():GetParent():GetHeight()
     if type(h) ~= "number" or issecretvalue(h) or h <= 0 then h = HEIGHT end
     list.perPage = max(5, min(MAX_ROWS, floor((h - 64 - 14) / (ROW_H + GAP))))
+    local copper = list:GetParent().copper
+    if copper then copper.Fit() end
     list.entries = entries
     if not keepOffset then list.offset = 0 end
     list.empty:SetText(emptyText or "")
@@ -533,6 +628,37 @@ local function FillReputation(page, key, c)
         end
     end
     SetEntries(page.list, entries, L["%s has no reputation recorded yet."]:format(c.name or key), page.key == key)
+    page.key = key
+end
+
+---------------------------------------------------------------------------
+-- Currency
+---------------------------------------------------------------------------
+local function Amount(n)
+    if type(BreakUpLargeNumbers) == "function" then return BreakUpLargeNumbers(n) end
+    return tostring(n)
+end
+
+local function CurrencyTip(tt, e)
+    local r = e.row
+    tt:AddLine(r.name, 1, 1, 1)
+    tt:AddLine(e.count, 1, 1, 1)
+    if r.max then tt:AddLine(L["Maximum: %s"]:format(Amount(r.max)), 1, 0.82, 0) end
+    if r.description then tt:AddLine(r.description, 1, 0.82, 0, true) end
+end
+
+local function FillCurrency(page, key, c)
+    local entries = {}
+    local sections, flat = ns.CurrencySections(c)
+    for _, s in ipairs(sections) do
+        if not flat then entries[#entries + 1] = { head = s.name } end
+        for _, r in ipairs(s.rows) do
+            -- None of it: grey, as the game's tab shows it.
+            entries[#entries + 1] = { label = r.name, row = r, tip = CurrencyTip, count = Amount(r.amount),
+                icon = r.icon, grey = r.amount == 0 }
+        end
+    end
+    SetEntries(page.list, entries, L["%s has no currencies recorded yet."]:format(c.name or key), page.key == key)
     page.key = key
 end
 
@@ -721,7 +847,47 @@ local function MakeSlot(page, slot, x, y, side)
     page.slots[slot] = b
 end
 
+local FADE_MASK = "Interface\\AddOns\\" .. ADDON .. "\\media\\fade.tga"
+
+-- The game's look: the class's own backdrop behind the facts, as the game draws behind its
+-- stats (UI-Character-Info-<CLASS>-BG, CharacterFrame.lua; owner 2026-12-02), above the copper.
+-- The class backdrop's strength (base) and its added copy's (lift: how much the emblem is
+-- raised), in the game's look and in EllesmereUI's.
+local CLASS_GAME = { base = 0.9, lift = 0.15 } -- between 0.85 alone (faint) and 1 + 0.35 (too light)
+local CLASS_FLAT = { base = 0.55, lift = 0.25 }
+
+-- EllesmereUI's look: the art in its window background's tones. On its Custom Color
+-- background, that colour's hue at the art's own brightness (a dark colour alone would
+-- darken it away), and as see-through as the background, so it never sits on a see-through
+-- window as a dark patch (owner 2026-12-02). Its own background: grey, as set.
+local function FlatTone(art)
+    local r, g, b, a = 1, 1, 1, 1
+    local cr, cg, cb, ca = ns.SkinCustomBackground()
+    if cr then
+        local most = max(cr, cg, cb)
+        if most > 0.05 then r, g, b = cr / most, cg / most, cb / most end
+        a = ca
+    end
+    art:SetVertexColor(r, g, b)
+    art:SetAlpha(CLASS_FLAT.base * a)
+    if art.glow then
+        art.glow:SetVertexColor(r, g, b)
+        art.glow:SetAlpha(CLASS_FLAT.lift * a)
+    end
+end
+
+local function ClassArt(page, c)
+    local art = page.classArt
+    if not art then return end
+    local class = type(c.class) == "string" and c.class or nil
+    local atlas = class and ("UI-Character-Info-" .. class .. "-BG")
+    ns.GameArt(art, atlas, art.w, art.h)
+    if art.glow then ns.GameArt(art.glow, atlas, art.w, art.h) end
+    if Flat() then FlatTone(art) end
+end
+
 local function BuildCharacter(page)
+    MakeCopper(page, SHEET_TOP)
     page.slots = {}
     local top, width = TOP - 6, PageWidth()
     for i, slot in ipairs(LEFT) do MakeSlot(page, slot, 16, top - (i - 1) * SLOT_GAP, "left") end
@@ -736,6 +902,45 @@ local function BuildCharacter(page)
     -- short rather than running into the label or the gear names; hovering shows it whole.
     local left = 16 + SLOT + ns.SheetAnvilGap() + 18 + 8 -- past the slot and its anvil
     local right = width - left
+    -- The game's look, and EllesmereUI's (owner, 2026-12-02): not ElvUI's.
+    if page.copper or Flat() then
+        -- Between the slot columns, from the top row down to the weapons.
+        local art = page:CreateTexture(nil, "BACKGROUND", nil, 3)
+        local x1, y1, x2, y2 = left - 12, top + 4, right + 12, top - 8 * SLOT_GAP + 6
+        art:SetPoint("TOPLEFT", page, "TOPLEFT", x1, y1)
+        art:SetPoint("BOTTOMRIGHT", page, "TOPLEFT", x2, y2)
+        art.w, art.h = x2 - x1, y1 - y2
+        -- Faded out towards its edges by our own mask, so it blends into the copper rather than
+        -- sitting on it as a box (owner, 2026-12-02: at half alpha all over it all but went).
+        if page.CreateMaskTexture and art.AddMaskTexture then
+            local mask = page:CreateMaskTexture()
+            mask:SetTexture(FADE_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(art)
+            art:AddMaskTexture(mask)
+            page.classMask = mask
+        end
+        -- A second copy added over it (ADD) lifts the class emblem, its light parts, while its
+        -- dark ground barely changes, under the same fade (owner 2026-12-02: the emblem to
+        -- stand out, still blended).
+        local glow = page:CreateTexture(nil, "BACKGROUND", nil, 4)
+        glow:SetPoint("TOPLEFT", page, "TOPLEFT", x1, y1)
+        glow:SetPoint("BOTTOMRIGHT", page, "TOPLEFT", x2, y2)
+        glow:SetBlendMode("ADD")
+        if page.classMask and glow.AddMaskTexture then glow:AddMaskTexture(page.classMask) end
+        glow:Hide()
+        art.glow = glow
+        -- EllesmereUI's look is greys and black: there both are greyed and fainter, a texture
+        -- in its tones rather than a brown picture on it (owner's screenshots, 2026-12-02).
+        local look = Flat() and CLASS_FLAT or CLASS_GAME
+        art:SetAlpha(look.base)
+        glow:SetAlpha(look.lift)
+        if Flat() then
+            art:SetDesaturated(true)
+            glow:SetDesaturated(true)
+        end
+        art:Hide()
+        page.classArt = art
+    end
     -- EllesmereUI's look: the equipped item level large at the top, as its sheet's ("49.81",
     -- size 18, its purple; owner 2026-12-02); the eye hides it with the slots' levels, and
     -- the facts start under it, without their own Item level line.
@@ -836,6 +1041,8 @@ local function FillCharacter(page, key, c)
     end
     local gear = c.gear
     local lists = CraftLists(key, c)
+    if page.copper then page.copper.Fit() end
+    ClassArt(page, c)
     page.empty:SetShown(not gear)
     for slot, b in pairs(page.slots) do
         local link = gear and gear[slot]
@@ -899,4 +1106,8 @@ ns.SHEETS = {
     { id = "skills", label = L["Skills"], icon = function() return "Interface\\Icons\\INV_Sword_04" end,
         title = function() return L["Skills"] end,
         build = function(page) MakeList(page) end, fill = FillSkills },
+    -- After Skills (owner, 2026-12-02); the game's own Currency tab icon.
+    { id = "currency", label = L["Currency"], icon = function() return "Interface\\Icons\\INV_SideTab_Currency_c60" end,
+        title = function() return L["Currency"] end,
+        build = function(page) MakeList(page) end, fill = FillCurrency },
 }

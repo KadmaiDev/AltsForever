@@ -1012,6 +1012,87 @@ test("hidden columns are kept between sessions; the window never gets too narrow
     for i = 1, 22 do eq(overviewRows()[1].cells[i].shown, true, "cell " .. i) end
 end)
 
+test("the grip widens the overview: every column with text gets its share, kept between sessions; double-click undoes it", function()
+    sortStart()
+    local f = AltsForeverFrame
+    local full = f.width
+    local row = overviewRows()[2]
+    local function widths()
+        local w = {}
+        for i, fs in ipairs(row.cells) do w[i] = fs.width end
+        return w, row.pct.width, row.cells[16].point[4]
+    end
+    local before, pct, bagsX = widths()
+    local grip = f.grip
+    eq(grip.smartNavigationIgnored, true, "mouse only")
+    grip.scripts.OnEnter(grip)
+    assert(GameTooltip.lines[1][1]:find("Drag to widen the columns.", 1, true))
+
+    -- Dragging: laid out again as the window widens, the window left at the drag's width.
+    grip.scripts.OnMouseDown(grip, "LeftButton")
+    eq(f.resizeBounds[1], full, "never narrower than its usual width")
+    f:SetWidth(full + 200)
+    f.scripts.OnSizeChanged(f, full + 200, f:GetHeight())
+    eq(f.width, full + 200)
+    local after, pct2, bagsX2 = widths()
+    local added = pct2 - pct
+    for i = 1, 22 do
+        if i ~= 2 then added = added + (after[i] - before[i]) end
+    end
+    eq(added, 200, "all of it shared out")
+    eq(after[2], 18, "the level keeps its narrow cell; its percentage gets the Level column's share")
+    eq(after[8], before[8], "profession icons stay their size")
+    eq(after[1] - before[1], 27, "the Character column its share: 200 x 180 of the 1296 shared")
+    eq(after[20] - before[20], 21, "Zone its share")
+    assert(bagsX2 > bagsX, "the columns after move along")
+    eq(f.sorts.name.width, 180 + 27 - 2, "the title's button too")
+    eq(row.spaces[1].width, after[16] + 8 - 2, "and the bag space buttons")
+    grip.scripts.OnMouseUp(grip)
+    eq(AltsForeverDB.overviewExtra, 200)
+    eq(f.width, full + 200)
+
+    -- Hiding a column keeps the room added; the rest share it.
+    columnsMenu("Gold").setSelected()
+    eq(f.width, full - 70 + 200)
+    columnsMenu("Gold").setSelected()
+    eq(f.width, full + 200)
+
+    -- Kept between sessions.
+    local _, ns = sortStart(AltsForeverDB)
+    f, grip = AltsForeverFrame, AltsForeverFrame.grip
+    eq(f.width, full + 200)
+    eq(overviewRows()[2].cells[1].width, 180 + 27 - 8)
+
+    -- Dragged narrower than usual: back to the usual width, nothing kept.
+    grip.scripts.OnMouseDown(grip, "LeftButton")
+    f:SetWidth(full - 50)
+    f.scripts.OnSizeChanged(f, full - 50, f:GetHeight())
+    grip.scripts.OnMouseUp(grip)
+    eq(AltsForeverDB.overviewExtra, nil)
+    eq(f.width, full)
+    eq(overviewRows()[2].cells[1].width, 172)
+
+    -- A right-button press doesn't start a drag; double-click puts it back.
+    grip.scripts.OnMouseDown(grip, "RightButton")
+    grip.scripts.OnMouseUp(grip)
+    eq(AltsForeverDB.overviewExtra, nil)
+    AltsForeverDB.overviewExtra = 90
+    ns.SetColumnShown("gold", true) -- laid out again
+    eq(f.width, full + 90)
+    grip.scripts.OnDoubleClick(grip)
+    eq(AltsForeverDB.overviewExtra, nil)
+    eq(f.width, full)
+    eq(overviewRows()[2].cells[1].width, 172)
+
+    -- Nonsense saved: the usual width.
+    for _, bad in ipairs({ -40, 0 / 0, "wide" }) do
+        local saved = AltsForeverDB
+        saved.overviewExtra = bad
+        sortStart(saved)
+        eq(AltsForeverFrame.width, full, tostring(bad))
+    end
+end)
+
 test("damaged hidden columns hide nothing; the Character column can't be hidden", function()
     for _, bad in ipairs({ "gold", { gold = "yes", name = true, [3] = true } }) do
         local saved = overviewAlts()

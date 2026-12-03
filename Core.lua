@@ -247,7 +247,7 @@ local CHAR_FIELDS = {
     layout = "table", profs = "table", profMax = "table", recipes = "table", crafts = "table",
     reps = "table", duraSlots = "table", saves = "table", saveKills = "table",
     account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table",
-    skills = "table", notLevelling = "table", notLevellingAt = "number",
+    skills = "table", notLevelling = "table", notLevellingAt = "number", currencies = "table",
 }
 local DB_FIELDS = {
     icons = "table", goldDays = "table", goldDaysBy = "table", factions = "table",
@@ -258,12 +258,13 @@ local DB_FIELDS = {
     account = "string", tooltipsOff = "boolean", countsOff = "boolean", craftTipsOff = "boolean",
     canCraftOff = "boolean", recipeTipsOff = "boolean",
     cratesOff = "boolean", totalOff = "boolean", tipShift = "table", goldTipOff = "boolean", barsOff = "boolean", recipeCategories = "table", profArt = "table",
-    inspectAnvilsOff = "boolean", sheetLevelsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean",
+    inspectAnvilsOff = "boolean", sheetLevelsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean", overviewExtra = "number",
     windows = "table", pinned = "table", hiddenColumns = "table",
     cooldownsSeen = "number", cooldownNoticeOff = "boolean",
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
+    currencyGroups = "table", currencyHeadings = "table",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -350,6 +351,7 @@ local function RepairChar(c)
     if c.gear then KeepOnly(c.gear, "number", "string") end
     if c.duraSlots then KeepOnly(c.duraSlots, "number", "number") end
     if c.reps then KeepOnly(c.reps, "number", "number") end
+    if c.currencies then KeepOnly(c.currencies, "number", "number") end
     if c.profs then KeepOnly(c.profs, "string", "number") end
     if c.profMax then KeepOnly(c.profMax, "string", "number") end
     if c.recipes then KeepOnly(c.recipes, "string", "table") end
@@ -424,6 +426,8 @@ local function Repair(saved)
     if saved.factionGroups then KeepOnly(saved.factionGroups, "number", "number") end
     if saved.factionHeadings then KeepOnly(saved.factionHeadings, "number", "number") end
     if saved.setSteps then KeepOnly(saved.setSteps, "string", "string") end -- Upgrades.lua
+    if saved.currencyGroups then KeepOnly(saved.currencyGroups, "number", "string") end -- Currency.lua
+    if saved.currencyHeadings then KeepOnly(saved.currencyHeadings, "string", "number") end
     if saved.goldDaysBy then
         KeepOnly(saved.goldDaysBy, "string", "table")
         for _, days in pairs(saved.goldDaysBy) do KeepOnly(days, "number", "number") end
@@ -832,6 +836,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.StartUpgrades()
     ns.StartFlyout()
     ns.StartReputation()
+    ns.StartCurrency()
     ns.StartLockouts()
     ns.StartSync()
     ns.StartOptions()
@@ -1169,7 +1174,7 @@ function commands.stats()
 end
 
 function commands.icons()
-    if not ns.OpenSettings() then ns.OpenIconPicker("bags") end
+    if not ns.OpenSettings("tooltips") then ns.OpenIconPicker("bags") end
 end
 
 -- /af search [text], /af find [text] or /afs: the search window (Search.lua). /af find

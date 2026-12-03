@@ -123,5 +123,9 @@ test("the Options page lists each place's icon, and Change... opens the picker f
     eq(f.icons.mail.text, "Mail:  Mail 23", "updates straight away")
     SlashCmdList.ALTSFOREVER("icons")
     for _, fn in ipairs(wow.timers) do fn() end
-    eq(wow.settingsOpened, 77, "/af icons opens this page")
+    eq(wow.settingsOpened, wow.subSettings[1]:GetID(), "/af icons opens the Tooltips page, where the icons are")
+    eq(wow.subSettings[1].name, "Tooltips")
+    local onPage
+    for _, r in ipairs(AltsForeverOptionsTooltips.regions or {}) do onPage = onPage or r == f.icons.mail end
+    assert(onPage, "on the Tooltips page")
 end)
