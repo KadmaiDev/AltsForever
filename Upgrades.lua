@@ -233,11 +233,11 @@ for _, cls in pairs(CLASSES) do
 end
 
 -- Spell damage of one school, as a share of plain spell damage, by class and talent tree
--- ([0] = under 10 talent points: about the trees' average; also a healing or feral tree's
+-- ([0] = no talent spec yet: about the trees' average; also a healing or feral tree's
 -- character the player set to a damage or tank role, peer review 2026-11-19). From Pawn 2.14's Forever
 -- weights (HawsJon), 2026-11-19. Applied as the role's spell damage weight times the share,
 -- so a role that doesn't value spell damage gets nothing, and healers never do (it doesn't
--- heal). Priests under 10 points smite as much as they shadow bolt.
+-- heal). Priests with no spec yet smite as much as they shadow bolt.
 local SCHOOLS = {
     MAGE = { [0] = { arcane = 0.4, fire = 0.4, frost = 0.45 },
         { arcane = 0.95, fire = 0.1, frost = 0.1 }, { fire = 0.95, frost = 0.3, arcane = 0.15 },
