@@ -119,9 +119,29 @@ function ns.InspectSpec()
     return SpecOf(consts and Plain(consts.INSPECT_TRAIT_CONFIG_ID) or -1)
 end
 
+-- The class talents in use: the active spec group's config, as Forever's talent window
+-- finds it (Blizzard_PlayerSpells Camelot ClassTalentsFrame: GetActiveSpecGroup, then
+-- GetCombatConfigIDForSpecGroup). With dual spec there is a config per group, and the
+-- first of GetConfigsByType's list is not always the one in use: until 1.16.1 we read
+-- only that, so a druid switched to Restoration stayed Feral (a player's report,
+-- 2026-12-07). Falls back to the first config if the game can't say.
+local function ActiveCombatConfig()
+    local SI = C_SpecializationInfo
+    if SI and SI.GetActiveSpecGroup and SI.GetCombatConfigIDForSpecGroup then
+        local ok, group = pcall(SI.GetActiveSpecGroup)
+        group = ok and Plain(group)
+        if type(group) == "number" then
+            local found, config = pcall(SI.GetCombatConfigIDForSpecGroup, group)
+            config = found and Plain(config)
+            if type(config) == "number" then return config end
+        end
+    end
+    return Config(ConfigType("CamelotCombat", CLASS_CONFIG))
+end
+
 -- c.spec = the tab with most points (1-3), or nil. Left alone if talents can't be read.
 function ns.ScanTalents(c)
-    local config = Config(ConfigType("CamelotCombat", CLASS_CONFIG))
+    local config = ActiveCombatConfig()
     if not config then return end
     local spec, read = SpecOf(config)
     if not read then return end
@@ -264,6 +284,12 @@ function ns.StartTalents()
         ns.ScanTalents(char)
         Legacy()
     end)
+    -- Switching between dual specs (the talent window's Activate) may fire none of the
+    -- above; any of these means the talents in use may have changed.
+    local function Talents() ns.ScanTalents(char) end
+    ns.On("ACTIVE_TALENT_GROUP_CHANGED", Talents)
+    ns.On("ACTIVE_COMBAT_CONFIG_CHANGED", Talents)
+    ns.On("PLAYER_TALENT_UPDATE", Talents)
     -- Should fire when Legacy points are earned or spent (not yet seen in game).
     ns.On("TRAIT_TREE_CURRENCY_INFO_UPDATED", Legacy)
 end

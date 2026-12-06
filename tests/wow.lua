@@ -21,6 +21,7 @@ local KNOWN_EVENTS = {
     SKILL_LINES_CHANGED = true, TRADE_SKILL_SHOW = true, TRADE_SKILL_LIST_UPDATE = true,
     TRADE_SKILL_DATA_SOURCE_CHANGED = true, TRADE_SKILL_CLOSE = true, NEW_RECIPE_LEARNED = true,
     TIME_PLAYED_MSG = true, UNIT_NAME_UPDATE = true, UPDATE_FACTION = true, CURRENCY_DISPLAY_UPDATE = true,
+    ACTIVE_TALENT_GROUP_CHANGED = true, ACTIVE_COMBAT_CONFIG_CHANGED = true, PLAYER_TALENT_UPDATE = true,
     TRAIT_CONFIG_UPDATED = true, TRAIT_TREE_CURRENCY_INFO_UPDATED = true, GET_ITEM_INFO_RECEIVED = true,
     UPDATE_INSTANCE_INFO = true, ENCOUNTER_END = true, BOSS_KILL = true, CHAT_MSG_ADDON = true, CHAT_MSG_SYSTEM = true,
     PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, MODIFIER_STATE_CHANGED = true, UNIT_SPELLCAST_SUCCEEDED = true,
@@ -48,6 +49,7 @@ function M.load(files)
     -- Talents (class tree nodes as { posX, rank }) and Legacy ranks by node; nil = none.
     -- legacyPoints = { unspent, spent } as the Legacy trees' shared currency reports them.
     M.talents, M.legacy, M.legacyPoints = nil, nil, nil
+    M.talents2, M.specGroup = nil, nil
     ITEM_QUALITY_COLORS = { [2] = { r = 0.1, g = 1, b = 0.1 }, [3] = { r = 0, g = 0.44, b = 0.87 } }
     -- The open profession window: which profession, and every recipe in it. A recipe
     -- is { name, learned, prof?, item? (what the schematic says it makes), link?,
@@ -156,17 +158,26 @@ function M.load(files)
     INVTYPE_SHOULDER = "Shoulder"
     INVTYPE_CLOAK, INVTYPE_WEAPON, INVTYPE_2HWEAPON, INVTYPE_SHIELD = "Back", "One-Hand", "Two-Hand", "Off Hand"
     INVTYPE_RANGED, INVTYPE_WEAPONOFFHAND = "Ranged", "Off Hand"
+    -- Dual spec: spec group 1 uses config 101 (M.talents), group 2 config 102
+    -- (M.talents2, same tree); M.specGroup is the group in use (nil = 1).
+    C_SpecializationInfo = {
+        GetActiveSpecGroup = function() return M.specGroup or 1 end,
+        GetCombatConfigIDForSpecGroup = function(group)
+            if group == 1 and M.talents then return 101 end
+            if group == 2 and M.talents2 then return 102 end
+        end,
+    }
     -- The trait system: class talents are config 101 (one tree), Legacy config 201.
     C_Traits = {
         GetConfigsByType = function(kind)
-            if kind == 4 and M.talents then return { 101 } end
+            if kind == 4 and M.talents then return M.talents2 and { 101, 102 } or { 101 } end
             if kind == 3 and M.legacy then return { 201 } end
             return {}
         end,
         GetConfigInfo = function(config)
             -- Legacy has four trees, and the first (1118) reports no points currency; the
             -- other three do (checked in game 2026-10-12).
-            return config == 101 and { ID = 101, name = "Class", treeIDs = { 1091 } }
+            return (config == 101 or config == 102) and { ID = config, name = "Class", treeIDs = { 1091 } }
                 or { ID = config, treeIDs = { 1118, 1187, 1188, 1189 } }
         end,
         GetTreeNodes = function()
@@ -175,8 +186,8 @@ function M.load(files)
             return ids
         end,
         GetNodeInfo = function(config, node)
-            if config == 101 then
-                local n = M.talents[node]
+            if config == 101 or config == 102 then
+                local n = (config == 102 and M.talents2 or M.talents)[node]
                 return { ID = node, posX = n[1], currentRank = n[2] }
             end
             local rank = M.legacy and M.legacy[node]
