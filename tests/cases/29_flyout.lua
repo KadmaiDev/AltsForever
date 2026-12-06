@@ -473,11 +473,11 @@ test("an inspected player's spec comes from the inspect config's points per tab"
     local ns, _, _, their = inspectStart()
     eq(select(2, ns.InspectSpec()), true)
     eq(ns.InspectSpec(), 3)
-    their.talents = { { 0, 7 }, { 3000, 2 }, { 6000, 0 } }
-    eq(ns.InspectSpec(), nil, "under 10 points: no spec yet")
+    their.talents = { { 0, 0 }, { 3000, 0 }, { 6000, 0 } }
+    eq(ns.InspectSpec(), nil, "no points: no spec yet")
     eq(select(2, ns.InspectSpec()), true, "but read")
-    their.talents = { { 0, 11 }, { 3000, 2 }, { 6000, 0 } }
-    eq(ns.InspectSpec(), 1)
+    their.talents = { { 0, 7 }, { 3000, 2 }, { 6000, 0 } }
+    eq(ns.InspectSpec(), 1, "a few points are enough")
     their.valid = false
     eq(select(2, ns.InspectSpec()), false, "not in yet")
     C_Traits.HasValidInspectData = nil

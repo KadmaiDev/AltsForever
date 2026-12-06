@@ -480,7 +480,9 @@ test("talent tabs are the groups of columns; the stray far column counts as the 
     eq(ns.SpecFromPoints(points), 1)
     nodes[#nodes] = { 102800, 3 } -- Lightning Reflexes
     eq(ns.TabPoints(nodes)[3], 3)
-    eq(ns.SpecFromPoints({ 5, 4, 0 }), nil, "under 10 points")
+    eq(ns.SpecFromPoints({ 0, 0, 0 }), nil, "no points spent")
+    eq(ns.SpecFromPoints({ 0, 0, 6 }), 3, "from the first points: a level 15 druid in Restoration is a healer")
+    eq(ns.SpecFromPoints({ 1, 0, 0 }), 1)
     eq(ns.SpecFromPoints({ 8, 8, 0 }), nil, "a tie")
     eq(ns.SpecFromPoints({ 2, 9, 1 }), 2)
 end)
@@ -494,6 +496,18 @@ test("the spec is read on entering the world and again when talents change", fun
     wow.talents[3] = { 5020, 12 }
     wow.fire("TRAIT_CONFIG_UPDATED", 101)
     eq(ns.char.spec, 2)
+end)
+
+test("a low-level druid with a few Restoration points is judged as a healer, not Feral", function()
+    local ns = wow.load(FILES)
+    wow.player.class = "DRUID"
+    -- Balance, Feral and Restoration columns; 6 points, all in Restoration (about level 15).
+    wow.talents = { { 1020, 0 }, { 5020, 0 }, { 9080, 4 }, { 9680, 2 } }
+    wow.login(nil)
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(ns.char.spec, 3)
+    eq(ns.AutoRole(ns.char), "healer")
+    eq(ns.RoleOf(ns.char), "healer")
 end)
 
 test("gear that isn't loaded yet is asked for; the alt shows once it arrives", function()

@@ -25,7 +25,6 @@ local issecretvalue = issecretvalue or function() return false end
 
 local CLASS_CONFIG, LEGACY_CONFIG = 4, 3
 local TAB_GAP = 1500   -- a jump in posX bigger than this starts the next tab
-local MIN_POINTS = 10  -- fewer talent points than this: no spec yet
 -- Legacy's Well Rested (Adventure tree, 5 ranks): its trait node (tree 1188, spell
 -- 1225478; checked in game 2026-10-05).
 ns.WELL_RESTED_NODE = 110301
@@ -71,7 +70,9 @@ function ns.TabPoints(nodes)
     return points
 end
 
--- The tab with the most points, or nil below MIN_POINTS or on a tie for the most.
+-- The tab with the most points, or nil with none spent or on a tie for the most. From the
+-- first point: until 1.16.0 it waited for 10, so a level 15 druid with 6 points in
+-- Restoration was still judged as Feral, the class default (a player's report, 2026-12-05).
 function ns.SpecFromPoints(points)
     local best, total, tie = 1, 0, false
     for t = 1, 3 do
@@ -81,7 +82,7 @@ function ns.SpecFromPoints(points)
             elseif points[t] == points[best] then tie = true end
         end
     end
-    if total < MIN_POINTS or tie then return nil end
+    if total == 0 or tie then return nil end
     return best
 end
 
