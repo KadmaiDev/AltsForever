@@ -1,3 +1,7 @@
+## Alts Forever 1.16.1
+
+- **Upgrades follow your talents from the first point:** a character's upgrade suggestions now go by the talent tree they've put most points in from their very first point, instead of waiting for 10. A low-level Restoration druid was being offered Feral gear until the role was set to Healer by hand; the same goes for healing shamans and priests, protection paladins and warriors, and the other trees. With no points spent, or the same number in two trees, the class's usual role is used as before. Thanks to the player who reported it.
+
 ## Alts Forever 1.16.0
 
 - **Currency tab:** the character window has a Currency page after Skills, listing each character's currencies under the game's own headings with their amounts and icons, as the game's Currency tab does. Hover one for its description and maximum. One you've moved to Unused in the game stays under its own heading. A character's currencies are read the next time you log in on them.
