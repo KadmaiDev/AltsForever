@@ -49,7 +49,7 @@ function M.load(files)
     -- Talents (class tree nodes as { posX, rank }) and Legacy ranks by node; nil = none.
     -- legacyPoints = { unspent, spent } as the Legacy trees' shared currency reports them.
     M.talents, M.legacy, M.legacyPoints = nil, nil, nil
-    M.talents2, M.specGroup = nil, nil
+    M.talents2, M.specGroup, M.specDisplay = nil, nil, nil
     ITEM_QUALITY_COLORS = { [2] = { r = 0.1, g = 1, b = 0.1 }, [3] = { r = 0, g = 0.44, b = 0.87 } }
     -- The open profession window: which profession, and every recipe in it. A recipe
     -- is { name, learned, prof?, item? (what the schematic says it makes), link?,
@@ -160,6 +160,8 @@ function M.load(files)
     INVTYPE_RANGED, INVTYPE_WEAPONOFFHAND = "Ranged", "Off Hand"
     -- Dual spec: spec group 1 uses config 101 (M.talents), group 2 config 102
     -- (M.talents2, same tree); M.specGroup is the group in use (nil = 1).
+    -- 2 with dual spec unlocked (talents2 set), else 1.
+    GetNumSpecGroups = function() return M.talents2 and 2 or 1 end
     C_SpecializationInfo = {
         GetActiveSpecGroup = function() return M.specGroup or 1 end,
         GetCombatConfigIDForSpecGroup = function(group)
@@ -188,11 +190,20 @@ function M.load(files)
         GetNodeInfo = function(config, node)
             if config == 101 or config == 102 then
                 local n = (config == 102 and M.talents2 or M.talents)[node]
-                return { ID = node, posX = n[1], currentRank = n[2] }
+                -- A third value: the talent's group (its tab's header, M.specDisplay).
+                return { ID = node, posX = n[1], currentRank = n[2], groupIDs = n[3] and { n[3] } or {} }
             end
             local rank = M.legacy and M.legacy[node]
             if rank then return { ID = node, currentRank = rank } end
             return { ID = 0, currentRank = 0 }
+        end,
+        -- Each tab's header: M.specDisplay = { { groupID, orderIndex, displayName, icon } }.
+        GetGroupDisplayInfoByTreeID = function()
+            local out = {}
+            for i, d in ipairs(M.specDisplay or {}) do
+                out[i] = { groupID = d[1], treeID = 1091, orderIndex = d[2], displayName = d[3], icon = d[4] }
+            end
+            return out
         end,
         -- The three Legacy trees share one currency (4225, cap 16), checked in game.
         GetTreeCurrencyInfo = function(config, tree)
