@@ -613,8 +613,9 @@ function ns.Hidden(c) return ns.CharHidden(c) or (not ns.db.otherRulesets and ns
 
 -- Characters the player hid (db.hiddenChars, by full name; a player's request 2026-12-07:
 -- alts they still log in on but don't need to track). Still recorded when played, but left
--- out of the overview and every list built from its order (bags menu, search, export, the
--- mail list), tooltips, gold totals and reminders. The character you're on always shows.
+-- out of the overview and every list built from its order (bags menu, search, export),
+-- tooltips, gold totals and reminders; the mail Alts list keeps them, last (Mail.lua). The
+-- character you're on always shows.
 function ns.CharHidden(c)
     local hidden = ns.db.hiddenChars
     return hidden ~= nil and c ~= ns.char and c.name ~= nil and hidden[c.name] == true

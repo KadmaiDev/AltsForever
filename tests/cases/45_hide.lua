@@ -43,7 +43,7 @@ test("a hidden character leaves the overview, tooltips, gold, search and the mai
     local tt = wow.tooltip()
     ns.AddMoneyLines(tt)
     for _, l in ipairs(tt.lines) do assert(not tostring(l[1]):find("Tarn"), "gold tooltip: " .. tostring(l[1])) end
-    -- Every list built from the overview's order: search's character filter, the mail list.
+    -- Every list built from the overview's order: search's character filter, export.
     for _, key in ipairs(ns.OverviewOrder()) do assert(key ~= "Tarn Moon", "in the overview's order") end
     eq(ns.Hidden(AltsForeverDB.chars["Tarn Moon"]), true)
     -- Back from the cog menu: the only place it says to look.
@@ -59,6 +59,14 @@ test("a hidden character leaves the overview, tooltips, gold, search and the mai
     ns.SetCharHidden("Tarn Moon", true)
     eq(wow.printed[#wow.printed]:find("/af unhide", 1, true), nil, "the short line the second time")
     eq(AltsForeverDB.hideHintSeen, true)
+end)
+
+test("the mail Alts list keeps hidden characters, last, under their own heading", function()
+    local ns = hideStart()
+    ns.SetCharHidden("Tarn Moon", true)
+    local keys = {}
+    for _, e in ipairs(ns.SendToAltEntries()) do keys[#keys + 1] = e.key .. (e.hidden and "*" or "") end
+    eq(table.concat(keys, ", "), "Old Timer, Tarn Moon*")
 end)
 
 test("with nobody hidden the cog menu's Hidden characters is greyed", function()
