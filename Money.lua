@@ -136,7 +136,7 @@ function ns.AddMoneyLines(tt)
     local away = 0
     if ns.OtherGoldCounted() then
         for key, c in pairs(chars) do
-            if key ~= ns.charKey and c.money and c.money > 0 and ns.Elsewhere(c) then away = away + c.money end
+            if key ~= ns.charKey and c.money and c.money > 0 and ns.Elsewhere(c) and not ns.CharHidden(c) then away = away + c.money end
         end
     end
     local mine = ns.char.money or 0

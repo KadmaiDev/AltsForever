@@ -64,7 +64,7 @@ end
 function ns.MailWarnings(now, within)
     local list = {}
     for key, c in pairs(ns.db.chars) do
-        if c.mailExpires and c.mailExpires - now < within then list[#list + 1] = key end
+        if c.mailExpires and c.mailExpires - now < within and not ns.CharHidden(c) then list[#list + 1] = key end
     end
     local chars = ns.db.chars
     table.sort(list, function(a, b) return chars[a].mailExpires < chars[b].mailExpires end)
@@ -110,7 +110,10 @@ end
 local LIGHT = "|cffc0c0c0"
 local attached, entries = {}, {}
 
+-- Hidden characters (Core.lua CharHidden) last, after the rest: still yours to mail, as
+-- they're played now and then, but out of the way (owner, 2026-12-07).
 local function ByUse(a, b)
+    if a.hidden ~= b.hidden then return b.hidden end
     if a.n ~= b.n then return a.n > b.n end
     return a.i < b.i
 end
@@ -123,16 +126,19 @@ function ns.SendToAltEntries()
     end
     wipe(entries)
     local chars = ns.db.chars
-    for i, key in ipairs(ns.OverviewOrder()) do
+    local function Add(key, i, hidden)
         local c = chars[key]
         if ns.CanMailTo(key) then
             local n = 0
             for _, id in ipairs(attached) do
                 if ns.CanSkillUpWith(c, id) then n = n + 1 end
             end
-            entries[#entries + 1] = { key = key, n = n, i = i }
+            entries[#entries + 1] = { key = key, n = n, i = i, hidden = hidden }
         end
     end
+    local order = ns.OverviewOrder()
+    for i, key in ipairs(order) do Add(key, i, false) end
+    for i, key in ipairs(ns.HiddenChars()) do Add(key, #order + i, true) end
     table.sort(entries, ByUse)
     return entries
 end
@@ -143,7 +149,12 @@ local function AltsMenu(owner)
         root:CreateTitle(L["Send to"])
         local list = ns.SendToAltEntries()
         if #list == 0 then root:CreateTitle("|cff9d9d9d" .. L["No other characters yet"] .. "|r") end
+        local shelved = false
         for _, e in ipairs(list) do
+            if e.hidden and not shelved then
+                shelved = true
+                root:CreateTitle(L["Hidden characters"])
+            end
             local c = ns.db.chars[e.key]
             local text = ns.ColoredName(e.key, c)
             if e.n > 0 then

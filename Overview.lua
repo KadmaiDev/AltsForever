@@ -497,8 +497,8 @@ function ns.OverviewOrder()
     local name, rev = ns.OverviewSort()
     local by = (name ~= "level" or rev) and SORTS[name] or nil
     for i = #order, 1, -1 do order[i] = nil end
-    for key in pairs(chars) do
-        if by or key ~= ns.charKey then order[#order + 1] = key end
+    for key, c in pairs(chars) do
+        if (by or key ~= ns.charKey) and not ns.CharHidden(c) then order[#order + 1] = key end
     end
     if by then
         local now = time()
@@ -1297,7 +1297,7 @@ function Refresh()
     -- Gold over every character, shown or not: only those you can mail from here, unless
     -- the player counts the rest too.
     for _, c in pairs(chars) do
-        if c.money and (countAll or not ns.Elsewhere(c)) then total = total + c.money end
+        if c.money and not ns.CharHidden(c) and (countAll or not ns.Elsewhere(c)) then total = total + c.money end
     end
     -- Gold and characters per group, for the headings.
     local gold, count = {}, {}
@@ -1376,11 +1376,16 @@ function Refresh()
     for i = #keys + 1, #rows do rows[i]:Hide() end
     for i = nHeads + 1, #heads do heads[i]:Hide() end
     -- With only one character there's nothing to compare yet: say how to add the others.
-    frame.credit:SetText(#keys == 1 and (GREY .. L["Log in on your other characters once to add them here."] .. "|r")
+    local hiddenN = 0
+    for key in pairs(ns.db.hiddenChars or NO_LABELS) do
+        if key ~= ns.charKey and chars[key] then hiddenN = hiddenN + 1 end
+    end
+    frame.credit:SetText(#keys == 1 and hiddenN == 0 and (GREY .. L["Log in on your other characters once to add them here."] .. "|r")
         or L["Alts Forever by Kadmai"])
     -- Gold only from characters you can mail from here, unless the player counts the rest
     -- too; each group's heading has its own.
-    footer:SetText((away > 0 and (GREY .. L["%d on other rulesets or factions hidden"]:format(away) .. "|r     ") or "")
+    footer:SetText((hiddenN > 0 and (GREY .. L["Hidden characters: %d"]:format(hiddenN) .. "|r     ") or "")
+        .. (away > 0 and (GREY .. L["%d on other rulesets or factions hidden"]:format(away) .. "|r     ") or "")
         .. (instances and (instances .. "     ") or "")
         .. L["Total played: %s"]:format(ns.FormatPlayed(played))
         .. "     " .. L["Total gold: %s"]:format(GetCoinTextureString(total)))

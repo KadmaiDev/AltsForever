@@ -406,6 +406,7 @@ function ns.SyncTipShift()
     end
 end
 function ns.TipHidden(c)
+    if ns.CharHidden(c) then return true end
     local db = ns.db
     if db.otherRulesets and (othersHeld or not (db.tipShift and db.tipShift.rulesets == true)) then return false end
     return ns.Elsewhere(c)
