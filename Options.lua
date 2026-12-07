@@ -385,6 +385,8 @@ local SETTINGS = {
         L["Off by default. Only for reading Alts Forever's saved file (AltsForever.lua in your WTF folder) with other programs: it saves the name and quality of every item your characters have when you log out. It adds nothing in the game and uses a little more memory, so leave it off unless you need it. Same as /af itemnames."], section = "extras" },
     { L["Show minimap button"], MinimapSelected, function(on) ns.SetMinimapButton(on) end,
         L["Same as /af minimap. Alts Forever is also in the minimap's addon menu."], section = "windows" },
+    { L["Open the overview when you start playing"], function() return ns.OpenAtLoginOn() end, function(on) ns.SetOpenAtLogin(on) end,
+        L["Off by default. Opens the overview when you log in after the game was closed, or after at least 15 minutes logged out; not on /reload or when you switch to another character. Same as /af atlogin."], section = "windows" },
     { L["Overview: show other rulesets and factions"], OtherCharsSelected, function(on) ns.SetOtherChars(on) end,
         L["The overview lists your characters on other rulesets (Normal, PvP...) and the other faction too, under their own headings. Untick to see only the characters you can mail from here. Same as /af rulesets overview."], section = "worlds" },
     { L["Count other rulesets and factions in gold totals"], OtherGoldSelected, function(on) ns.SetOtherGold(on) end,

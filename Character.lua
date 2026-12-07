@@ -205,16 +205,35 @@ local function SaveSession()
         gold = ns.SessionGold and ns.SessionGold() }
 end
 
+-- "Open the overview when you start playing" (db.openAtLogin, off by default; a player's
+-- request 2026-12-07, who asked for the first login of a play session only): a login that
+-- isn't a reload, with no logout recorded in the last PLAY_GAP seconds by any character of
+-- this saved file (so not a quick switch to another character). No logout recorded at all
+-- (first run, or the game crashed) counts as a new session.
+local PLAY_GAP = 15 * 60
+function ns.OpenAtLoginOn() return ns.db.openAtLogin == true end
+function ns.SetOpenAtLogin(on) ns.db.openAtLogin = on and true or nil end
+
+local function PlayStarted()
+    if not (ns.OpenAtLoginOn() and C_Timer and C_Timer.After) then return end
+    -- A moment after the loading screen, and never into a fight.
+    C_Timer.After(2, function()
+        if ns.OpenAtLoginOn() and not InCombatLockdown() then ns.ToggleOverview(true) end
+    end)
+end
+
 local checkedSession = false
 local function RestoreSession(_, isReloadingUi)
     if checkedSession then return end
     checkedSession = true
     local s = ns.db.session
     ns.db.session = nil
-    if not (s and s.key == ns.charKey and s.start) then return end
+    local since = s and type(s.at) == "number" and time() - s.at or nil
     -- The event's second value says it's a reload; if a client doesn't send it, a
     -- logout under a minute ago counts as one.
-    local reload = isReloadingUi == true or (isReloadingUi == nil and time() - (s.at or 0) < 60)
+    local reload = isReloadingUi == true or (isReloadingUi == nil and since ~= nil and since < 60)
+    if not reload and (since == nil or since >= PLAY_GAP) then PlayStarted() end
+    if not (s and s.key == ns.charKey and s.start) then return end
     if not reload then return end
     sessionStart, sessionXP = s.start, s.xp or 0
     if s.gold and ns.SetSessionGold then ns.SetSessionGold(s.gold) end

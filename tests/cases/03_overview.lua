@@ -1351,3 +1351,44 @@ test("clicking the overview or a window docked to it brings the whole group to t
     wow.fire("GLOBAL_MOUSE_DOWN", "LeftButton")
     eq(counts(), "3 3 0")
 end)
+
+-- A player's request (2026-12-07): the overview opening by itself, on the first login of a
+-- play session only.
+function loginAfter(saved, gap, isReloadingUi, name)
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    if name then wow.player.name = name end
+    if saved and gap then saved.session = { key = "Aldric", at = NOW - gap, start = NOW - gap - 600, xp = 0 } end
+    wow.login(saved)
+    wow.timers = {}
+    wow.fire("PLAYER_ENTERING_WORLD", not isReloadingUi, isReloadingUi or false)
+    for _, fn in ipairs(wow.timers) do fn() end
+    return ns
+end
+
+test("open the overview when you start playing: off by default; on, only on a play session's first login", function()
+    loginAfter({ v = 2, chars = {} }, nil)
+    eq(AltsForeverFrame and AltsForeverFrame:IsShown() or false, false, "off by default")
+    -- No logout recorded (first run, or a crash): a new session.
+    loginAfter({ v = 2, chars = {}, openAtLogin = true }, nil)
+    eq(AltsForeverFrame:IsShown(), true, "first login")
+    loginAfter({ v = 2, chars = {}, openAtLogin = true }, 20 * 60)
+    eq(AltsForeverFrame:IsShown(), true, "back after 20 minutes")
+    loginAfter({ v = 2, chars = {}, openAtLogin = true }, 5 * 60, false, "Tarn Moon")
+    eq(AltsForeverFrame and AltsForeverFrame:IsShown() or false, false, "a switch to another character")
+    loginAfter({ v = 2, chars = {}, openAtLogin = true }, 10, true)
+    eq(AltsForeverFrame and AltsForeverFrame:IsShown() or false, false, "a /reload")
+    -- The game's word that it's a reload is enough, however long since the logout.
+    loginAfter({ v = 2, chars = {}, openAtLogin = true }, 20 * 60, true)
+    eq(AltsForeverFrame and AltsForeverFrame:IsShown() or false, false, "a /reload, said by the game")
+    wow.player.name = "Aldric"
+end)
+
+test("/af atlogin turns it on and off; so does its Options box", function()
+    local ns = wow.load(FILES)
+    wow.login(nil)
+    SlashCmdList.ALTSFOREVER("atlogin")
+    eq(AltsForeverDB.openAtLogin, true)
+    SlashCmdList.ALTSFOREVER("atlogin")
+    eq(AltsForeverDB.openAtLogin, nil)
+end)
