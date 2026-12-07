@@ -17,7 +17,7 @@ test("the Options page is built the first time the Options window shows it", fun
     assert(f.built and f.logo, "not blank on the first visit")
 end)
 
-test("Options > AddOns > Alts Forever: logo, Open overview, and the sixteen settings as tick boxes", function()
+test("Options > AddOns > Alts Forever: logo, Open overview, and the seventeen settings as tick boxes", function()
     wow.load(FILES)
     wow.login(nil)
     eq(wow.settings.name, "Alts Forever")
@@ -25,7 +25,7 @@ test("Options > AddOns > Alts Forever: logo, Open overview, and the sixteen sett
     eq(f.logo.texture, "Interface\\AddOns\\AltsForever\\media\\logo.tga", "the full logo")
     local names = {}
     for _, check in ipairs(f.checks) do names[#names + 1] = check.label.text end
-    eq(table.concat(names, " | "), "Show Alts Forever in tooltips | Show alts' gold on bag money | Show alts on the XP and reputation bars | Show craftable upgrades on the character sheet | Show craftable upgrades when inspecting a player | Send mail to alts | Show session stats | Legacy reminders | Cooldown reminders | Save item names for use outside the game | Show minimap button | Overview: show other rulesets and factions | Count other rulesets and factions in gold totals | Fill in the To box from these rules | Show the Pack button at the mailbox | Sync by itself when both are online")
+    eq(table.concat(names, " | "), "Show Alts Forever in tooltips | Show alts' gold on bag money | Show alts on the XP and reputation bars | Show craftable upgrades on the character sheet | Show craftable upgrades when inspecting a player | Send mail to alts | Show session stats | Legacy reminders | Cooldown reminders | Save item names for use outside the game | Show minimap button | Open the overview when you start playing | Overview: show other rulesets and factions | Count other rulesets and factions in gold totals | Fill in the To box from these rules | Show the Pack button at the mailbox | Sync by itself when both are online")
     -- The tick boxes show and change the same settings as the menu and commands.
     local stats, minimap = f.checks[7], f.checks[11]
     eq(stats:GetChecked(), false, "session stats off by default")
@@ -168,7 +168,7 @@ test("the Options page has sub-pages: each setting on its page, a button to each
     local f = ns.OptionsPanel()
     eq(f.built, true)
     local checks = #f.checks
-    eq(checks, 16)
+    eq(checks, 17)
     f.scripts.OnShow(f)
     eq(#f.checks, checks, "built once")
     -- Where each box went.
@@ -186,6 +186,7 @@ test("the Options page has sub-pages: each setting on its page, a button to each
         "Show craftable upgrades on the character sheet=upgrades", "Show craftable upgrades when inspecting a player=upgrades",
         "Send mail to alts=mail", "Show session stats=extras", "Legacy reminders=extras", "Cooldown reminders=extras",
         "Save item names for use outside the game=extras", "Show minimap button=main",
+        "Open the overview when you start playing=main",
         "Overview: show other rulesets and factions=main", "Count other rulesets and factions in gold totals=main",
         "Fill in the To box from these rules=mail", "Show the Pack button at the mailbox=mail",
         "Sync by itself when both are online=extras" }, "\n"))
@@ -218,7 +219,7 @@ test("the Options page has sub-pages: each setting on its page, a button to each
     wow.timers = {}
     -- The mail rules' boxes change the same settings as the Mail rules window, and grey out
     -- while Send mail to alts is off, keeping their ticks.
-    local fill, pack, sendmail, auto = f.checks[14], f.checks[15], f.checks[6], f.checks[16]
+    local fill, pack, sendmail, auto = f.checks[15], f.checks[16], f.checks[6], f.checks[17]
     eq(fill:GetChecked(), true); eq(pack:GetChecked(), true)
     pack:SetChecked(false)
     pack.scripts.OnClick(pack)

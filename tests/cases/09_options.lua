@@ -60,7 +60,7 @@ test("options menu: only what's switched while playing, then Settings...; withou
     eq(AltsForeverDB.tipShift.skillups, true); eq(shift.isSelected(), true)
     wow.menuItem("Item tooltips", "Skill-ups", "Never").setSelected()
     eq(AltsForeverDB.skillupsOff, true); eq(AltsForeverDB.tipShift, nil, "nothing on Shift: nothing saved")
-    eq(#wow.menu.items, 4 + 1 + 16 + 1, "the title, Open overview, Bags and bank, Search..., Other rulesets and factions, the sixteen settings, Item tooltips")
+    eq(#wow.menu.items, 4 + 1 + 17 + 1, "the title, Open overview, Bags and bank, Search..., Other rulesets and factions, the seventeen settings, Item tooltips")
 end)
 
 test("right-click a character in the overview to forget them, after confirming", function()

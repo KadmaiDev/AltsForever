@@ -264,7 +264,7 @@ local DB_FIELDS = {
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
-    currencyGroups = "table", currencyHeadings = "table",
+    currencyGroups = "table", currencyHeadings = "table", openAtLogin = "boolean",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -1040,6 +1040,13 @@ function commands.itemnames()
         or L["Item names are no longer saved."])
 end
 
+-- /af atlogin: the overview opens by itself when you start playing (Character.lua).
+function commands.atlogin()
+    ns.SetOpenAtLogin(not ns.OpenAtLoginOn())
+    Print(ns.OpenAtLoginOn() and L["The overview will open when you start playing (not on /reload or a quick switch to another character)."]
+        or L["The overview no longer opens by itself."])
+end
+
 function commands.inspect()
     ns.SetInspectAnvils(not ns.InspectAnvilsOn())
     Print(ns.InspectAnvilsOn() and L["Craftable upgrades in the inspect window on."] or L["Craftable upgrades in the inspect window off."])
@@ -1267,6 +1274,7 @@ function commands.help()
     Print(L["/af scale 150 makes Alts Forever's windows one and a half times their size (any size from 50 to 300), on top of the game's UI scale."])
     Print(L["/af pin and a character's name pins them to the top of the overview, or unpins them."])
     Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, zone, played or lastseen hides or shows that column."])
+    Print(L["/af atlogin opens the overview by itself when you start playing, or stops it."])
     Print(L["/af resetwindows puts Alts Forever's windows back where they open by default."])
     if ns.HasEllesmereScale() then Print(L["/af scale eui makes them follow EllesmereUI's Window Scale again (the default)."]) end
     Print(L["/af legacy lists each character's Legacy points to spend and Well Rested rank; /af legacy on or off turns the reminders on or off."])
