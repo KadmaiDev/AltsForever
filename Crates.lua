@@ -183,7 +183,7 @@ local function Build(p)
         if b.id then
             for key, c in pairs(chars) do
                 -- Only characters you can mail: another ruleset or faction can't help.
-                local have = not ns.Elsewhere(c) and ns.Describe(c, b.id) or 0
+                local have = not ns.Elsewhere(c) and not ns.CharHidden(c) and ns.Describe(c, b.id) or 0
                 if have > 0 then
                     local e = by[key]
                     if not e then

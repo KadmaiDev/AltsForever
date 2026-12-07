@@ -62,7 +62,7 @@ function api.Count(itemID)
     if not (db and db.chars and ns.char) then return nil end
     local total, list = 0, {}
     for key, c in pairs(db.chars) do
-        if type(c) == "table" and not ns.Elsewhere(c) then
+        if type(c) == "table" and not ns.Elsewhere(c) and not ns.CharHidden(c) then
             local e
             for _, place in ipairs(PLACES) do
                 local t = c[place]

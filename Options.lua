@@ -256,6 +256,10 @@ function ns.ForgetCharacter(key)
     ns.db.forgotten[key] = time()
     if ns.db.syncWith then ns.db.syncWith[key] = nil end
     if ns.db.pinned then ns.SetPinned(key, false) end
+    if ns.db.hiddenChars then
+        ns.db.hiddenChars[key] = nil
+        if next(ns.db.hiddenChars) == nil then ns.db.hiddenChars = nil end
+    end
     if ns.ForgetMailRules then ns.ForgetMailRules(key) end
     ns.PruneRecipeInfo()
     ns.InvalidateCache()
@@ -895,6 +899,18 @@ function ns.ShowOptionsMenu(owner, fromOverview)
             function() ns.SetOtherChars(not ns.OtherCharsShown()) end)
         worlds:CreateCheckbox(L["Count in gold totals"], OtherGoldSelected,
             function() ns.SetOtherGold(not ns.OtherGoldCounted()) end)
+        -- Characters the player hid: a click shows one again (greyed with none hidden, so
+        -- the first hide's hint always points somewhere).
+        local hidden = ns.HiddenChars()
+        local shelf = root:CreateButton(L["Hidden characters"])
+        if #hidden == 0 then
+            shelf:SetEnabled(false)
+        else
+            shelf:CreateTitle(L["Click to show again"])
+            for _, key in ipairs(hidden) do
+                shelf:CreateButton(ns.ColoredName(key, ns.db.chars[key]), function() ns.SetCharHidden(key, false) end)
+            end
+        end
         -- From the overview's cog only: it's about the windows, and the other menus stay short.
         if fromOverview then
             ns.FillColumnsMenu(root:CreateButton(L["Columns"]))
@@ -974,6 +990,12 @@ function ns.ShowCharacterMenu(owner, key)
             if not ns.CanMovePin(key, 1) then down:SetEnabled(false) end
         else
             root:CreateButton(L["Pin to top"], function() ns.SetPinned(key, true) end)
+        end
+        -- Hidden: left out of lists and tooltips but still recorded (Core.lua CharHidden).
+        if ns.IsCharHidden(key) then
+            root:CreateButton(L["Show %s again"]:format(c.name or key), function() ns.SetCharHidden(key, false) end)
+        else
+            root:CreateButton(L["Hide %s"]:format(c.name or key), function() ns.SetCharHidden(key, true) end)
         end
         local forget = root:CreateButton(L["Forget %s..."]:format(c.name or key), function()
             ForgetDialog()
