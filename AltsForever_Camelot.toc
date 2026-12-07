@@ -36,6 +36,7 @@ Money.lua
 Professions.lua
 Recipes.lua
 Sheets.lua
+TalentSheet.lua
 Character.lua
 Talents.lua
 Columns.lua

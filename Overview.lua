@@ -866,7 +866,7 @@ local function SpecClick(self, button)
     if not key then return end
     if button == "RightButton" then return ns.ShowCharacterMenu(self.row, key) end
     GameTooltip:Hide()
-    ns.ShowGear(key)
+    ns.ShowCharacter(key, "talents")
 end
 
 local HOVER_TIPS = { cooldowns = CooldownTooltip, spec = SpecTooltip }

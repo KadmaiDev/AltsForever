@@ -286,7 +286,7 @@ test("with EllesmereUI's look: item levels beside the slots, the anvils past the
     local bottom = f.bottomTabs
     local labels = {}
     for _, tab in ipairs(bottom) do if tab:IsShown() then labels[#labels + 1] = tab:GetText() end end
-    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Currency")
+    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Currency, Talents")
     eq(table.concat({ bottom[1].point[1], bottom[1].point[3], bottom[1].point[4], bottom[1].point[5] }, " "),
         "TOPLEFT BOTTOMLEFT 12 0", "flush under the window, as its sheet's")
     eq(bottom[1]:GetHeight(), 30)
@@ -372,7 +372,7 @@ test("with EllesmereUI's look: its Use Side Tabs puts every tab down the side; t
     eq(f.bottomTabs, nil)
     local labels = {}
     for _, tab in ipairs(f.tabs) do if tab:IsShown() then labels[#labels + 1] = tab.label end end
-    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Currency, Blacksmithing, Mining, Cooking")
+    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Currency, Talents, Blacksmithing, Mining, Cooking")
     eq(f.tabs[1].accentBar:IsShown(), true, "in the side tab look")
     -- The eye.
     local page = ns.CharacterPage("character")
@@ -407,20 +407,20 @@ test("the game's look keeps its side tabs: no bottom tabs", function()
     eq(ns.CharacterPage("character").avg, nil, "nor the large item level: its Item level line")
 end)
 
-test("the side tabs: the four pages, then each profession; the picker keeps the page", function()
+test("the side tabs: the five pages, then each profession; the picker keeps the page", function()
     local ns = cwStart()
     ns.ShowCharacter("Vesp Ash", "reputation")
     local f = AltsForeverCharacterFrame
     local labels = {}
     for _, tab in ipairs(f.tabs) do if tab:IsShown() then labels[#labels + 1] = tab.label end end
-    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Currency, Blacksmithing, Mining, Cooking")
+    eq(table.concat(labels, ", "), "Character, Reputation, Skills, Currency, Talents, Blacksmithing, Mining, Cooking")
     eq(tabOn(f.tabs[2]), true)
     -- A profession tab: the professions page with its rank bar.
-    f.tabs[5].scripts.OnClick(f.tabs[5])
+    f.tabs[6].scripts.OnClick(f.tabs[6])
     eq(f.titleText, "Blacksmithing")
     eq(f.profPage:IsShown(), true)
     eq(ns.CharacterPage("reputation"):IsShown(), false)
-    eq(tabOn(f.tabs[5]), true); eq(tabOn(f.tabs[2]), false)
+    eq(tabOn(f.tabs[6]), true); eq(tabOn(f.tabs[2]), false)
     -- The skills tab, then another character from the picker: still on Skills.
     f.tabs[3].scripts.OnClick(f.tabs[3])
     f.who.scripts.OnClick(f.who)
@@ -430,7 +430,7 @@ test("the side tabs: the four pages, then each profession; the picker keeps the 
     eq(select(2, ns.CharacterWindowShown()), "Tarn Moon")
     local shown = 0
     for _, tab in ipairs(f.tabs) do if tab:IsShown() then shown = shown + 1 end end
-    eq(shown, 4, "no professions: just the four pages")
+    eq(shown, 5, "no professions: just the five pages")
 end)
 
 test("the character pages are narrow, as the game's character window; professions keep their width", function()
@@ -438,23 +438,23 @@ test("the character pages are narrow, as the game's character window; profession
     ns.ShowCharacter("Vesp Ash", "skills")
     local f = AltsForeverCharacterFrame
     eq(f:GetWidth(), 440); eq(f:GetHeight(), 484)
-    f.tabs[5].scripts.OnClick(f.tabs[5])
+    f.tabs[6].scripts.OnClick(f.tabs[6])
     eq(f:GetWidth(), 673, "a profession: the full professions window"); eq(f:GetHeight(), 594)
     f.tabs[1].scripts.OnClick(f.tabs[1])
     eq(f:GetWidth(), 440); eq(f:GetHeight(), 484)
-    -- Six professions: ten side tabs reach past 484, so the window grows to hold them.
+    -- Six professions: eleven side tabs reach past 484, so the window grows to hold them.
     local c = ns.db.chars["Vesp Ash"]
     c.profs.Tailoring, c.profs["First Aid"], c.profs.Alchemy = 50, 60, 70
     ns.ShowCharacter("Vesp Ash", "character", nil, true)
     local shown = 0
     for _, tab in ipairs(f.tabs) do if tab:IsShown() then shown = shown + 1 end end
-    eq(shown, 10)
-    eq(f:GetHeight(), 60 + 10 * 44 + 8 * 2 + 14 + 12, "the tabs' bottom and a margin")
-    -- The lists fill the taller window: (542 - 78) / 26 = 17 rows, not 15.
+    eq(shown, 11)
+    eq(f:GetHeight(), 60 + 11 * 44 + 9 * 2 + 14 + 12, "the tabs' bottom and a margin")
+    -- The lists fill the taller window: (588 - 78) / 26 = 19 rows, not 15.
     ns.ShowCharacter("Vesp Ash", "skills", nil, true)
     local rows = 0
     for _, row in ipairs(ns.CharacterPage("skills").list.rows) do if row:IsShown() then rows = rows + 1 end end
-    eq(rows, 17)
+    eq(rows, 19)
 end)
 
 test("the character menu opens each page; the same page again from a row closes it", function()
