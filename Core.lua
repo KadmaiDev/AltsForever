@@ -248,6 +248,7 @@ local CHAR_FIELDS = {
     reps = "table", duraSlots = "table", saves = "table", saveKills = "table",
     account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table",
     skills = "table", notLevelling = "table", notLevellingAt = "number", currencies = "table",
+    spec1 = "number", spec2 = "number", specGroup = "number",
 }
 local DB_FIELDS = {
     icons = "table", goldDays = "table", goldDaysBy = "table", factions = "table",
@@ -264,7 +265,7 @@ local DB_FIELDS = {
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
-    currencyGroups = "table", currencyHeadings = "table", hiddenChars = "table", hideHintSeen = "boolean", openAtLogin = "boolean",
+    currencyGroups = "table", currencyHeadings = "table", hiddenChars = "table", hideHintSeen = "boolean", openAtLogin = "boolean", specArt = "table",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -424,6 +425,10 @@ local function Repair(saved)
     if saved.syncWith then KeepOnly(saved.syncWith, "string", "boolean") end
     if saved.forgotten then KeepOnly(saved.forgotten, "string", "number") end
     if saved.hiddenChars then KeepOnly(saved.hiddenChars, "string", "boolean") end
+    if saved.specArt then
+        KeepOnly(saved.specArt, "string", "table")
+        for _, known in pairs(saved.specArt) do KeepOnly(known, "number", "string") end
+    end
     if saved.factionGroups then KeepOnly(saved.factionGroups, "number", "number") end
     if saved.factionHeadings then KeepOnly(saved.factionHeadings, "number", "number") end
     if saved.setSteps then KeepOnly(saved.setSteps, "string", "string") end -- Upgrades.lua

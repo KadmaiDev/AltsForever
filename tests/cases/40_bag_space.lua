@@ -62,11 +62,11 @@ local AMMO, SOUL, PROFESSION, REAGENT_BLUE = "|cffc79c6e", "|cff9482c9", "|cff6f
 test("the overview's Bags and Bank columns: free slots of all, the keyring left out", function()
     spaceStart()
     local high, low, far = spaceRow("High"), spaceRow("Low"), spaceRow("Far")
-    eq(cell(high, 16), "7" .. G .. "/32|r", "2 + 5 free of 16 + 16; the herb bag's 12 and the keyring's 32 not counted")
-    eq(cell(high, 17), "10" .. G .. "/56|r", "both bank tabs")
-    eq(cell(low, 16), ORANGE .. "0|r" .. G .. "/16|r", "full: orange, the overview's attention colour")
-    eq(cell(low, 17), G .. "?|r", "bank never visited")
-    eq(cell(far, 16), G .. "?|r", "no slots recorded")
+    eq(cell(high, 17), "7" .. G .. "/32|r", "2 + 5 free of 16 + 16; the herb bag's 12 and the keyring's 32 not counted")
+    eq(cell(high, 18), "10" .. G .. "/56|r", "both bank tabs")
+    eq(cell(low, 17), ORANGE .. "0|r" .. G .. "/16|r", "full: orange, the overview's attention colour")
+    eq(cell(low, 18), G .. "?|r", "bank never visited")
+    eq(cell(far, 17), G .. "?|r", "no slots recorded")
     -- A tenth or less free is orange too; more is plain.
     local _, ns = sortStart()
     eq(ns.SpaceCell(4, 40), ORANGE .. "4|r" .. G .. "/40|r")
@@ -76,7 +76,7 @@ end)
 test("pointing at a Bags cell lists each bag, its kind and empty bag slots; a click opens their bags", function()
     local _, ns = spaceStart()
     local row = spaceRow("High")
-    local bags, bank = row.spaces[1], row.spaces[2]
+    local bags, bank = row.spaces[2], row.spaces[3]
     eq(bags.which, "bags"); eq(bank.which, "bank")
     bags.scripts.OnEnter(bags)
     eq(row.highlightLocked, true, "the row stays lit while its cell is pointed at")
@@ -104,7 +104,7 @@ test("pointing at a Bags cell lists each bag, its kind and empty bag slots; a cl
     eq(lines[4][2], "10 of 56 free")
     assert(hasLine(tipLines(), "Bank last visited: 2d ago"), table.concat(tipLines(), " | "))
 
-    local low = spaceRow("Low").spaces[2]
+    local low = spaceRow("Low").spaces[3]
     low.scripts.OnEnter(low)
     assert(hasLine(tipLines(), "Bank not scanned yet - visit a banker"))
 
@@ -151,15 +151,15 @@ test("Bags and Bank: the row tooltip says both; group headings add them up; the 
         if rawget(f, "texts") and f.shown and f.label.text:find("Horde", 1, true) then horde = f end
     end
     assert(horde, "a Horde heading")
-    eq(horde.texts[16].text, "7" .. G .. "/48|r", "the group's bags")
-    eq(horde.texts[17].text, "10" .. G .. "/56|r", "the bank of those who visited it")
+    eq(horde.texts[17].text, "7" .. G .. "/48|r", "the group's bags")
+    eq(horde.texts[18].text, "10" .. G .. "/56|r", "the bank of those who visited it")
 
     columnsMenu("Bags").setSelected()
-    eq(row.cells[16].shown, false)
-    eq(row.spaces[1].shown, false, "nothing to point at in a hidden column")
-    eq(row.spaces[2].shown, true)
+    eq(row.cells[17].shown, false)
+    eq(row.spaces[2].shown, false, "nothing to point at in a hidden column")
+    eq(row.spaces[3].shown, true)
     columnsMenu("Show all columns").fn()
-    eq(row.spaces[1].shown, true)
+    eq(row.spaces[2].shown, true)
 end)
 
 test("an open overview's Bags and Bank cells follow bag and bank scans", function()
@@ -169,24 +169,24 @@ test("an open overview's Bags and Bank cells follow bag and bank scans", functio
     wow.setBag(6, 28, { [1] = { 100, 5 } })
     wow.login(overviewAlts())
     SlashCmdList.ALTSFOREVER("")
-    eq(cell(spaceRow("Aldric"), 16), "15" .. G .. "/16|r")
-    eq(cell(spaceRow("Aldric"), 17), G .. "?|r", "bank not visited")
+    eq(cell(spaceRow("Aldric"), 17), "15" .. G .. "/16|r")
+    eq(cell(spaceRow("Aldric"), 18), G .. "?|r", "bank not visited")
     wow.setBag(0, 16, { [1] = { 100, 20 }, [2] = { 200, 1 } })
     wow.fire("BAG_UPDATE", 0)
     wow.fire("BAG_UPDATE_DELAYED")
-    eq(cell(spaceRow("Aldric"), 16), "14" .. G .. "/16|r", "an item looted")
+    eq(cell(spaceRow("Aldric"), 17), "14" .. G .. "/16|r", "an item looted")
     wow.fire("BANKFRAME_OPENED")
-    eq(cell(spaceRow("Aldric"), 17), "27" .. G .. "/28|r", "the bank visited")
+    eq(cell(spaceRow("Aldric"), 18), "27" .. G .. "/28|r", "the bank visited")
     wow.setBag(6, 28, {})
     wow.setBag(0, 16, { [1] = { 100, 20 }, [2] = { 200, 1 }, [3] = { 100, 5 } })
     wow.fire("BAG_UPDATE", 6)
     wow.fire("BAG_UPDATE", 0)
     wow.fire("BAG_UPDATE_DELAYED")
-    eq(cell(spaceRow("Aldric"), 16), "13" .. G .. "/16|r", "moved from the bank")
-    eq(cell(spaceRow("Aldric"), 17), "28" .. G .. "/28|r")
+    eq(cell(spaceRow("Aldric"), 17), "13" .. G .. "/16|r", "moved from the bank")
+    eq(cell(spaceRow("Aldric"), 18), "28" .. G .. "/28|r")
     wow.setBag(1, 10, {})
     wow.fire("BAG_CONTAINER_UPDATE")
-    eq(cell(spaceRow("Aldric"), 16), "23" .. G .. "/26|r", "a bag put in")
+    eq(cell(spaceRow("Aldric"), 17), "23" .. G .. "/26|r", "a bag put in")
 end)
 
 test("the Bags and Bank titles list every character's bags in a grid: each bag's slots, '-' for none, then free", function()
@@ -225,7 +225,7 @@ test("a bank visit records each bank bag and how many bank bag slots are bought;
     eq(c.layout[6][0], nil, "tab 1 is the bank, not a bag")
     eq(c.bankBought, 3)
     SlashCmdList.ALTSFOREVER("")
-    local bank = spaceRow("Aldric").spaces[2]
+    local bank = spaceRow("Aldric").spaces[3]
     bank.scripts.OnEnter(bank)
     local lines = GameTooltip.lines
     eq(lines[2][1], "Bank"); eq(lines[2][2], "27" .. G .. "/28|r")
@@ -314,9 +314,9 @@ test("quivers, ammo pouches and soul bags aren't free space: left out of the cou
     SlashCmdList.ALTSFOREVER("")
     SlashCmdList.ALTSFOREVER("")
     local row = spaceRow("Low")
-    eq(cell(row, 16), "6" .. G .. "/22|r", "backpack 0 of 16 and the reagent bag's 6; not the quiver's or soul bag's")
-    eq(cell(row, 17), "3" .. G .. "/28|r", "the bank's own slots; not the ammo pouch's")
-    local bags = row.spaces[1]
+    eq(cell(row, 17), "6" .. G .. "/22|r", "backpack 0 of 16 and the reagent bag's 6; not the quiver's or soul bag's")
+    eq(cell(row, 18), "3" .. G .. "/28|r", "the bank's own slots; not the ammo pouch's")
+    local bags = row.spaces[2]
     bags.scripts.OnEnter(bags)
     local lines = tipLines()
     assert(hasLine(lines, "Light Quiver" .. AMMO .. "  Quiver|r = 16"), table.concat(lines, " | "))

@@ -121,6 +121,7 @@ CASES = {
     "43_character_window.lua",
     "44_set_bonuses.lua",
     "45_hide.lua",
+    "46_specs.lua",
 }
 do
     local where = {}
