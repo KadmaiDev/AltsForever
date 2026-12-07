@@ -190,13 +190,22 @@ function M.load(files)
         GetNodeInfo = function(config, node)
             if config == 101 or config == 102 then
                 local n = (config == 102 and M.talents2 or M.talents)[node]
-                -- A third value: the talent's group (its tab's header, M.specDisplay).
-                return { ID = node, posX = n[1], currentRank = n[2], groupIDs = n[3] and { n[3] } or {} }
+                -- A third value: the talent's group (its tab's header, M.specDisplay). Named
+                -- fields for the Talents page: y (posY), max (maxRanks), spell (its one entry,
+                -- entry ID = spell ID), edges (nodes its arrows lead to), hidden.
+                local edges = {}
+                for i, to in ipairs(n.edges or {}) do edges[i] = { targetNode = to, type = 1, isActive = n[2] > 0 } end
+                return { ID = node, posX = n[1], currentRank = n[2], groupIDs = n[3] and { n[3] } or {},
+                    posY = n.y, maxRanks = n.max, entryIDs = n.spell and { n.spell } or {},
+                    activeEntry = n.spell and n[2] > 0 and { entryID = n.spell, rank = n[2] } or nil,
+                    visibleEdges = edges, isVisible = not n.hidden }
             end
             local rank = M.legacy and M.legacy[node]
             if rank then return { ID = node, currentRank = rank } end
             return { ID = 0, currentRank = 0 }
         end,
+        GetEntryInfo = function(config, entry) return { definitionID = entry + 10000, maxRanks = 1 } end,
+        GetDefinitionInfo = function(def) return { spellID = def - 10000 } end,
         -- Each tab's header: M.specDisplay = { { groupID, orderIndex, displayName, icon } }.
         GetGroupDisplayInfoByTreeID = function()
             local out = {}
@@ -496,6 +505,7 @@ function M.load(files)
     function frameMethods:SetTexCoord(l, r, t, b) self.texCoord = { l, r, t, b } end
     function frameMethods:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
     function frameMethods:SetDesaturated(on) self.desaturated = on end
+    function frameMethods:SetColorTexture(r, g, b, a) self.colour = { r, g, b, a } end
     function frameMethods:SetBlendMode(mode) self.blendMode = mode end
     -- The eight corner values, as the game gives them: UL, LL, UR, LR (x, y each).
     function frameMethods:GetTexCoord()
@@ -618,9 +628,10 @@ function M.load(files)
     GetTime = function() return M.gameTime end
     -- Spells: M.spellCooldowns[id] = { start, duration } in game seconds, M.spellNames[id],
     -- M.playerSpells[id] = true/false (nil: IsPlayerSpell answers false).
-    M.spellCooldowns, M.spellNames, M.playerSpells = {}, {}, {}
+    M.spellCooldowns, M.spellNames, M.playerSpells, M.spellIcons = {}, {}, {}, {}
     C_Spell = {
         GetSpellName = function(id) return M.spellNames[id] end,
+        GetSpellTexture = function(id) return M.spellIcons[id] end,
         GetSpellCooldown = function(id)
             local cd = M.spellCooldowns[id]
             return { startTime = cd and cd[1] or 0, duration = cd and cd[2] or 0, isEnabled = true, modRate = 1 }
@@ -1058,6 +1069,7 @@ function M.tooltip()
         IsOwned = function(self, f) return self.shown and self.owner == f end,
         SetHyperlink = function(self, link) self.hyperlink = link end,
         SetItemByID = function(self, id) self.itemID = id end,
+        SetSpellByID = function(self, id) self.spellID = id end,
         IsShown = function(self) return self.shown end,
         Show = function(self) self.shown = true end,
         Hide = function(self) self.shown, self.owner = false, nil end,

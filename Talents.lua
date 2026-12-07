@@ -130,6 +130,171 @@ function ns.SpecArt(class, tab)
     return name, tonumber(icon)
 end
 
+---------------------------------------------------------------------------
+-- The Talents page (TalentSheet.lua): each character's points and each class's tree.
+-- A tree can only be read while a character of its class is logged in, so its layout is
+-- kept account-wide per class (db.talentTrees[CLASS] = one string, a talent per ";":
+-- "node,tab,column,row,max rank,spell,icon,arrows to/to"), learnt at every login, and each
+-- character keeps the points they spent per spec group (c.talents[group] = "node:rank,...",
+-- talents with points only). Owner approved both, 2026-12-07 (a player asked for specs).
+---------------------------------------------------------------------------
+local DEFAULT_STEP = 600 -- between two columns or rows of talents (posX/posY)
+local MAX_COL, MAX_ROW = 6, 15
+
+-- The smallest gap between two different values: the grid's step.
+local function Step(values)
+    sort(values)
+    local step
+    for i = 2, #values do
+        local d = values[i] - values[i - 1]
+        if d > 50 and (not step or d < step) then step = d end
+    end
+    return step or DEFAULT_STEP
+end
+
+local function Round(v) return math.floor(v + 0.5) end
+
+-- A talent's spell and icon: its entry's definition, as the game's talent buttons find them.
+local function SpellOf(T, config, node)
+    local entry = Plain(node.activeEntry)
+    entry = type(entry) == "table" and Plain(entry.entryID) or nil
+    if type(entry) ~= "number" then
+        local ids = Plain(node.entryIDs)
+        entry = type(ids) == "table" and Plain(ids[1]) or nil
+    end
+    if type(entry) ~= "number" or not (T.GetEntryInfo and T.GetDefinitionInfo) then return nil end
+    local ok, e = pcall(T.GetEntryInfo, config, entry)
+    local def = ok and type(e) == "table" and Plain(e.definitionID)
+    if type(def) ~= "number" then return nil end
+    local found, d = pcall(T.GetDefinitionInfo, def)
+    if not found or type(d) ~= "table" then return nil end
+    local spell, icon = Plain(d.spellID), Plain(d.overrideIcon)
+    if type(spell) ~= "number" then spell = nil end
+    if type(icon) ~= "number" and spell and C_Spell and C_Spell.GetSpellTexture then
+        local got, tex = pcall(C_Spell.GetSpellTexture, spell)
+        icon = got and Plain(tex) or nil
+    end
+    return spell, type(icon) == "number" and icon or nil
+end
+
+-- infos[i] = { node ID, node info } for nodes[i] (TabPoints' { posX, rank }). Columns count
+-- from each tab's leftmost talent, rows from the tree's top one.
+function ns.LearnTalentLayout(class, config, nodes, tabOf, infos)
+    local T = C_Traits
+    if type(class) ~= "string" then return end
+    local left, xs, ys, minY, keep = {}, { {}, {}, {} }, {}, nil, {}
+    for i, n in ipairs(nodes) do
+        local e = infos[i]
+        local node = e and e[2]
+        local y = node and Plain(node.posY)
+        if node and Plain(node.isVisible) ~= false and type(y) == "number" and type(e[1]) == "number" then
+            local t = tabOf[n[1]]
+            keep[#keep + 1] = i
+            if not left[t] or n[1] < left[t] then left[t] = n[1] end
+            xs[t][#xs[t] + 1] = n[1]
+            ys[#ys + 1] = y
+            if not minY or y < minY then minY = y end
+        end
+    end
+    if #keep == 0 then return end
+    local stepX, stepY = math.min(Step(xs[1]), Step(xs[2]), Step(xs[3])), Step(ys)
+    local out = {}
+    for _, i in ipairs(keep) do
+        local id, node = infos[i][1], infos[i][2]
+        local x = nodes[i][1]
+        local t = tabOf[x]
+        local col = Round((x - left[t]) / stepX)
+        if col > MAX_COL then
+            -- Lightning Reflexes' slip (102800 for 10280, see the top): a tenth of it if that fits.
+            local fixed = Round((x / 10 - left[t]) / stepX)
+            col = (fixed >= 0 and fixed <= MAX_COL) and fixed or MAX_COL
+        end
+        local row = math.min(MAX_ROW, Round((Plain(node.posY) - minY) / stepY))
+        local most = Plain(node.maxRanks)
+        local spell, icon = SpellOf(T, config, node)
+        local to = {}
+        local edges = Plain(node.visibleEdges)
+        if type(edges) == "table" then
+            for _, edge in ipairs(edges) do
+                local target = type(edge) == "table" and Plain(edge.targetNode)
+                if type(target) == "number" then to[#to + 1] = target end
+            end
+        end
+        out[#out + 1] = table.concat({ id, t, col, row, type(most) == "number" and most > 0 and most or 1,
+            spell or 0, icon or 0, table.concat(to, "/") }, ",")
+    end
+    local db = ns.db
+    db.talentTrees = db.talentTrees or {}
+    db.talentTrees[class] = table.concat(out, ";")
+end
+
+-- A class's tree: { nodes = { { id, tab, col, row, max, spell, icon, edges } }, byId,
+-- cols = { last column per tab }, rows = last row }, or nil if no character of the class
+-- has logged in since trees were kept. Worked out again only when the saved string changes.
+local layouts = {}
+function ns.TalentLayout(class)
+    local trees = ns.db.talentTrees
+    local s = type(class) == "string" and trees and trees[class]
+    if type(s) ~= "string" or s == "" then return nil end
+    local cached = layouts[class]
+    if cached and cached.s == s then return cached.layout end
+    local nodes, byId, cols, rows = {}, {}, { 0, 0, 0 }, 0
+    for part in s:gmatch("[^;]+") do
+        local id, t, col, row, most, spell, icon, edges =
+            part:match("^(%d+),(%d),(%d+),(%d+),(%d+),(%d+),(%d+),([%d/]*)$")
+        id, t = tonumber(id), tonumber(t)
+        if id and t and t >= 1 and t <= 3 then
+            local n = { id = id, tab = t, col = tonumber(col), row = tonumber(row),
+                max = math.max(1, tonumber(most)), spell = tonumber(spell), icon = tonumber(icon), edges = {} }
+            if n.spell == 0 then n.spell = nil end
+            if n.icon == 0 then n.icon = nil end
+            for target in edges:gmatch("%d+") do n.edges[#n.edges + 1] = tonumber(target) end
+            nodes[#nodes + 1] = n
+            byId[id] = n
+            if n.col > cols[t] then cols[t] = n.col end
+            if n.row > rows then rows = n.row end
+        end
+    end
+    if #nodes == 0 then return nil end
+    local layout = { nodes = nodes, byId = byId, cols = cols, rows = rows }
+    layouts[class] = { s = s, layout = layout }
+    return layout
+end
+
+-- A character's points in one spec group ({ [node] = rank }), or nil if never read.
+local rankCache = setmetatable({}, { __mode = "k" })
+function ns.TalentRanks(c, group)
+    local s = c and type(c.talents) == "table" and c.talents[group]
+    if type(s) ~= "string" then return nil end
+    local per = rankCache[c]
+    if not per then
+        per = {}
+        rankCache[c] = per
+    end
+    local hit = per[group]
+    if hit and hit.s == s then return hit.ranks end
+    local ranks = {}
+    for id, r in s:gmatch("(%d+):(%d+)") do ranks[tonumber(id)] = tonumber(r) end
+    per[group] = { s = s, ranks = ranks }
+    return ranks
+end
+
+-- 2 once a second spec group is known (read, or seen in the Spec column), else 1.
+function ns.TalentGroupCount(c)
+    if (type(c.talents) == "table" and c.talents[2]) or c.spec2 ~= nil then return 2 end
+    return 1
+end
+
+-- Points spent per tab.
+function ns.TalentSpent(layout, ranks)
+    local spent = { 0, 0, 0 }
+    for _, n in ipairs(layout.nodes) do
+        local r = ranks[n.id]
+        if r then spent[n.tab] = spent[n.tab] + r end
+    end
+    return spent
+end
+
 -- The tab with the most points, or nil with none spent or on a tie for the most. From the
 -- first point: until 1.16.0 it waited for 10, so a level 15 druid with 6 points in
 -- Restoration was still judged as Feral, the class default (a player's report, 2026-12-05).
@@ -146,14 +311,15 @@ function ns.SpecFromPoints(points)
     return best
 end
 
--- The spec a talent config's points give (1-3, or nil for none yet), and whether the
--- talents could be read at all. With `learn` (a class), each tab's name and icon are kept.
+-- The spec a talent config's points give (1-3, or nil for none yet), whether the talents
+-- could be read at all, and the points as c.talents keeps them. With `learn` (a class),
+-- each tab's name and icon and the tree's layout are kept.
 local function SpecOf(config, learn)
     local T = C_Traits
     local ok, info = pcall(T.GetConfigInfo, config)
     local tree = ok and type(info) == "table" and type(info.treeIDs) == "table" and Plain(info.treeIDs[1])
     if not tree then return nil, false end
-    local nodes, groups = {}, nil
+    local nodes, groups, ranks, infos = {}, nil, {}, learn and {} or nil
     for _, id in ipairs(T.GetTreeNodes(tree) or {}) do
         local node = T.GetNodeInfo(config, id)
         local x, rank = node and Plain(node.posX), node and Plain(node.currentRank)
@@ -162,6 +328,8 @@ local function SpecOf(config, learn)
         if type(bought) == "number" and (type(rank) ~= "number" or bought > rank) then rank = bought end
         if x and rank then
             nodes[#nodes + 1] = { x, rank }
+            if type(id) == "number" and type(rank) == "number" and rank > 0 then ranks[#ranks + 1] = id .. ":" .. rank end
+            if infos then infos[#nodes] = { id, node } end
             local ids = learn and Plain(node.groupIDs)
             if type(ids) == "table" then
                 groups = groups or {}
@@ -172,7 +340,8 @@ local function SpecOf(config, learn)
     if #nodes == 0 then return nil, false end
     local points, tabOf = ns.TabPoints(nodes)
     if groups then ns.LearnSpecArt(learn, tree, nodes, tabOf, groups) end
-    return ns.SpecFromPoints(points), true
+    if infos then ns.LearnTalentLayout(learn, config, nodes, tabOf, infos) end
+    return ns.SpecFromPoints(points), true, table.concat(ranks, ",")
 end
 
 -- The spec of the player being inspected, once the game has their talents: the same
@@ -220,24 +389,39 @@ end
 -- spec2 nil until dual spec is unlocked, GetNumSpecGroups() > 1) and c.specGroup = the group
 -- in use, for the overview's Spec column. A group whose talents can't be read keeps its last
 -- reading.
-local function ScanGroups(c, active, spec)
+local function SetRanks(c, group, ranks)
+    c.talents = c.talents or {}
+    c.talents[group] = ranks
+end
+
+local function ScanGroups(c, active, spec, ranks)
     local ok, n = pcall(GetNumSpecGroups)
     n = ok and Plain(n)
-    if type(n) ~= "number" then return end
+    if type(n) ~= "number" then return SetRanks(c, active, ranks) end
     c.specGroup = active
     for g = 1, 2 do
         local field = g == 1 and "spec1" or "spec2"
         if g > n then
             c[field] = nil
+            if c.talents then c.talents[g] = nil end
         elseif g == active then
             c[field] = spec or 0
+            SetRanks(c, g, ranks)
         else
             local config = GroupConfig(g)
-            local s, read
-            if config then s, read = SpecOf(config) end
-            if read then c[field] = s or 0 end
+            local s, read, r
+            if config then s, read, r = SpecOf(config) end
+            if read then
+                c[field] = s or 0
+                SetRanks(c, g, r)
+            end
         end
     end
+end
+
+local function TalentsKey(c)
+    local t = c.talents
+    return t and ((t[1] or "") .. "|" .. (t[2] or "")) or ""
 end
 
 -- c.spec = the tab with most points (1-3) in the talents in use, or nil; c.spec1, c.spec2 and
@@ -245,10 +429,14 @@ end
 function ns.ScanTalents(c)
     local config, group = ActiveCombatConfig()
     if not config then return end
-    local spec, read = SpecOf(config, c.class)
+    local spec, read, ranks = SpecOf(config, c.class)
     if not read then return end
     local before = (c.spec or 0) * 100 + (c.spec1 or 9) * 10 + (c.spec2 or 9) + (c.specGroup or 0) * 1000
-    if group then ScanGroups(c, group, spec) end
+    local talentsBefore = TalentsKey(c)
+    if group then ScanGroups(c, group, spec, ranks) else SetRanks(c, 1, ranks) end
+    if TalentsKey(c) ~= talentsBefore and ns.CharacterWindowShown and ns.CharacterWindowShown() == "talents" then
+        ns.CharacterWindowChanged()
+    end
     local changed = spec ~= c.spec
     c.spec = spec
     if changed and ns.UpgradesChanged then ns.UpgradesChanged() end

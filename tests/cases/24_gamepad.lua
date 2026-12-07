@@ -84,7 +84,7 @@ test("A on an overview row opens that character's menu: Gear, Bags, Bank, Profes
     row:OnSmartNavClick()
     local texts = {}
     for _, item in ipairs(wow.menu.items) do texts[#texts + 1] = item.text end
-    eq(table.concat(texts, " | "), "[DRUID]Tarn Moon | Character | Reputation | Skills | Currency | Bags | Bank | Mail | Professions | Upgrade role | Upgrade weights... | Pin to top | Forget Tarn Moon...")
+    eq(table.concat(texts, " | "), "[DRUID]Tarn Moon | Character | Reputation | Skills | Currency | Talents | Bags | Bank | Mail | Professions | Upgrade role | Upgrade weights... | Pin to top | Forget Tarn Moon...")
     wow.menuItem("Character").fn()
     eq(AltsForeverCharacterFrame:IsShown(), true)
 end)
