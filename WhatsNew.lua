@@ -35,7 +35,8 @@ ns.WHATS_NEW = {
 }
 
 local LINK_TAG = "addon:AltsForever:whatsnew"
-local WIDTH, PAD, TOP, BOTTOM = 420, 20, 36, 46
+local WIDTH, PAD, TOP, BOTTOM = 420, 20, 92, 46
+local LOGO = 52 -- the badge beside the heading (owner 2026-12-09: say whose window it is)
 
 -- "1.16.1" -> a number that sorts by version; nil if it isn't one.
 local function VersionNumber(v)
@@ -133,7 +134,16 @@ local function CreateWindow()
     f:SetClampedToScreen(true)
     f.title = f.TitleText or f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     if not f.TitleText then f.title:SetPoint("TOP", 0, -6) end
-    f.title:SetText(L["What's new"])
+    f.title:SetText("Alts Forever")
+    -- Whose window it is: the logo, and the heading beside it.
+    f.logo = f:CreateTexture(nil, "ARTWORK")
+    f.logo:SetSize(LOGO, LOGO)
+    f.logo:SetPoint("TOPLEFT", f, "TOPLEFT", PAD - 4, -30)
+    f.logo:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\media\\logo.tga")
+    f.heading = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    f.heading:SetPoint("LEFT", f.logo, "RIGHT", 10, 0)
+    f.heading:SetText(L["What's new"])
+    ns.SkinText(f.heading)
     f.body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.body:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -TOP)
     f.body:SetWidth(WIDTH - 2 * PAD)

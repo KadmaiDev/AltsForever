@@ -27,6 +27,9 @@ test("what's new: one chat line after an update, with a link that opens the note
     wow.clickLink("addon:AltsForever:whatsnew")
     local f = AltsForeverWhatsNewFrame
     eq(f:IsShown(), true)
+    eq(f.title.text, "Alts Forever", "whose window it is")
+    eq(f.logo.texture, "Interface\\AddOns\\AltsForever\\media\\logo.tga")
+    eq(f.heading.text, "What's new")
     local text = f.body.text
     assert(text:find("Version 1.16.1", 1, true) and text:find("Version 1.16.0", 1, true), text)
     assert(text:find("• A Currency tab in the character window.", 1, true), text)
