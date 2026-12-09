@@ -32,6 +32,7 @@ Core.lua
 Scanner.lua
 Mail.lua
 MailRules.lua
+MailTake.lua
 Money.lua
 Professions.lua
 Recipes.lua

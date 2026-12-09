@@ -12,7 +12,7 @@ local KNOWN_EVENTS = {
     BAG_UPDATE = true, BAG_UPDATE_DELAYED = true, BAG_CONTAINER_UPDATE = true,
     PLAYER_EQUIPMENT_CHANGED = true, INSPECT_READY = true,
     BANKFRAME_OPENED = true, BANKFRAME_CLOSED = true, BAG_UPDATE_COOLDOWN = true, BANK_TABS_CHANGED = true, INPUT_DEVICE_INTERFACE_TRANSITION = true,
-    MAIL_SHOW = true, MAIL_CLOSED = true, MAIL_INBOX_UPDATE = true,
+    MAIL_SHOW = true, MAIL_CLOSED = true, MAIL_INBOX_UPDATE = true, UI_ERROR_MESSAGE = true,
     MAIL_SEND_SUCCESS = true, MAIL_FAILED = true, MAIL_SEND_INFO_UPDATE = true,
     PLAYER_MONEY = true,
     PLAYER_XP_UPDATE = true, UPDATE_EXHAUSTION = true, PLAYER_LEVEL_UP = true, PLAYER_UPDATE_RESTING = true,
@@ -727,18 +727,77 @@ function M.load(files)
     }
     GetInventoryItemID = function(_, slot) return M.inventory[slot] end
 
-    GetInboxNumItems = function() return #M.inbox, #M.inbox end
-    -- A mail is its attachments by slot, plus optional money, days (left), returned
-    -- and canReply (false for auction house / NPC mail).
+    -- The game hands addons up to 100 mails; M.inboxTotal = how many there are in all
+    -- (Clarissa's inbox, 2026-12-09: 100 of 161).
+    GetInboxNumItems = function() return #M.inbox, math.max(#M.inbox, M.inboxTotal or 0) end
+    -- A mail is its attachments by slot, plus optional money, days (left), returned,
+    -- canReply (false for auction house / NPC mail), sender and cod (cash on delivery).
     GetInboxHeaderInfo = function(i)
         local mail, n = M.inbox[i], 0
         for k in pairs(mail) do if type(k) == "number" then n = n + 1 end end
-        return nil, nil, "Sender", "Subject", mail.money or 0, 0, mail.days or 30, n,
+        return nil, nil, mail.sender or "Sender", "Subject", mail.money or 0, mail.cod or 0, mail.days or 30, n,
             nil, mail.returned, nil, mail.canReply ~= false
     end
     GetInboxItem = function(i, a)
-        local item = M.inbox[i][a]
+        local item = M.inbox[i] and M.inbox[i][a]
         if item then return "Item", item[1], nil, item[2] end
+    end
+    -- Taking an attachment: the server answers later (M.deliverMail()): the attachment goes,
+    -- a mail left with nothing in it is deleted (the rest move up), and MAIL_INBOX_UPDATE
+    -- fires; with M.bagsFull the game says so instead (UI_ERROR_MESSAGE).
+    ERR_INV_FULL = "Inventory is full."
+    M.takes, M.pendingTakes, M.inboxTotal, M.bagsFull = {}, {}, nil, nil
+    TakeInboxItem = function(i, a)
+        M.takes[#M.takes + 1] = i .. ":" .. a
+        M.pendingTakes[#M.pendingTakes + 1] = { i, a }
+    end
+    function M.deliverMail()
+        local list = M.pendingTakes
+        M.pendingTakes = {}
+        for _, t in ipairs(list) do
+            if M.bagsFull then
+                M.fire("UI_ERROR_MESSAGE", 3, ERR_INV_FULL)
+            else
+                local mail = M.inbox[t[1]]
+                if mail and mail[t[2]] then
+                    mail[t[2]] = nil
+                    local left = (mail.money or 0) > 0
+                    for k in pairs(mail) do if type(k) == "number" then left = true end end
+                    if not left then table.remove(M.inbox, t[1]) end
+                end
+                M.fire("MAIL_INBOX_UPDATE")
+                InboxFrame:Update(); OpenMailFrame:Update()
+            end
+        end
+    end
+    -- The inbox (Blizzard_MailFrame, forever branch): 7 mails a page, MailItem<n>Button, the
+    -- open mail's OpenMailAttachmentButton<n>; Update methods the game calls on MAIL_INBOX_UPDATE.
+    MailFrame = CreateFrame("Frame", "MailFrame")
+    MailFrame:Hide()
+    InboxFrame = CreateFrame("Frame", "InboxFrame", MailFrame)
+    InboxFrame.pageNum, InboxFrame.openMailID = 1, 0
+    function InboxFrame:Update() end
+    for i = 1, 7 do
+        local b = CreateFrame("Button", "MailItem" .. i .. "Button", InboxFrame)
+        b:SetSize(37, 37)
+    end
+    OpenMailFrame = CreateFrame("Frame", "OpenMailFrame", MailFrame)
+    OpenMailFrame:Hide()
+    function OpenMailFrame:Update() end
+    for i = 1, 16 do
+        local b = CreateFrame("Button", "OpenMailAttachmentButton" .. i, OpenMailFrame)
+        b:SetSize(37, 37)
+    end
+    -- What the game's mail window does when the mailbox opens, closes or the inbox changes.
+    function M.openMailbox()
+        MailFrame:Show(); InboxFrame:Show()
+        M.fire("MAIL_SHOW")
+        M.fire("MAIL_INBOX_UPDATE")
+        InboxFrame:Update()
+    end
+    function M.closeMailbox()
+        OpenMailFrame:Hide(); MailFrame:Hide()
+        M.fire("MAIL_CLOSED")
     end
     GetSendMailItem = function(i)
         local item = M.outbox[i]

@@ -289,6 +289,7 @@ function ns.PrebuildMail()
     CreateAltsButton(true)
     PlaceAltsButton()
     if ns.PrebuildMailParts then ns.PrebuildMailParts() end
+    if ns.PrebuildMailGlows then ns.PrebuildMailGlows() end
 end
 
 function ns.StartMail()
