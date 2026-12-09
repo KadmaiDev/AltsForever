@@ -92,3 +92,12 @@ test("what's new: in the options menu, and damaged values are dropped at load", 
     wow.menuItem("What's new").fn()
     eq(AltsForeverWhatsNewFrame:IsShown(), true)
 end)
+
+test("what's new: 1.17.0's notes, told to a player coming from 1.16.1, listed first", function()
+    local ns = wnLogin({ v = 2, chars = { ["Brak Stone"] = alt("Brak Stone", "WARRIOR", {}) }, versionSeen = "1.16.1" }, "1.17.0")
+    assert(wnSaid():find("Updated to 1.17.0.", 1, true), wnSaid())
+    ns.ShowWhatsNew()
+    local text = AltsForeverWhatsNewFrame.body.text
+    assert(text:find("Version 1.17.0", 1, true) == 11, text) -- after the colour code: first
+    assert(text:find("Take items from your mail", 1, true), text)
+end)
