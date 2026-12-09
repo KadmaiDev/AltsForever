@@ -239,12 +239,19 @@ test("with the Gamepad UI on, the glows are made before the mailbox opens, never
     wow.openMailbox()
     ns.ShowBags(nil, "mail", CLAM)
     eq((mtGlows()), "2,4")
+    eq(AltsForeverInboxButton:IsShown(), false, "no button in the inbox for the navigator")
+    -- Back to mouse and keyboard: it shows at the next mailbox.
+    wow.closeMailbox()
+    wow.gamepadUI = false
+    wow.openMailbox()
+    eq(AltsForeverInboxButton:IsShown(), true)
 end)
 
 test("the inbox's own way in: our button opens your Mail view, which says what a click does", function()
     local ns = mtStart()
     local b = AltsForeverInboxButton
     eq(b:GetParent(), InboxFrame, "on the inbox tab only")
+    eq(b:IsShown(), true)
     b.scripts.OnEnter(b)
     assert(textOf(GameTooltip.lines):find("Take from mail", 1, true), textOf(GameTooltip.lines))
     b.scripts.OnClick(b)
