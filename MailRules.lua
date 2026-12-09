@@ -935,7 +935,7 @@ end
 
 -- Opens beside the mailbox when it's open, else in the middle (or where the player put it);
 -- past Posty Forever's Quick Attach buttons, a column against the mailbox's right edge.
-local function BesideMail(f)
+function ns.BesideMail(f)
     f:ClearAllPoints()
     if MailFrame and MailFrame:IsShown() then
         local qa, x = _G.Postal_QuickAttachButton1, 12
@@ -981,7 +981,7 @@ local function CreateWindow()
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
-    ns.TrackWindow(f, "mailrules", false, BesideMail)
+    ns.TrackWindow(f, "mailrules", false, ns.BesideMail)
     f:SetClampedToScreen(true)
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(_, delta)
