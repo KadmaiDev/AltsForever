@@ -632,6 +632,7 @@ function M.load(files)
     C_Spell = {
         GetSpellName = function(id) return M.spellNames[id] end,
         GetSpellTexture = function(id) return M.spellIcons[id] end,
+        GetSpellLink = function(id) return "|cff71d5ff|Hspell:" .. id .. "|h[" .. (M.spellNames[id] or id) .. "]|h|r" end,
         GetSpellCooldown = function(id)
             local cd = M.spellCooldowns[id]
             return { startTime = cd and cd[1] or 0, duration = cd and cd[2] or 0, isEnabled = true, modRate = 1 }
