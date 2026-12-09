@@ -256,6 +256,10 @@ function ns.ForgetCharacter(key)
     ns.db.forgotten[key] = time()
     if ns.db.syncWith then ns.db.syncWith[key] = nil end
     if ns.db.pinned then ns.SetPinned(key, false) end
+    if ns.db.hiddenChars then
+        ns.db.hiddenChars[key] = nil
+        if next(ns.db.hiddenChars) == nil then ns.db.hiddenChars = nil end
+    end
     if ns.ForgetMailRules then ns.ForgetMailRules(key) end
     ns.PruneRecipeInfo()
     ns.InvalidateCache()
@@ -307,6 +311,7 @@ local function SendToAltSelected() return ns.SendToAltOn() end
 local function StatsSelected() return ns.StatsOn() end
 local function LegacySelected() return ns.LegacyRemindersOn() end
 local function CooldownNoticesSelected() return ns.CooldownNoticesOn() end
+local function WhatsNewSelected() return ns.WhatsNewOn() end
 local function RulesetsSelected() return ns.OtherRulesetsOn() end
 local function ToggleRulesets() ns.SetOtherRulesets(not ns.OtherRulesetsOn()) end
 local function OtherCharsSelected() return ns.OtherCharsShown() end
@@ -381,6 +386,8 @@ local SETTINGS = {
         L["Off by default. Only for reading Alts Forever's saved file (AltsForever.lua in your WTF folder) with other programs: it saves the name and quality of every item your characters have when you log out. It adds nothing in the game and uses a little more memory, so leave it off unless you need it. Same as /af itemnames."], section = "extras" },
     { L["Show minimap button"], MinimapSelected, function(on) ns.SetMinimapButton(on) end,
         L["Same as /af minimap. Alts Forever is also in the minimap's addon menu."], section = "windows" },
+    { L["Open the overview when you start playing"], function() return ns.OpenAtLoginOn() end, function(on) ns.SetOpenAtLogin(on) end,
+        L["Off by default. Opens the overview when you log in after the game was closed, or after at least 15 minutes logged out; not on /reload or when you switch to another character. Same as /af atlogin."], section = "windows" },
     { L["Overview: show other rulesets and factions"], OtherCharsSelected, function(on) ns.SetOtherChars(on) end,
         L["The overview lists your characters on other rulesets (Normal, PvP...) and the other faction too, under their own headings. Untick to see only the characters you can mail from here. Same as /af rulesets overview."], section = "worlds" },
     { L["Count other rulesets and factions in gold totals"], OtherGoldSelected, function(on) ns.SetOtherGold(on) end,
@@ -393,10 +400,15 @@ local SETTINGS = {
     { L["Show the Pack button at the mailbox"], function() return ns.MailPackOn() end, function(on) ns.SetMailPack(on) end,
         L["A button above the attachments that attaches from your bags what your rules send to that character."],
         section = "mail", sub = true, needs = SendToAltSelected },
+    { L["Name each character's class in the mailbox's lists"], function() return ns.MailClassesOn() end, function(on) ns.SetMailClasses(on) end,
+        L["Adds the class after each name in the list beside the To box and in the Pack button's right-click menu."],
+        section = "mail", sub = true, needs = SendToAltSelected },
     -- Automatic sync (Sync.lua), also in the Sync window.
     { L["Sync by itself when both are online"], function() return ns.SyncAutoOn() end, function(on) ns.SetSyncAuto(on) end,
         L["Once you've synced, your accounts swap changes by themselves whenever both are online: when either logs in, then every 10 minutes. Same as /af sync auto."],
         section = "sync" },
+    { L["Tell me what's new after an update"], WhatsNewSelected, function(on) ns.SetWhatsNew(on) end,
+        L["After Alts Forever updates, says so once in chat with a link to what's new. What's new is also in the minimap button's menu. Same as /af new on or off."], section = "extras" },
 }
 
 -- The parts of item tooltips, each Always, only with Shift, or Never (Tooltip.lua
@@ -895,11 +907,24 @@ function ns.ShowOptionsMenu(owner, fromOverview)
             function() ns.SetOtherChars(not ns.OtherCharsShown()) end)
         worlds:CreateCheckbox(L["Count in gold totals"], OtherGoldSelected,
             function() ns.SetOtherGold(not ns.OtherGoldCounted()) end)
+        -- Characters the player hid: a click shows one again (greyed with none hidden, so
+        -- the first hide's hint always points somewhere).
+        local hidden = ns.HiddenChars()
+        local shelf = root:CreateButton(L["Hidden characters"])
+        if #hidden == 0 then
+            shelf:SetEnabled(false)
+        else
+            shelf:CreateTitle(L["Click to show again"])
+            for _, key in ipairs(hidden) do
+                shelf:CreateButton(ns.ColoredName(key, ns.db.chars[key]), function() ns.SetCharHidden(key, false) end)
+            end
+        end
         -- From the overview's cog only: it's about the windows, and the other menus stay short.
         if fromOverview then
             ns.FillColumnsMenu(root:CreateButton(L["Columns"]))
             root:CreateButton(L["Reset window positions"], function() ns.ResetWindows() end)
         end
+        root:CreateButton(L["What's new"], function() ns.ShowWhatsNew() end)
         if ns.HasSettings() then
             -- Wrapped: a menu button's return value is read as a MenuResponse, and
             -- OpenSettings' true kept the menu open.
@@ -931,6 +956,7 @@ function ns.ShowCharacterMenu(owner, key)
         root:CreateButton(L["Reputation"], function() ns.ShowCharacter(key, "reputation", nil, true) end)
         root:CreateButton(L["Skills"], function() ns.ShowCharacter(key, "skills", nil, true) end)
         root:CreateButton(L["Currency"], function() ns.ShowCharacter(key, "currency", nil, true) end)
+        root:CreateButton(L["Talents"], function() ns.ShowCharacter(key, "talents", nil, true) end)
         root:CreateButton(L["Bags"], function() ns.ShowBags(key, "bags") end)
         root:CreateButton(L["Bank"], function() ns.ShowBags(key, "bank") end)
         root:CreateButton(L["Mail"], function() ns.ShowBags(key, "mail") end)
@@ -974,6 +1000,12 @@ function ns.ShowCharacterMenu(owner, key)
             if not ns.CanMovePin(key, 1) then down:SetEnabled(false) end
         else
             root:CreateButton(L["Pin to top"], function() ns.SetPinned(key, true) end)
+        end
+        -- Hidden: left out of lists and tooltips but still recorded (Core.lua CharHidden).
+        if ns.IsCharHidden(key) then
+            root:CreateButton(L["Show %s again"]:format(c.name or key), function() ns.SetCharHidden(key, false) end)
+        else
+            root:CreateButton(L["Hide %s"]:format(c.name or key), function() ns.SetCharHidden(key, true) end)
         end
         local forget = root:CreateButton(L["Forget %s..."]:format(c.name or key), function()
             ForgetDialog()

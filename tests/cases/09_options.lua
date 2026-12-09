@@ -12,7 +12,7 @@ test("minimap compartment: click opens the overview, right-click the options men
     AltsForever_OnAddonCompartmentClick("AltsForever", "RightButton", UIParent)
     local texts = {}
     for _, item in ipairs(wow.menu.items) do texts[#texts + 1] = item.text end
-    eq(table.concat(texts, " | "), "Alts Forever | Open overview | Bags and bank | Search... | Other rulesets and factions | Settings...")
+    eq(table.concat(texts, " | "), "Alts Forever | Open overview | Bags and bank | Search... | Other rulesets and factions | Hidden characters | What's new | Settings...")
     wow.menuItem("Open overview").fn()
     eq(AltsForeverFrame:IsShown(), true)
     wow.menuItem("Open overview").fn()
@@ -60,7 +60,7 @@ test("options menu: only what's switched while playing, then Settings...; withou
     eq(AltsForeverDB.tipShift.skillups, true); eq(shift.isSelected(), true)
     wow.menuItem("Item tooltips", "Skill-ups", "Never").setSelected()
     eq(AltsForeverDB.skillupsOff, true); eq(AltsForeverDB.tipShift, nil, "nothing on Shift: nothing saved")
-    eq(#wow.menu.items, 4 + 1 + 16 + 1, "the title, Open overview, Bags and bank, Search..., Other rulesets and factions, the sixteen settings, Item tooltips")
+    eq(#wow.menu.items, 4 + 3 + 19 + 1, "the title, Open overview, Bags and bank, Search..., Other rulesets and factions, Hidden characters, What's new, the nineteen settings, Item tooltips")
 end)
 
 test("right-click a character in the overview to forget them, after confirming", function()

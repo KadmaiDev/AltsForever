@@ -248,6 +248,7 @@ local CHAR_FIELDS = {
     reps = "table", duraSlots = "table", saves = "table", saveKills = "table",
     account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table",
     skills = "table", notLevelling = "table", notLevellingAt = "number", currencies = "table",
+    spec1 = "number", spec2 = "number", specGroup = "number", talents = "table",
 }
 local DB_FIELDS = {
     icons = "table", goldDays = "table", goldDaysBy = "table", factions = "table",
@@ -260,11 +261,11 @@ local DB_FIELDS = {
     cratesOff = "boolean", totalOff = "boolean", tipShift = "table", goldTipOff = "boolean", barsOff = "boolean", recipeCategories = "table", profArt = "table",
     inspectAnvilsOff = "boolean", sheetLevelsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean", overviewExtra = "number",
     windows = "table", pinned = "table", hiddenColumns = "table",
-    cooldownsSeen = "number", cooldownNoticeOff = "boolean",
-    mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", weights = "table",
+    cooldownsSeen = "number", cooldownNoticeOff = "boolean", versionSeen = "string", whatsNewOff = "boolean",
+    mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", mailClassesOn = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
-    currencyGroups = "table", currencyHeadings = "table",
+    currencyGroups = "table", currencyHeadings = "table", hiddenChars = "table", hideHintSeen = "boolean", openAtLogin = "boolean", specArt = "table", talentTrees = "table",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -352,6 +353,7 @@ local function RepairChar(c)
     if c.duraSlots then KeepOnly(c.duraSlots, "number", "number") end
     if c.reps then KeepOnly(c.reps, "number", "number") end
     if c.currencies then KeepOnly(c.currencies, "number", "number") end
+    if c.talents then KeepOnly(c.talents, "number", "string") end
     if c.profs then KeepOnly(c.profs, "string", "number") end
     if c.profMax then KeepOnly(c.profMax, "string", "number") end
     if c.recipes then KeepOnly(c.recipes, "string", "table") end
@@ -423,6 +425,12 @@ local function Repair(saved)
     if saved.rulesets then KeepOnly(saved.rulesets, "string", "string") end
     if saved.syncWith then KeepOnly(saved.syncWith, "string", "boolean") end
     if saved.forgotten then KeepOnly(saved.forgotten, "string", "number") end
+    if saved.hiddenChars then KeepOnly(saved.hiddenChars, "string", "boolean") end
+    if saved.specArt then
+        KeepOnly(saved.specArt, "string", "table")
+        for _, known in pairs(saved.specArt) do KeepOnly(known, "number", "string") end
+    end
+    if saved.talentTrees then KeepOnly(saved.talentTrees, "string", "string") end
     if saved.factionGroups then KeepOnly(saved.factionGroups, "number", "number") end
     if saved.factionHeadings then KeepOnly(saved.factionHeadings, "number", "number") end
     if saved.setSteps then KeepOnly(saved.setSteps, "string", "string") end -- Upgrades.lua
@@ -608,7 +616,64 @@ end
 
 -- Characters out of reach are left out of tooltips unless the player shows them.
 function ns.OtherRulesetsOn() return ns.db.otherRulesets == true end
-function ns.Hidden(c) return not ns.db.otherRulesets and ns.Elsewhere(c) end
+function ns.Hidden(c) return ns.CharHidden(c) or (not ns.db.otherRulesets and ns.Elsewhere(c)) end
+
+-- Characters the player hid (db.hiddenChars, by full name; a player's request 2026-12-07:
+-- alts they still log in on but don't need to track). Still recorded when played, but left
+-- out of the overview and every list built from its order (bags menu, search, export),
+-- tooltips, gold totals and reminders; the mail Alts list keeps them, last (Mail.lua). The
+-- character you're on always shows.
+function ns.CharHidden(c)
+    local hidden = ns.db.hiddenChars
+    return hidden ~= nil and c ~= ns.char and c.name ~= nil and hidden[c.name] == true
+end
+
+-- Whether a character (by key) is on the hidden list, the logged-in one included.
+function ns.IsCharHidden(key)
+    local hidden = ns.db.hiddenChars
+    return hidden ~= nil and hidden[key] == true
+end
+
+-- The hidden characters still known, sorted by name. Fresh table: only menus and commands.
+function ns.HiddenChars()
+    local list, chars = {}, ns.db.chars
+    for key in pairs(ns.db.hiddenChars or {}) do
+        if chars[key] then list[#list + 1] = key end
+    end
+    table.sort(list)
+    return list
+end
+
+-- Hides or shows a character, then refreshes whatever lists them. The first hide says how
+-- to bring them back (db.hideHintSeen). Returns false and a reason for an unknown name.
+function ns.SetCharHidden(key, on)
+    local db = ns.db
+    if not db.chars[key] then return false, L["No character named '%s'."]:format(tostring(key)) end
+    db.hiddenChars = db.hiddenChars or {}
+    db.hiddenChars[key] = on and true or nil
+    if next(db.hiddenChars) == nil then db.hiddenChars = nil end
+    ns.CharsShownChanged()
+    if not on then
+        ns.Print(L["%s is shown again."]:format(key))
+    elseif db.hideHintSeen then
+        ns.Print(L["%s is hidden."]:format(key))
+    else
+        db.hideHintSeen = true
+        ns.Print(L["%s is hidden: left out of the overview, tooltips, gold totals and search, but still recorded when you play them. To show them again, use Hidden characters in the overview's cog menu, or /af unhide and their name."]:format(key))
+    end
+    return true
+end
+
+-- Everything that lists characters, after one is hidden or shown again.
+function ns.CharsShownChanged()
+    ns.craftVersion = ns.craftVersion + 1 -- Can craft and Skill-ups are kept per version
+    ns.InvalidateCache()
+    if ns.UpgradesChanged then ns.UpgradesChanged() end
+    if ns.RefreshOverview then ns.RefreshOverview() end
+    if ns.LockoutsChanged then ns.LockoutsChanged() end
+    if ns.ReputationChanged then ns.ReputationChanged() end
+    if ns.CharacterSheetChanged then ns.CharacterSheetChanged() end
+end
 
 function ns.SetOtherRulesets(on)
     ns.db.otherRulesets = on and true or nil
@@ -824,6 +889,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.StartScanner()
     ns.StartMail()
     ns.StartMailRules()
+    ns.StartMailTake()
     ns.StartMoney()
     ns.StartProfessions()
     ns.StartCharacter()
@@ -844,6 +910,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.StartGamepad()
     ns.StartItemNames()
     ns.Welcome(newChar, betaGone)
+    if ns.CheckWhatsNew then ns.CheckWhatsNew() end -- WhatsNew.lua
     ns.WatchWorld()
 end)
 
@@ -1040,6 +1107,13 @@ function commands.itemnames()
         or L["Item names are no longer saved."])
 end
 
+-- /af atlogin: the overview opens by itself when you start playing (Character.lua).
+function commands.atlogin()
+    ns.SetOpenAtLogin(not ns.OpenAtLoginOn())
+    Print(ns.OpenAtLoginOn() and L["The overview will open when you start playing (not on /reload or a quick switch to another character)."]
+        or L["The overview no longer opens by itself."])
+end
+
 function commands.inspect()
     ns.SetInspectAnvils(not ns.InspectAnvilsOn())
     Print(ns.InspectAnvilsOn() and L["Craftable upgrades in the inspect window on."] or L["Craftable upgrades in the inspect window off."])
@@ -1052,6 +1126,26 @@ function commands.pin(arg)
     local on = not ns.IsPinned(key)
     ns.SetPinned(key, on)
     Print((on and L["%s is pinned to the top of the overview."] or L["%s is no longer pinned."]):format(key))
+end
+
+-- /af hide First Last: hides a character; /af hide alone lists the hidden ones.
+function commands.hide(arg)
+    if (arg or ""):match("^%s*$") then
+        local list = ns.HiddenChars()
+        if #list == 0 then return Print(L["/af hide and a character's name hides them; /af unhide and the name shows them again."]) end
+        return Print(L["Hidden characters: %s"]:format(table.concat(list, ", ")))
+    end
+    arg = arg:match("^%s*(.-)%s*$")
+    local key = FindChar(arg)
+    if not key then return Print(L["No character named '%s'."]:format(arg)) end
+    ns.SetCharHidden(key, true)
+end
+
+-- /af unhide First Last: shows a hidden character again.
+function commands.unhide(arg)
+    local key = FindChar((arg or ""):match("^%s*(.-)%s*$"))
+    if not key then return Print(L["/af hide and a character's name hides them; /af unhide and the name shows them again."]) end
+    ns.SetCharHidden(key, false)
 end
 
 -- /af columns: every overview column back. /af columns gold: hides or shows that one
@@ -1229,6 +1323,16 @@ function commands.cooldowns(arg)
 end
 commands.cooldown, commands.cd = commands.cooldowns, commands.cooldowns
 
+-- /af new: what's new in recent versions (WhatsNew.lua); on or off: the chat line after an update.
+function commands.new(arg)
+    if arg == "on" or arg == "off" then
+        ns.SetWhatsNew(arg == "on")
+        return Print(ns.WhatsNewOn() and L["Update notes on."] or L["Update notes off."])
+    end
+    ns.ShowWhatsNew()
+end
+commands.whatsnew, commands.news = commands.new, commands.new
+
 -- /af lockouts: the Lockouts window (Lockouts.lua).
 function commands.lockouts()
     ns.ToggleLockouts()
@@ -1266,13 +1370,16 @@ function commands.help()
     Print(L["/af inspect shows or hides the anvils in the inspect window that mark upgrades you or your alts can craft for that player."])
     Print(L["/af scale 150 makes Alts Forever's windows one and a half times their size (any size from 50 to 300), on top of the game's UI scale."])
     Print(L["/af pin and a character's name pins them to the top of the overview, or unpins them."])
+    Print(L["/af hide and a character's name hides them; /af unhide and the name shows them again."])
     Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, zone, played or lastseen hides or shows that column."])
+    Print(L["/af atlogin opens the overview by itself when you start playing, or stops it."])
     Print(L["/af resetwindows puts Alts Forever's windows back where they open by default."])
     if ns.HasEllesmereScale() then Print(L["/af scale eui makes them follow EllesmereUI's Window Scale again (the default)."]) end
     Print(L["/af legacy lists each character's Legacy points to spend and Well Rested rank; /af legacy on or off turns the reminders on or off."])
     Print(L["/af mailrules lists which items always go to which character by mail; make rules from the arrow beside the To box at the mailbox."])
     Print(L["/af lockouts opens your characters' raid lockouts and the instances each game account has entered this hour."])
     Print(L["/af cooldowns lists your characters' profession cooldowns (Mooncloth, transmutes...) and when each is ready; /af cooldowns on or off turns the reminders on or off."])
+    Print(L["/af new shows what's new in recent versions; /af new on or off turns the note in chat after an update on or off."])
     Print(L["/af sync and the name of your character on another game account swaps characters with it, so both accounts see all of them. Both need to be online at the same time, on the same ruleset and faction."])
     Print(L["/af sync auto turns syncing by itself on or off."])
     Print(L["/af rulesets shows or hides your characters on other rulesets (Normal, PvP...) or the other faction in tooltips; they can't trade with this one."])

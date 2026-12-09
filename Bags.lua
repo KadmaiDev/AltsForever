@@ -393,6 +393,12 @@ end
 ---------------------------------------------------------------------------
 local Fill, Place
 
+-- Your own Mail view while the mailbox is open: a click lists the item's stacks in your mail
+-- to take them (MailTake.lua).
+local function Takeable(b)
+    return b.id and view == "mail" and shownKey == ns.charKey and ns.MailboxOpen and ns.MailboxOpen()
+end
+
 local function SlotEnter(b)
     -- With the Gamepad UI, focus moving onto a slot scrolls it into view (with its
     -- section's heading when scrolling up): the D-pad has no mouse wheel.
@@ -411,10 +417,12 @@ local function SlotEnter(b)
     -- Its own link when it has a bonus or enchant ("of Intellect"); the item ID alone
     -- would show the plain item.
     if b.link then GameTooltip:SetHyperlink(b.link) else GameTooltip:SetItemByID(b.id) end
+    if Takeable(b) then GameTooltip:AddLine(L["Click to find it in your mail and take it."], 0.6, 0.8, 1) end
     GameTooltip:Show()
 end
 
 local function SlotClick(b)
+    if Takeable(b) and not IsModifiedClick() then return ns.ShowMailTake(b.id) end
     -- Shift-click links the item in chat, like the game's own bags.
     if not (b.id and IsModifiedClick()) then return end
     local link = b.link
@@ -748,7 +756,12 @@ function Fill()
     frame.note:SetShown(mailNote)
     if mailNote then
         frame.note:SetWidth(cols * (SIZE + GAP) - GAP)
-        frame.note:SetText(GREY .. L["What was in the mailbox when this character last opened it, plus anything your characters have mailed them since. Newer mail isn't shown."] .. "|r")
+        if shownKey == ns.charKey and ns.MailboxOpen and ns.MailboxOpen() then
+            -- At the mailbox: say what a click does (MailTake.lua).
+            frame.note:SetText("|cff99ccff" .. L["Click an item to see every stack of it in your mail and take it."] .. "|r")
+        else
+            frame.note:SetText(GREY .. L["What was in the mailbox when this character last opened it, plus anything your characters have mailed them since. Newer mail isn't shown."] .. "|r")
+        end
         y = NOTE
     end
     for n = 1, nSections do
@@ -833,6 +846,7 @@ function Fill()
     if how or (view == "mail" and c.mail) then seen, ago = Seen(c, time()) end
     frame.money:SetText(c.money and GetCoinTextureString(c.money) or "")
     Footer(lighting, seen, ago)
+    if ns.MarkMail then ns.MarkMail() end -- the lit item's mails glow in the open inbox
 end
 
 -- Every character, in the overview's order and, as there, headed by ruleset and faction
@@ -1088,10 +1102,14 @@ local function CreateWindow()
     -- The game's own bag sounds, however the window is opened or closed (Esc too); hooked
     -- after the Hide above, so creating the window makes no sound.
     local sounds = SOUNDKIT or {}
-    f:HookScript("OnShow", function() if sounds.IG_BACKPACK_OPEN then PlaySound(sounds.IG_BACKPACK_OPEN) end end)
+    f:HookScript("OnShow", function()
+        if sounds.IG_BACKPACK_OPEN then PlaySound(sounds.IG_BACKPACK_OPEN) end
+        if ns.MarkMail then ns.MarkMail() end -- filled before it showed: the inbox's glows now
+    end)
     f:HookScript("OnHide", function()
         lit, litSet, litText = nil, nil, nil
         steady = nil
+        if ns.MarkMail then ns.MarkMail() end
         if sounds.IG_BACKPACK_CLOSE then PlaySound(sounds.IG_BACKPACK_CLOSE) end
     end)
     ns.GamepadWindow(f)

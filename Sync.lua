@@ -23,7 +23,10 @@
 --   want   { k = "want", keys = { key, ... } }      the other side's characters we lack or have older
 --   plan   { k = "plan", n = messages }             how many messages follow, for the progress bar
 --   char   { k = "char", key, c = character, ri = recipe info, fn = faction names, rs = ruleset,
---            rc = recipe categories, pa = profession icons }
+--            rc = recipe categories, pa = profession icons,
+--            tt = their class's talent tree (db.talentTrees[class]), sa = its spec names and
+--            icons (db.specArt[class]): only a character of a class can read its tree, so an
+--            account with none of that class learns it here (Codex review 2026-12-09) }
 --   done   { k = "done", n = characters sent }
 --   asking                                         their player is being asked
 --   no / busy                                      declined / in combat or asking about another
@@ -537,6 +540,14 @@ local function Package(key, c)
             pa[prof] = art
         end
     end
+    -- Their class's tree and spec names, for the Talents page and Spec column.
+    local class = type(c.class) == "string" and c.class
+    local tt = class and db.talentTrees and db.talentTrees[class]
+    local sa
+    for tab, art in pairs(class and db.specArt and db.specArt[class] or {}) do
+        sa = sa or {}
+        sa[tab] = art
+    end
     for id in pairs(c.reps or {}) do
         local name = db.factions and db.factions[id]
         if name then
@@ -544,7 +555,7 @@ local function Package(key, c)
             fn[id] = name
         end
     end
-    return { k = "char", key = key, c = copy, ri = ri, fn = fn, rc = rc, pa = pa, rs = c.realm and db.rulesets and db.rulesets[c.realm] }
+    return { k = "char", key = key, c = copy, ri = ri, fn = fn, rc = rc, pa = pa, tt = tt, sa = sa, rs = c.realm and db.rulesets and db.rulesets[c.realm] }
 end
 
 local RULESETS = { normal = true, pvp = true, rp = true, rppvp = true, hardcore = true }
@@ -621,6 +632,24 @@ local function Merge(msg)
             if type(prof) == "string" and type(art) == "string" and art:match("^%d+;[^;]*$") then
                 db.profArt = db.profArt or {}
                 db.profArt[prof] = db.profArt[prof] or art
+            end
+        end
+    end
+    -- Their class's tree and spec names where we have none (ours kept, as for the icons):
+    -- filed under the character's own class, and only in the shapes Talents.lua writes.
+    local class = type(inc.class) == "string" and inc.class:match("^%u+$") and inc.class
+    if class and type(msg.tt) == "string" and #msg.tt <= 20000 and msg.tt:match("^[%d,;/]+$") then
+        db.talentTrees = db.talentTrees or {}
+        db.talentTrees[class] = db.talentTrees[class] or msg.tt
+    end
+    if class and type(msg.sa) == "table" then
+        for tab, art in pairs(msg.sa) do
+            if (tab == 1 or tab == 2 or tab == 3) and type(art) == "string" and #art <= 200
+                and art:match("^[^;]+;%d*$") then
+                db.specArt = db.specArt or {}
+                local known = db.specArt[class] or {}
+                db.specArt[class] = known
+                known[tab] = known[tab] or art
             end
         end
     end

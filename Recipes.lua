@@ -1071,8 +1071,10 @@ local function FillSheet(c)
     local page = sheetPages[def.id]
     for id, other in pairs(sheetPages) do other:SetShown(id == def.id) end
     frame.profPage:Hide()
-    -- Smaller, as the game's character window, but never shorter than the side tabs.
-    frame:SetSize(ns.SheetWidth and ns.SheetWidth() or WIDTH, max(ns.SHEET_HEIGHT or HEIGHT, frame.tabsBottom or 0))
+    -- Smaller, as the game's character window, but never shorter than the side tabs; a page
+    -- may ask for its own size (Talents: the professions window's).
+    frame:SetSize(def.width or (ns.SheetWidth and ns.SheetWidth()) or WIDTH,
+        max(def.height or ns.SHEET_HEIGHT or HEIGHT, frame.tabsBottom or 0))
     frame.sheetBg:Show()
     if frame.pageBg then frame.pageBg:Hide() end
     if frame.page then frame.page:Hide() end

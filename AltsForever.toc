@@ -32,10 +32,12 @@ Core.lua
 Scanner.lua
 Mail.lua
 MailRules.lua
+MailTake.lua
 Money.lua
 Professions.lua
 Recipes.lua
 Sheets.lua
+TalentSheet.lua
 Character.lua
 Talents.lua
 Columns.lua
@@ -49,6 +51,7 @@ Weights.lua
 Flyout.lua
 Search.lua
 Export.lua
+WhatsNew.lua
 Crates.lua
 Tooltip.lua
 Options.lua

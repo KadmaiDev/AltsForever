@@ -21,6 +21,10 @@ local COLUMNS = {
     -- the Character column, without one, always shows).
     { title = L["Character"], width = 180, sort = "name" },
     { title = L["Level"], width = 80, sort = "level", id = "level" },
+    -- Each spec group's talents as icons, the one not in use dimmed; pointing at it names
+    -- them (a player's request, 2026-12-07: Holy and Retribution on a paladin).
+    { title = L["Spec"], width = 46, center = true, id = "spec", hover = "spec",
+        tip = L["Each character's talent spec, and their second one once dual spec is unlocked: the one not in use is dimmed. Point at one to see their names."] },
     { title = L["Rested"], width = 70, sort = "rested", id = "rested" },
     -- How long until rested XP is full at the rate where they logged out (a player's
     -- request, 2026-11-23; the row tooltip already said it).
@@ -497,8 +501,8 @@ function ns.OverviewOrder()
     local name, rev = ns.OverviewSort()
     local by = (name ~= "level" or rev) and SORTS[name] or nil
     for i = #order, 1, -1 do order[i] = nil end
-    for key in pairs(chars) do
-        if by or key ~= ns.charKey then order[#order + 1] = key end
+    for key, c in pairs(chars) do
+        if (by or key ~= ns.charKey) and not ns.CharHidden(c) then order[#order + 1] = key end
     end
     if by then
         local now = time()
@@ -725,7 +729,7 @@ end
 -- right by SIGN_ROOM to make room.
 local SIGN_X, SIGN_ROOM = 6, 8
 local function HeadWidth(width)
-    if colShown[7] then return colX[7] - colX[1] - 8 - SIGN_ROOM end
+    if colShown[8] then return colX[8] - colX[1] - 8 - SIGN_ROOM end
     return width - colX[1] - 28 - SIGN_ROOM
 end
 
@@ -841,6 +845,33 @@ local function CooldownClick(self, button)
     ns.ShowGear(key)
 end
 
+-- The Spec cell: each spec group's spec by name, the one in use marked.
+local function SpecTooltip(self)
+    local row = self.row
+    local key = row.key
+    local c = key and ns.db.chars[key]
+    if not c then return end
+    local lines = ns.SpecLines(c)
+    if #lines == 0 then return RowTooltip(row) end
+    row:LockHighlight()
+    local tt = GameTooltip
+    tt:SetOwner(self, "ANCHOR_RIGHT")
+    tt:AddLine(ns.ColoredName(key, c), 1, 1, 1)
+    for _, l in ipairs(lines) do tt:AddDoubleLine(l[1], l[2], 1, 0.82, 0, 1, 1, 1) end
+    tt:Show()
+end
+
+local function SpecClick(self, button)
+    local key = self.row.key
+    if not key then return end
+    if button == "RightButton" then return ns.ShowCharacterMenu(self.row, key) end
+    GameTooltip:Hide()
+    ns.ShowCharacter(key, "talents")
+end
+
+local HOVER_TIPS = { cooldowns = CooldownTooltip, spec = SpecTooltip }
+local HOVER_CLICKS = { cooldowns = CooldownClick, spec = SpecClick }
+
 local function CreateSpaceButtons(row)
     row.spaces = {}
     for i, col in ipairs(COLUMNS) do
@@ -850,8 +881,8 @@ local function CreateSpaceButtons(row)
             b:SetSize(colW[i] - 2, ROW_HEIGHT)
             b.row, b.which, b.index = row, col.space or col.hover, i
             b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-            b:SetScript("OnClick", col.hover and CooldownClick or SpaceClick)
-            b:SetScript("OnEnter", col.hover and CooldownTooltip or SpaceTooltip)
+            b:SetScript("OnClick", col.hover and HOVER_CLICKS[col.hover] or SpaceClick)
+            b:SetScript("OnEnter", col.hover and HOVER_TIPS[col.hover] or SpaceTooltip)
             b:SetScript("OnLeave", SpaceLeave)
             b:SetShown(colShown[i])
             row.spaces[#row.spaces + 1] = b
@@ -948,7 +979,7 @@ local function CreateHead(i)
     line:SetPoint("TOPRIGHT", head, "TOPRIGHT", -8, 0)
     head.line = line
     local texts = CreateCells(head, "GameFontNormalSmall")
-    head.texts, head.label, head.gold = texts, texts[1], texts[7]
+    head.texts, head.label, head.gold = texts, texts[1], texts[8]
     PlaceHead(head, frame:GetWidth())
     heads[i] = head
     return head
@@ -1297,7 +1328,7 @@ function Refresh()
     -- Gold over every character, shown or not: only those you can mail from here, unless
     -- the player counts the rest too.
     for _, c in pairs(chars) do
-        if c.money and (countAll or not ns.Elsewhere(c)) then total = total + c.money end
+        if c.money and not ns.CharHidden(c) and (countAll or not ns.Elsewhere(c)) then total = total + c.money end
     end
     -- Gold and characters per group, for the headings.
     local gold, count = {}, {}
@@ -1332,8 +1363,8 @@ function Refresh()
             -- unless the group is collapsed.
             local sum = hidden or count[group] > 1
             head.gold:SetText(sum and ns.GoldShort(gold[group]) or "")
-            head.texts[16]:SetText(sum and SpaceSum("bags", group) or "")
-            head.texts[17]:SetText(sum and SpaceSum("bank", group) or "")
+            head.texts[17]:SetText(sum and SpaceSum("bags", group) or "")
+            head.texts[18]:SetText(sum and SpaceSum("bank", group) or "")
             head:Show()
             y = y + ROW_HEIGHT
         end
@@ -1348,39 +1379,45 @@ function Refresh()
         local level, pct = ns.LevelParts(c)
         cells[2]:SetText(level)
         row.pct:SetText(pct)
-        cells[3]:SetText(ns.RestedText(c, now))
-        cells[4]:SetText(ns.RestedFullText(c, now))
+        cells[3]:SetText(ns.SpecCell(c))
+        cells[4]:SetText(ns.RestedText(c, now))
+        cells[5]:SetText(ns.RestedFullText(c, now))
         local points, rank = ns.LegacyCells(c)
-        cells[5]:SetText(rank)
-        cells[6]:SetText(points)
-        cells[7]:SetText(c.money and ns.GoldShort(c.money) or (GREY .. "?|r"))
+        cells[6]:SetText(rank)
+        cells[7]:SetText(points)
+        cells[8]:SetText(c.money and ns.GoldShort(c.money) or (GREY .. "?|r"))
         local n1, s1, n2, s2 = ns.ProfIconCells(c)
-        cells[8]:SetText(n1)
-        cells[9]:SetText(s1)
-        cells[10]:SetText(n2)
-        cells[11]:SetText(s2)
-        cells[12]:SetText(ns.LineSkill(c, 185) or "")
-        cells[13]:SetText(ns.LineSkill(c, 129) or "")
-        cells[14]:SetText(ns.LineSkill(c, 356) or "")
-        cells[15]:SetText(ns.MailText(c, now))
-        cells[16]:SetText(ns.SpaceText(c, "bags"))
-        cells[17]:SetText(ns.SpaceText(c, "bank"))
-        cells[18]:SetText(ns.LockoutText(c, now))
-        cells[19]:SetText(ns.CooldownCell(c, now))
-        cells[20]:SetText(c.zone or (GREY .. "?|r"))
-        cells[21]:SetText(ns.PlayedText(c, now))
-        cells[22]:SetText(ns.SeenText(key, c, now))
+        cells[9]:SetText(n1)
+        cells[10]:SetText(s1)
+        cells[11]:SetText(n2)
+        cells[12]:SetText(s2)
+        cells[13]:SetText(ns.LineSkill(c, 185) or "")
+        cells[14]:SetText(ns.LineSkill(c, 129) or "")
+        cells[15]:SetText(ns.LineSkill(c, 356) or "")
+        cells[16]:SetText(ns.MailText(c, now))
+        cells[17]:SetText(ns.SpaceText(c, "bags"))
+        cells[18]:SetText(ns.SpaceText(c, "bank"))
+        cells[19]:SetText(ns.LockoutText(c, now))
+        cells[20]:SetText(ns.CooldownCell(c, now))
+        cells[21]:SetText(c.zone or (GREY .. "?|r"))
+        cells[22]:SetText(ns.PlayedText(c, now))
+        cells[23]:SetText(ns.SeenText(key, c, now))
         played = played + (ns.PlayedNow(c, now) or 0)
         row:SetShown(not hidden)
     end
     for i = #keys + 1, #rows do rows[i]:Hide() end
     for i = nHeads + 1, #heads do heads[i]:Hide() end
     -- With only one character there's nothing to compare yet: say how to add the others.
-    frame.credit:SetText(#keys == 1 and (GREY .. L["Log in on your other characters once to add them here."] .. "|r")
+    local hiddenN = 0
+    for key in pairs(ns.db.hiddenChars or NO_LABELS) do
+        if key ~= ns.charKey and chars[key] then hiddenN = hiddenN + 1 end
+    end
+    frame.credit:SetText(#keys == 1 and hiddenN == 0 and (GREY .. L["Log in on your other characters once to add them here."] .. "|r")
         or L["Alts Forever by Kadmai"])
     -- Gold only from characters you can mail from here, unless the player counts the rest
     -- too; each group's heading has its own.
-    footer:SetText((away > 0 and (GREY .. L["%d on other rulesets or factions hidden"]:format(away) .. "|r     ") or "")
+    footer:SetText((hiddenN > 0 and (GREY .. L["Hidden characters: %d"]:format(hiddenN) .. "|r     ") or "")
+        .. (away > 0 and (GREY .. L["%d on other rulesets or factions hidden"]:format(away) .. "|r     ") or "")
         .. (instances and (instances .. "     ") or "")
         .. L["Total played: %s"]:format(ns.FormatPlayed(played))
         .. "     " .. L["Total gold: %s"]:format(GetCoinTextureString(total)))

@@ -171,11 +171,11 @@ test("the overview's Cooldowns column: ready, how many, or the soonest; sorts; p
     local click = sortStart(cooldownSaved())
     local READY = "|cff20ff20"
     eq(AltsForeverFrame.sorts.cooldowns.col.title, "Cooldowns")
-    eq(cell(rowOf("Aldric"), 19), "", "none seen: blank")
-    eq(cell(rowOf("High"), 19), READY .. "Ready|r", "Mooncloth ready, the transmutes not")
-    eq(cell(rowOf("Low"), 19), READY .. "2 ready|r", "one per profession")
-    eq(cell(rowOf("Far"), 19), "2d 4h", "none ready: the soonest")
-    eq(cell(rowOf("High"), 20), "Orgrimmar", "Zone after it")
+    eq(cell(rowOf("Aldric"), 20), "", "none seen: blank")
+    eq(cell(rowOf("High"), 20), READY .. "Ready|r", "Mooncloth ready, the transmutes not")
+    eq(cell(rowOf("Low"), 20), READY .. "2 ready|r", "one per profession")
+    eq(cell(rowOf("Far"), 20), "2d 4h", "none ready: the soonest")
+    eq(cell(rowOf("High"), 21), "Orgrimmar", "Zone after it")
     -- Sorted: the most ready first, then the soonest; none last.
     click("cooldowns")
     eq(overviewNames(), "Low, High, Far, Aldric")
@@ -210,12 +210,12 @@ test("the open overview turns a cooldown to Ready when its time comes, only whil
         end
     end
     sortStart(saved)
-    eq(cell(rowOf("Low"), 19), "1 min")
+    eq(cell(rowOf("Low"), 20), "1 min")
     local fn = countdown()
     assert(fn, "a refresh when it's ready")
     wow.now = NOW + 30
     fn()
-    eq(cell(rowOf("Low"), 19), "|cff20ff20Ready|r")
+    eq(cell(rowOf("Low"), 20), "|cff20ff20Ready|r")
     -- Column hidden: nothing to keep current.
     saved = overviewAlts()
     saved.chars.Low.cooldowns = { Tailoring = { Mooncloth = NOW + 30 } }
@@ -231,12 +231,12 @@ test("the Cooldowns column shows itself once someone has a cooldown, unless the 
     local f = AltsForeverFrame
     local narrow = f.width
     eq(ns.ColumnShown("cooldowns"), false, "nobody has one: hidden")
-    eq(overviewRows()[1].cells[19].shown, false)
+    eq(overviewRows()[1].cells[20].shown, false)
     eq(AltsForeverDB.hiddenColumns, nil, "nothing saved for it")
     -- The first one seen: the open overview makes room for it.
     tailoring(DAY)
     eq(ns.ColumnShown("cooldowns"), true)
-    eq(overviewRows()[1].cells[19].shown, true)
+    eq(overviewRows()[1].cells[20].shown, true)
     eq(f.width, narrow + 70)
     eq(AltsForeverDB.hiddenColumns, nil, "still the player's default")
     -- The last one forgotten: gone again.
@@ -254,7 +254,7 @@ test("the Cooldowns column shows itself once someone has a cooldown, unless the 
     wow.fire("TRADE_SKILL_SHOW")
     eq(AltsForeverDB.hiddenColumns.cooldowns, true)
     eq(ns.ColumnShown("cooldowns"), false)
-    eq(overviewRows()[1].cells[19].shown, false)
+    eq(overviewRows()[1].cells[20].shown, false)
     -- A damaged choice counts as none.
     AltsForeverDB.hiddenColumns.cooldowns = "yes"
     eq(ns.ColumnShown("cooldowns"), true, "someone has one")
@@ -282,11 +282,11 @@ test("profession cooldowns: an unreadable answer keeps a running cooldown; the o
     wow.fire("BAG_UPDATE_DELAYED")
     eq(c.cooldowns.Tailoring.Mooncloth, NOW, "0: ready")
     local you = overviewRows()[1]
-    eq(cell(you, 19), "|cff20ff20Ready|r", "the open overview shows it")
+    eq(cell(you, 20), "|cff20ff20Ready|r", "the open overview shows it")
     -- Made again with the window open: the cell follows the craft, no other refresh.
     wow.tradeskill.recipes[2001].cd = DAY
     wow.fire("BAG_UPDATE_DELAYED")
-    eq(cell(you, 19), "1d 0h")
+    eq(cell(you, 20), "1d 0h")
 end)
 
 test("profession cooldowns: a recipe learned with the window open is watched at once", function()
@@ -358,12 +358,17 @@ test("the Salt Shaker: used again, the global cooldown, ready, in the bank, secr
     wow.cooldowns[SHAKER] = { wow.gameTime, 1.5 }
     wow.fire("BAG_UPDATE_COOLDOWN")
     eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW + 3 * DAY, "not in the bags: may be the bank's reading, kept")
-    -- No cooldown with the shaker in the bags: ready early.
+    -- No cooldown with the shaker in the bags (a player saw it ready when it wasn't): the
+    -- countdown goes on; it ends when its time passes.
     c.bags = c.bags or {}
     c.bags[SHAKER] = 1
     wow.cooldowns[SHAKER] = nil
     wow.fire("BAG_UPDATE_COOLDOWN")
-    eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW, "ready")
+    eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW + 3 * DAY, "a reading of none ends nothing")
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW + 3 * DAY, "nor at a loading screen")
+    eq(ns.CooldownCell(c, NOW), "3d 0h")
+    assert(ns.CooldownCell(c, NOW + 3 * DAY + 60):find("Ready", 1, true), "ready once its time has passed")
     -- A secret answer is left alone.
     wow.cooldowns[SHAKER] = { wow.gameTime, 3 * DAY }
     wow.fire("BAG_UPDATE_COOLDOWN")

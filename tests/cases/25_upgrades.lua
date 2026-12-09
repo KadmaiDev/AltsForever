@@ -510,6 +510,27 @@ test("a low-level druid with a few Restoration points is judged as a healer, not
     eq(ns.RoleOf(ns.char), "healer")
 end)
 
+test("with dual spec the talents in use are read, and read again on switching", function()
+    local ns = wow.load(FILES)
+    wow.player.class = "DRUID"
+    -- Spec 1 (the first config the game lists) is Feral, spec 2 Restoration; spec 2 in use.
+    wow.talents = { { 1020, 0 }, { 5020, 31 }, { 9080, 0 } }
+    wow.talents2 = { { 1020, 0 }, { 5020, 5 }, { 9080, 26 } }
+    wow.specGroup = 2
+    wow.login(nil)
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(ns.char.spec, 3, "the active group's config, not the first listed")
+    eq(ns.AutoRole(ns.char), "healer")
+    -- The talent window's Activate: only the spec group events fire.
+    wow.specGroup = 1
+    wow.fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+    eq(ns.char.spec, 2)
+    eq(ns.AutoRole(ns.char), "feral")
+    wow.specGroup = 2
+    wow.fire("ACTIVE_COMBAT_CONFIG_CHANGED", 102)
+    eq(ns.AutoRole(ns.char), "healer")
+end)
+
 test("gear that isn't loaded yet is asked for; the alt shows once it arrives", function()
     local items = upItems()
     upStart({ ["Tarn Moon"] = upHunter(items) })

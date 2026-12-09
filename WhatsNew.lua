@@ -1,0 +1,189 @@
+-- Alts Forever: What's new. After an update, one line in chat at the first login of any of
+-- the account's characters ("Updated to 1.17.0. [What's new]"); its link opens a small window
+-- with the recent versions' highlights. Never a pop-up: the owner's choice (2026-12-09), so
+-- nothing takes the screen at login, nor a controller's focus. Also opened from the options
+-- menu and /af new. db.versionSeen = the version last told about (account-wide); a fresh
+-- install starts there in silence (the welcome covers it); db.whatsNewOff = no chat line
+-- ("Tell me what's new after an update", Extras on the Options page, /af new on|off).
+local ADDON, ns = ...
+if ns.disabled then return end -- another copy of Alts Forever is running (Core.lua)
+local L = ns.L
+
+local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
+
+-- Newest first. Each release adds its highlights here: three to five short lines, each
+-- translated like any other text. Older entries can go once a few newer ones are listed.
+ns.WHATS_NEW = {
+    { "1.17.0", {
+        L["Take items from your mail: at a mailbox, click an item in the bags window's Mail view to see every stack of it and take them one by one or all at once."],
+        L["A Talents page in the character window shows any character's talents, and a Spec column in the overview shows both specs."],
+        L["Hide characters you don't want listed: right-click one in the overview."],
+        L["The mailbox's Alts list can name each character's class: turn it on in the Mail settings."],
+        L["The overview can open by itself when you start playing: a new setting on the Options page."],
+        L["Fixes: with dual spec, upgrades follow the spec you're using, and the Salt Shaker no longer shows ready too early."],
+    } },
+    { "1.16.1", {
+        L["Upgrades follow the talent tree with the most points from the very first point, not from 10."],
+    } },
+    { "1.16.0", {
+        L["A Currency tab in the character window."],
+        L["Without EllesmereUI or ElvUI: the game's copper background and class emblem."],
+        L["Drag the grip at the overview's bottom right to make it wider."],
+        L["The Bags and Bank columns sort by size."],
+        L["The Options page is split into pages, with a button to each at the top."],
+    } },
+}
+
+local LINK_TAG = "addon:AltsForever:whatsnew"
+local WIDTH, PAD, TOP, BOTTOM = 420, 20, 92, 46
+local LOGO = 52 -- the badge beside the heading (owner 2026-12-09: say whose window it is)
+
+-- "1.16.1" -> a number that sorts by version; nil if it isn't one.
+local function VersionNumber(v)
+    if type(v) ~= "string" or issecretvalue(v) then return nil end
+    local a, b, c = v:match("^(%d+)%.(%d+)%.?(%d*)")
+    if not a then return nil end
+    return tonumber(a) * 1000000 + tonumber(b) * 1000 + (tonumber(c) or 0)
+end
+ns.VersionNumber = VersionNumber
+
+-- This copy's version, from its .toc.
+function ns.AddonVersion()
+    local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    local ok, v = false, nil
+    if get then ok, v = pcall(get, ADDON, "Version") end
+    if ok and VersionNumber(v) then return v end
+end
+
+-- Whether the notes hold a version after `from` and up to `to` (version numbers).
+local function NotesBetween(from, to)
+    for _, e in ipairs(ns.WHATS_NEW) do
+        local n = VersionNumber(e[1])
+        if n and n > from and n <= to then return true end
+    end
+    return false
+end
+
+function ns.WhatsNewOn() return not ns.db.whatsNewOff end
+function ns.SetWhatsNew(on) ns.db.whatsNewOff = not on or nil end
+
+-- At login (Core.lua, after the welcome): a newer version than last time = one chat line,
+-- if its notes say anything and the player wants it.
+function ns.CheckWhatsNew()
+    local db, now = ns.db, ns.AddonVersion()
+    local n = VersionNumber(now)
+    if not n then return end
+    local seen = VersionNumber(db.versionSeen)
+    if seen and seen >= n then return end -- nothing new (or an older copy running)
+    db.versionSeen = now
+    if ns.freshInstall or db.whatsNewOff then return end
+    -- First version with these notes (nothing seen yet): its own notes only.
+    if not NotesBetween(seen or n - 1, n) then return end
+    local function Say()
+        ns.Print(L["Updated to %s."]:format(now) .. " |cff71d5ff|H" .. LINK_TAG .. "|h[" .. L["What's new"] .. "]|h|r")
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(6, Say) else Say() end
+end
+
+-- The link in chat: the game hands addon links to EventRegistry's "SetItemRef" (Forever's
+-- ItemRefHandlersShared.lua, LinkTypes.AddOn), local links only.
+local linkOwner = {}
+if EventRegistry and EventRegistry.RegisterCallback then
+    EventRegistry:RegisterCallback("SetItemRef", function(_, link)
+        if link == LINK_TAG then ns.ShowWhatsNew() end
+    end, linkOwner)
+end
+
+---------------------------------------------------------------------------
+-- The window
+---------------------------------------------------------------------------
+local win
+
+-- Every version listed: a released copy only holds notes up to its own (the version is
+-- bumped before it's built), and a dev copy then shows the coming release's notes too.
+local function Text()
+    local parts = {}
+    for _, e in ipairs(ns.WHATS_NEW) do
+        if #parts > 0 then parts[#parts + 1] = "" end
+        parts[#parts + 1] = "|cffffd100" .. L["Version %s"]:format(e[1]) .. "|r"
+        for _, line in ipairs(e[2]) do parts[#parts + 1] = "• " .. line end
+    end
+    return table.concat(parts, "\n")
+end
+
+local function Fill()
+    win.body:SetText(Text())
+    win.check:SetChecked(ns.WhatsNewOn())
+    local h = win.body:GetStringHeight()
+    if type(h) ~= "number" or issecretvalue(h) or h <= 0 then h = 200 end
+    win:SetHeight(floor(TOP + h + BOTTOM + 0.5))
+end
+
+local function CreateWindow()
+    local f = ns.NewWindow("AltsForeverWhatsNewFrame")
+    win = f
+    f:SetSize(WIDTH, 300)
+    f:SetPoint("CENTER")
+    f:SetFrameStrata("DIALOG")
+    f:SetToplevel(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    ns.TrackWindow(f, "whatsnew", false)
+    f:SetClampedToScreen(true)
+    f.title = f.TitleText or f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    if not f.TitleText then f.title:SetPoint("TOP", 0, -6) end
+    f.title:SetText("Alts Forever")
+    -- Whose window it is: the logo, and the heading beside it.
+    -- On a frame of its own above the window's inset (drawn on the window itself it was
+    -- hidden under it: owner's screenshot 2026-12-09).
+    local holder = CreateFrame("Frame", nil, f)
+    holder:SetSize(LOGO, LOGO)
+    holder:SetPoint("TOPLEFT", f, "TOPLEFT", PAD - 4, -30)
+    local level = f.Inset and f.Inset:GetFrameLevel() or f:GetFrameLevel()
+    if type(level) == "number" and not issecretvalue(level) then holder:SetFrameLevel(level + 5) end
+    f.logo = holder:CreateTexture(nil, "ARTWORK")
+    f.logo:SetAllPoints(holder)
+    f.logo:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\media\\logo.tga")
+    f.heading = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    f.heading:SetPoint("LEFT", f.logo, "RIGHT", 10, 0)
+    f.heading:SetText(L["What's new"])
+    ns.SkinText(f.heading)
+    f.body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.body:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -TOP)
+    f.body:SetWidth(WIDTH - 2 * PAD)
+    f.body:SetJustifyH("LEFT")
+    f.body:SetJustifyV("TOP")
+    if f.body.SetWordWrap then f.body:SetWordWrap(true) end
+    ns.SkinText(f.body)
+    local check = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    check:SetSize(24, 24)
+    check:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD - 4, 12)
+    check.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    check.label:SetPoint("LEFT", check, "RIGHT", 4, 0)
+    check.label:SetText(L["Tell me what's new after an update"])
+    ns.SkinText(check.label)
+    check:SetScript("OnClick", function(self) ns.SetWhatsNew(self:GetChecked() and true or false) end)
+    ns.SkinCheck(check)
+    f.check = check
+    ns.SkinWindow(f)
+    f:SetScript("OnShow", function(self)
+        self:Raise()
+        Fill()
+    end)
+    ns.EscapeCloses(f)
+    f:Hide()
+    ns.GamepadWindow(f)
+    ns.ScaleWindow(f)
+end
+
+function ns.ShowWhatsNew()
+    if not win then CreateWindow() end
+    if win:IsShown() then
+        Fill()
+    else
+        ns.PlaceWindow(win)
+        win:Show()
+    end
+end

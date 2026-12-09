@@ -1399,7 +1399,8 @@ function ns.CraftableUpgrades(slot, out, who, whoKey)
     local heaviest = Heaviest(cls, me.level, me)
     local keys = {}
     for key, c in pairs(ns.db.chars) do
-        if whoKey then
+        if ns.CharHidden(c) and key ~= myKey then -- left out (Core.lua CharHidden)
+        elseif whoKey then
             if c.crafts and ns.SameWorld(c, me) then keys[#keys + 1] = key end
         elseif key == myKey or (c.crafts and not ns.Elsewhere(c)) then
             keys[#keys + 1] = key

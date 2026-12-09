@@ -645,7 +645,7 @@ local function PackMenu(owner)
         for _, key in ipairs(list) do
             local c = ns.db.chars[key]
             local stacks = (n[key] == 1 and L["%d stack"] or L["%d stacks"]):format(n[key])
-            root:CreateRadio(ns.ColoredName(key, c) .. LIGHT .. " · " .. stacks .. "|r",
+            root:CreateRadio(ns.MailListName(key, c) .. LIGHT .. " · " .. stacks .. "|r",
                 function() return pack and pack.who == key end,
                 function()
                     SendMailNameEditBox:SetText(c.name or key)
@@ -935,7 +935,7 @@ end
 
 -- Opens beside the mailbox when it's open, else in the middle (or where the player put it);
 -- past Posty Forever's Quick Attach buttons, a column against the mailbox's right edge.
-local function BesideMail(f)
+function ns.BesideMail(f)
     f:ClearAllPoints()
     if MailFrame and MailFrame:IsShown() then
         local qa, x = _G.Postal_QuickAttachButton1, 12
@@ -981,7 +981,7 @@ local function CreateWindow()
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
-    ns.TrackWindow(f, "mailrules", false, BesideMail)
+    ns.TrackWindow(f, "mailrules", false, ns.BesideMail)
     f:SetClampedToScreen(true)
     f:EnableMouseWheel(true)
     f:SetScript("OnMouseWheel", function(_, delta)

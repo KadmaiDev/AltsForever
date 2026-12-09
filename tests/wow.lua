@@ -12,7 +12,7 @@ local KNOWN_EVENTS = {
     BAG_UPDATE = true, BAG_UPDATE_DELAYED = true, BAG_CONTAINER_UPDATE = true,
     PLAYER_EQUIPMENT_CHANGED = true, INSPECT_READY = true,
     BANKFRAME_OPENED = true, BANKFRAME_CLOSED = true, BAG_UPDATE_COOLDOWN = true, BANK_TABS_CHANGED = true, INPUT_DEVICE_INTERFACE_TRANSITION = true,
-    MAIL_SHOW = true, MAIL_CLOSED = true, MAIL_INBOX_UPDATE = true,
+    MAIL_SHOW = true, MAIL_CLOSED = true, MAIL_INBOX_UPDATE = true, UI_ERROR_MESSAGE = true,
     MAIL_SEND_SUCCESS = true, MAIL_FAILED = true, MAIL_SEND_INFO_UPDATE = true,
     PLAYER_MONEY = true,
     PLAYER_XP_UPDATE = true, UPDATE_EXHAUSTION = true, PLAYER_LEVEL_UP = true, PLAYER_UPDATE_RESTING = true,
@@ -21,6 +21,7 @@ local KNOWN_EVENTS = {
     SKILL_LINES_CHANGED = true, TRADE_SKILL_SHOW = true, TRADE_SKILL_LIST_UPDATE = true,
     TRADE_SKILL_DATA_SOURCE_CHANGED = true, TRADE_SKILL_CLOSE = true, NEW_RECIPE_LEARNED = true,
     TIME_PLAYED_MSG = true, UNIT_NAME_UPDATE = true, UPDATE_FACTION = true, CURRENCY_DISPLAY_UPDATE = true,
+    ACTIVE_TALENT_GROUP_CHANGED = true, ACTIVE_COMBAT_CONFIG_CHANGED = true, PLAYER_TALENT_UPDATE = true,
     TRAIT_CONFIG_UPDATED = true, TRAIT_TREE_CURRENCY_INFO_UPDATED = true, GET_ITEM_INFO_RECEIVED = true,
     UPDATE_INSTANCE_INFO = true, ENCOUNTER_END = true, BOSS_KILL = true, CHAT_MSG_ADDON = true, CHAT_MSG_SYSTEM = true,
     PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, MODIFIER_STATE_CHANGED = true, UNIT_SPELLCAST_SUCCEEDED = true,
@@ -48,6 +49,7 @@ function M.load(files)
     -- Talents (class tree nodes as { posX, rank }) and Legacy ranks by node; nil = none.
     -- legacyPoints = { unspent, spent } as the Legacy trees' shared currency reports them.
     M.talents, M.legacy, M.legacyPoints = nil, nil, nil
+    M.talents2, M.specGroup, M.specDisplay = nil, nil, nil
     ITEM_QUALITY_COLORS = { [2] = { r = 0.1, g = 1, b = 0.1 }, [3] = { r = 0, g = 0.44, b = 0.87 } }
     -- The open profession window: which profession, and every recipe in it. A recipe
     -- is { name, learned, prof?, item? (what the schematic says it makes), link?,
@@ -156,17 +158,28 @@ function M.load(files)
     INVTYPE_SHOULDER = "Shoulder"
     INVTYPE_CLOAK, INVTYPE_WEAPON, INVTYPE_2HWEAPON, INVTYPE_SHIELD = "Back", "One-Hand", "Two-Hand", "Off Hand"
     INVTYPE_RANGED, INVTYPE_WEAPONOFFHAND = "Ranged", "Off Hand"
+    -- Dual spec: spec group 1 uses config 101 (M.talents), group 2 config 102
+    -- (M.talents2, same tree); M.specGroup is the group in use (nil = 1).
+    -- 2 with dual spec unlocked (talents2 set), else 1.
+    GetNumSpecGroups = function() return M.talents2 and 2 or 1 end
+    C_SpecializationInfo = {
+        GetActiveSpecGroup = function() return M.specGroup or 1 end,
+        GetCombatConfigIDForSpecGroup = function(group)
+            if group == 1 and M.talents then return 101 end
+            if group == 2 and M.talents2 then return 102 end
+        end,
+    }
     -- The trait system: class talents are config 101 (one tree), Legacy config 201.
     C_Traits = {
         GetConfigsByType = function(kind)
-            if kind == 4 and M.talents then return { 101 } end
+            if kind == 4 and M.talents then return M.talents2 and { 101, 102 } or { 101 } end
             if kind == 3 and M.legacy then return { 201 } end
             return {}
         end,
         GetConfigInfo = function(config)
             -- Legacy has four trees, and the first (1118) reports no points currency; the
             -- other three do (checked in game 2026-10-12).
-            return config == 101 and { ID = 101, name = "Class", treeIDs = { 1091 } }
+            return (config == 101 or config == 102) and { ID = config, name = "Class", treeIDs = { 1091 } }
                 or { ID = config, treeIDs = { 1118, 1187, 1188, 1189 } }
         end,
         GetTreeNodes = function()
@@ -175,13 +188,31 @@ function M.load(files)
             return ids
         end,
         GetNodeInfo = function(config, node)
-            if config == 101 then
-                local n = M.talents[node]
-                return { ID = node, posX = n[1], currentRank = n[2] }
+            if config == 101 or config == 102 then
+                local n = (config == 102 and M.talents2 or M.talents)[node]
+                -- A third value: the talent's group (its tab's header, M.specDisplay). Named
+                -- fields for the Talents page: y (posY), max (maxRanks), spell (its one entry,
+                -- entry ID = spell ID), edges (nodes its arrows lead to), hidden.
+                local edges = {}
+                for i, to in ipairs(n.edges or {}) do edges[i] = { targetNode = to, type = 1, isActive = n[2] > 0 } end
+                return { ID = node, posX = n[1], currentRank = n[2], groupIDs = n[3] and { n[3] } or {},
+                    posY = n.y, maxRanks = n.max, entryIDs = n.spell and { n.spell } or {},
+                    activeEntry = n.spell and n[2] > 0 and { entryID = n.spell, rank = n[2] } or nil,
+                    visibleEdges = edges, isVisible = not n.hidden }
             end
             local rank = M.legacy and M.legacy[node]
             if rank then return { ID = node, currentRank = rank } end
             return { ID = 0, currentRank = 0 }
+        end,
+        GetEntryInfo = function(config, entry) return { definitionID = entry + 10000, maxRanks = 1 } end,
+        GetDefinitionInfo = function(def) return { spellID = def - 10000 } end,
+        -- Each tab's header: M.specDisplay = { { groupID, orderIndex, displayName, icon } }.
+        GetGroupDisplayInfoByTreeID = function()
+            local out = {}
+            for i, d in ipairs(M.specDisplay or {}) do
+                out[i] = { groupID = d[1], treeID = 1091, orderIndex = d[2], displayName = d[3], icon = d[4] }
+            end
+            return out
         end,
         -- The three Legacy trees share one currency (4225, cap 16), checked in game.
         GetTreeCurrencyInfo = function(config, tree)
@@ -474,6 +505,7 @@ function M.load(files)
     function frameMethods:SetTexCoord(l, r, t, b) self.texCoord = { l, r, t, b } end
     function frameMethods:SetGradient(orientation, from, to) self.gradient = { orientation, from, to } end
     function frameMethods:SetDesaturated(on) self.desaturated = on end
+    function frameMethods:SetColorTexture(r, g, b, a) self.colour = { r, g, b, a } end
     function frameMethods:SetBlendMode(mode) self.blendMode = mode end
     -- The eight corner values, as the game gives them: UL, LL, UR, LR (x, y each).
     function frameMethods:GetTexCoord()
@@ -596,9 +628,11 @@ function M.load(files)
     GetTime = function() return M.gameTime end
     -- Spells: M.spellCooldowns[id] = { start, duration } in game seconds, M.spellNames[id],
     -- M.playerSpells[id] = true/false (nil: IsPlayerSpell answers false).
-    M.spellCooldowns, M.spellNames, M.playerSpells = {}, {}, {}
+    M.spellCooldowns, M.spellNames, M.playerSpells, M.spellIcons = {}, {}, {}, {}
     C_Spell = {
         GetSpellName = function(id) return M.spellNames[id] end,
+        GetSpellTexture = function(id) return M.spellIcons[id] end,
+        GetSpellLink = function(id) return "|cff71d5ff|Hspell:" .. id .. "|h[" .. (M.spellNames[id] or id) .. "]|h|r" end,
         GetSpellCooldown = function(id)
             local cd = M.spellCooldowns[id]
             return { startTime = cd and cd[1] or 0, duration = cd and cd[2] or 0, isEnabled = true, modRate = 1 }
@@ -639,6 +673,15 @@ function M.load(files)
 
     C_Item = {
         GetStackCount = function(loc) return slotData(loc.bag, loc.slot).count end,
+        GetItemCount = function(id)
+            local n = M.fromMail and M.fromMail[id] or 0
+            for _, bag in pairs(M.bags) do
+                for _, s in pairs(bag) do
+                    if type(s) == "table" and s.id == id then n = n + (s.count or 1) end
+                end
+            end
+            return n
+        end,
         GetItemInfoInstant = function(item)
             local id = type(item) == "number" and item or tonumber(item:match("item:(%d+)"))
             local it = M.items[id] or {}
@@ -694,18 +737,80 @@ function M.load(files)
     }
     GetInventoryItemID = function(_, slot) return M.inventory[slot] end
 
-    GetInboxNumItems = function() return #M.inbox, #M.inbox end
-    -- A mail is its attachments by slot, plus optional money, days (left), returned
-    -- and canReply (false for auction house / NPC mail).
+    -- The game hands addons up to 100 mails; M.inboxTotal = how many there are in all
+    -- (Clarissa's inbox, 2026-12-09: 100 of 161).
+    GetInboxNumItems = function() return #M.inbox, math.max(#M.inbox, M.inboxTotal or 0) end
+    -- A mail is its attachments by slot, plus optional money, days (left), returned,
+    -- canReply (false for auction house / NPC mail), sender and cod (cash on delivery).
     GetInboxHeaderInfo = function(i)
         local mail, n = M.inbox[i], 0
         for k in pairs(mail) do if type(k) == "number" then n = n + 1 end end
-        return nil, nil, "Sender", "Subject", mail.money or 0, 0, mail.days or 30, n,
+        return nil, nil, mail.sender or "Sender", "Subject", mail.money or 0, mail.cod or 0, mail.days or 30, n,
             nil, mail.returned, nil, mail.canReply ~= false
     end
     GetInboxItem = function(i, a)
-        local item = M.inbox[i][a]
+        local item = M.inbox[i] and M.inbox[i][a]
         if item then return "Item", item[1], nil, item[2] end
+    end
+    -- Taking an attachment: the server answers later (M.deliverMail()): the attachment goes,
+    -- a mail left with nothing in it is deleted (the rest move up), and MAIL_INBOX_UPDATE
+    -- fires; with M.bagsFull the game says so instead (UI_ERROR_MESSAGE).
+    ERR_INV_FULL = "Inventory is full."
+    -- M.fromMail[itemID] = how many taken attachments added to the bags (C_Item.GetItemCount).
+    M.takes, M.pendingTakes, M.inboxTotal, M.bagsFull, M.fromMail = {}, {}, nil, nil, {}
+    TakeInboxItem = function(i, a)
+        M.takes[#M.takes + 1] = i .. ":" .. a
+        M.pendingTakes[#M.pendingTakes + 1] = { i, a }
+    end
+    function M.deliverMail()
+        local list = M.pendingTakes
+        M.pendingTakes = {}
+        for _, t in ipairs(list) do
+            if M.bagsFull then
+                M.fire("UI_ERROR_MESSAGE", 3, ERR_INV_FULL)
+            else
+                local mail = M.inbox[t[1]]
+                if mail and mail[t[2]] then
+                    local item = mail[t[2]]
+                    M.fromMail[item[1]] = (M.fromMail[item[1]] or 0) + item[2]
+                    mail[t[2]] = nil
+                    local left = (mail.money or 0) > 0
+                    for k in pairs(mail) do if type(k) == "number" then left = true end end
+                    if not left then table.remove(M.inbox, t[1]) end
+                end
+                M.fire("MAIL_INBOX_UPDATE")
+                InboxFrame:Update(); OpenMailFrame:Update()
+            end
+        end
+    end
+    -- The inbox (Blizzard_MailFrame, forever branch): 7 mails a page, MailItem<n>Button, the
+    -- open mail's OpenMailAttachmentButton<n>; Update methods the game calls on MAIL_INBOX_UPDATE.
+    MailFrame = CreateFrame("Frame", "MailFrame")
+    MailFrame:Hide()
+    InboxFrame = CreateFrame("Frame", "InboxFrame", MailFrame)
+    InboxFrame.pageNum, InboxFrame.openMailID = 1, 0
+    function InboxFrame:Update() end
+    for i = 1, 7 do
+        local b = CreateFrame("Button", "MailItem" .. i .. "Button", InboxFrame)
+        b:SetSize(37, 37)
+    end
+    OpenMailFrame = CreateFrame("Frame", "OpenMailFrame", MailFrame)
+    OpenMailFrame:Hide()
+    function OpenMailFrame:Update() end
+    for i = 1, 16 do
+        local b = CreateFrame("Button", "OpenMailAttachmentButton" .. i, OpenMailFrame)
+        b:SetSize(37, 37)
+    end
+    -- What the game's mail window does when the mailbox opens, closes or the inbox changes.
+    function M.openMailbox()
+        MailFrame:Show(); InboxFrame:Show()
+        M.fire("MAIL_SHOW")
+        M.fire("MAIL_INBOX_UPDATE")
+        InboxFrame:Update()
+    end
+    function M.closeMailbox()
+        OpenMailFrame:Hide(); MailFrame:Hide()
+        M.fire("MAIL_CLOSED")
     end
     GetSendMailItem = function(i)
         local item = M.outbox[i]
@@ -752,6 +857,16 @@ function M.load(files)
     end
     M.outboxMoney = 0
     GetSendMailMoney = function() return M.outboxMoney end
+    -- This copy's version (.toc) and addon links in chat (EventRegistry "SetItemRef").
+    M.addonVersion = nil -- none: no "what's new" line at login unless a test sets one
+    C_AddOns = { GetAddOnMetadata = function(_, field) if field == "Version" then return M.addonVersion end end }
+    M.linkCallbacks = {}
+    EventRegistry = { RegisterCallback = function(_, event, fn, owner)
+        if event == "SetItemRef" then M.linkCallbacks[#M.linkCallbacks + 1] = { fn, owner } end
+    end }
+    function M.clickLink(link)
+        for _, cb in ipairs(M.linkCallbacks) do cb[1](cb[2], link, "", "LeftButton") end
+    end
     M.timers = {}
     M.delays = {} -- [timer function] = seconds, for telling long waits from short ones
     C_Timer = { After = function(seconds, fn)
@@ -1036,6 +1151,7 @@ function M.tooltip()
         IsOwned = function(self, f) return self.shown and self.owner == f end,
         SetHyperlink = function(self, link) self.hyperlink = link end,
         SetItemByID = function(self, id) self.itemID = id end,
+        SetSpellByID = function(self, id) self.spellID = id end,
         IsShown = function(self) return self.shown end,
         Show = function(self) self.shown = true end,
         Hide = function(self) self.shown, self.owner = false, nil end,

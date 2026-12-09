@@ -336,20 +336,20 @@ test("overview rows: you first, then by level; totals gold", function()
     SlashCmdList.ALTSFOREVER("")
     local rows = overviewRows()
     eq(#rows, 4)
-    eq(cell(rows[1], 1), "[MAGE]Aldric"); eq(cell(rows[1], 22), "|cff20ff20Online|r")
-    eq(cell(rows[1], 8), "|T136243:14:14:0:0:64:64:5:59:5:59|t", "a profession shows as its icon")
-    eq(cell(rows[1], 9), "107")
-    eq(cell(rows[1], 10), "|TInterface\\Icons\\Trade_Mining:14:14:0:0:64:64:5:59:5:59|t", "else the game's icon for it")
-    eq(cell(rows[1], 11), "99")
-    eq(cell(rows[2], 1), "[MAGE]Far"); eq(cell(rows[2], 2), "60"); eq(cell(rows[2], 3), G .. "-|r")
+    eq(cell(rows[1], 1), "[MAGE]Aldric"); eq(cell(rows[1], 23), "|cff20ff20Online|r")
+    eq(cell(rows[1], 9), "|T136243:14:14:0:0:64:64:5:59:5:59|t", "a profession shows as its icon")
+    eq(cell(rows[1], 10), "107")
+    eq(cell(rows[1], 11), "|TInterface\\Icons\\Trade_Mining:14:14:0:0:64:64:5:59:5:59|t", "else the game's icon for it")
+    eq(cell(rows[1], 12), "99")
+    eq(cell(rows[2], 1), "[MAGE]Far"); eq(cell(rows[2], 2), "60"); eq(cell(rows[2], 4), G .. "-|r")
     eq(cell(rows[3], 1), "[PRIEST]High")
-    eq(cell(rows[3], 3), "|cff4da6ff150%|r", "was already full")
-    eq(cell(rows[3], 20), "Orgrimmar"); eq(cell(rows[3], 22), "3h ago")
-    eq(cell(rows[3], 7), "10000c", "under 100 gold: gold and silver, as the game writes it")
+    eq(cell(rows[3], 4), "|cff4da6ff150%|r", "was already full")
+    eq(cell(rows[3], 21), "Orgrimmar"); eq(cell(rows[3], 23), "3h ago")
+    eq(cell(rows[3], 8), "10000c", "under 100 gold: gold and silver, as the game writes it")
     eq(cell(rows[4], 1), "[ROGUE]Low"); eq(cell(rows[4], 2), "12")
     eq(rows[4].pct.text, G .. "10%|r", "the percentage in its own cell, so they line up")
     eq(rows[2].pct.text, "", "none at max level")
-    eq(cell(rows[4], 22), "2d ago")
+    eq(cell(rows[4], 23), "2d ago")
 end)
 
 test("an open overview updates when your money changes", function()
@@ -357,10 +357,10 @@ test("an open overview updates when your money changes", function()
     wow.money = 100
     wow.login(nil)
     SlashCmdList.ALTSFOREVER("")
-    eq(cell(overviewRows()[1], 7), "100c")
+    eq(cell(overviewRows()[1], 8), "100c")
     wow.money = 250
     wow.fire("PLAYER_MONEY")
-    eq(cell(overviewRows()[1], 7), "250c")
+    eq(cell(overviewRows()[1], 8), "250c")
 end)
 
 test("hovering a row shows rested details, hearthstone and item level", function()
@@ -871,7 +871,7 @@ test("columns can be hidden from the titles' right-click menu, and brought back"
     local f = AltsForeverFrame
     local full = f.width
     local row = overviewRows()[2]
-    local goldX, profX = row.cells[7].point[4], row.cells[8].point[4]
+    local goldX, profX = row.cells[8].point[4], row.cells[9].point[4]
     eq(columnsMenu("Character"), nil, "the names can't be hidden")
     eq(columnsMenu("Show all columns").enabled, true, "Cooldowns waits for a cooldown, so not every column shows")
     eq(columnsMenu("Cooldowns").isSelected(), false)
@@ -880,16 +880,16 @@ test("columns can be hidden from the titles' right-click menu, and brought back"
     gold.setSelected()
     eq(gold.isSelected(), false)
     eq(AltsForeverDB.hiddenColumns.gold, true)
-    eq(row.cells[7].shown, false, "the cell")
-    eq(f.titles[7].shown, false, "its title")
+    eq(row.cells[8].shown, false, "the cell")
+    eq(f.titles[8].shown, false, "its title")
     eq(f.sorts.gold.shown, false, "and the button on it")
-    eq(row.cells[8].point[4], profX - 70, "the columns after it close up")
-    eq(row.cells[6].point[4], goldX - 60, "those before stay")
+    eq(row.cells[9].point[4], profX - 70, "the columns after it close up")
+    eq(row.cells[7].point[4], goldX - 60, "those before stay")
     eq(f.width, full - 70, "and the window is that much narrower")
 
     -- Professions is four cells; Level takes its percentage with it.
     columnsMenu("Professions").setSelected()
-    for i = 7, 10 do eq(row.cells[i].shown, false, "profession cell " .. i) end
+    for i = 8, 11 do eq(row.cells[i].shown, false, "profession cell " .. i) end
     columnsMenu("Level").setSelected()
     eq(row.cells[2].shown, false); eq(row.pct.shown, false)
     eq(f.sortArrow.shown, false, "sorted by a hidden column: no arrow")
@@ -904,7 +904,7 @@ test("columns can be hidden from the titles' right-click menu, and brought back"
     eq(AltsForeverDB.hiddenColumns.cooldowns, false, "every column, the empty Cooldowns one too")
     eq(f.width, full + 70)
     eq(columnsMenu("Show all columns").enabled, false, "now all are shown")
-    eq(row.cells[7].shown, true); eq(row.cells[8].point[4], profX)
+    eq(row.cells[8].shown, true); eq(row.cells[9].point[4], profX)
     eq(f.sorts.gold.shown, true)
 
     -- A title that sorts opens the same menu on a right-click, and doesn't sort.
@@ -931,9 +931,9 @@ test("secondary professions: a column each under its icon, sorted by skill, hidd
             if cell(r, 1):find(name, 1, true) then return r end
         end
     end
-    eq(cell(row("High"), 12), 150, "Cooking"); eq(cell(row("High"), 13), "", "First Aid not learned: blank")
-    eq(cell(row("High"), 14), 75, "Fishing")
-    eq(cell(row("Low"), 12), 225); eq(cell(row("Far"), 12), "", "no professions recorded: blank too")
+    eq(cell(row("High"), 13), 150, "Cooking"); eq(cell(row("High"), 14), "", "First Aid not learned: blank")
+    eq(cell(row("High"), 15), 75, "Fishing")
+    eq(cell(row("Low"), 13), 225); eq(cell(row("Far"), 13), "", "no professions recorded: blank too")
     eq(ns.LineSkill({ profs = { Cooking = 5 } }, 185), nil, "an English name on a German client isn't it")
 
     sortBy("cooking")
@@ -947,8 +947,8 @@ test("secondary professions: a column each under its icon, sorted by skill, hidd
 
     SlashCmdList.ALTSFOREVER("columns secondary")
     eq(AltsForeverDB.hiddenColumns.secondary, true)
-    for i = 12, 14 do eq(row("High").cells[i].shown, false, "cell " .. i) end
-    eq(row("High").cells[15].shown, true, "Mail stays")
+    for i = 13, 15 do eq(row("High").cells[i].shown, false, "cell " .. i) end
+    eq(row("High").cells[16].shown, true, "Mail stays")
 end)
 
 test("a character synced from a client in another language shows its secondary professions", function()
@@ -964,15 +964,15 @@ test("a character synced from a client in another language shows its secondary p
     for _, r in ipairs(overviewRows()) do
         if cell(r, 1):find("High", 1, true) then high = r end
     end
-    eq(cell(high, 12), 150, "Kochkunst is Cooking"); eq(cell(high, 13), "")
-    eq(cell(high, 14), 75, "Angeln is Fishing")
+    eq(cell(high, 13), 150, "Kochkunst is Cooking"); eq(cell(high, 14), "")
+    eq(cell(high, 15), 75, "Angeln is Fishing")
     sortBy("cooking")
     eq(cell(overviewRows()[1], 1), "[PRIEST]High", "and sorts as a cook")
 end)
 
 test("hidden columns are kept between sessions; the window never gets too narrow", function()
     sortStart()
-    for _, name in ipairs({ "Level", "Rested", "Full in", "Well Rested", "Legacy", "Gold", "Professions", "Secondary professions", "Mail", "Bags", "Bank", "Lockouts", "Zone", "Played", "Last seen" }) do
+    for _, name in ipairs({ "Level", "Spec", "Rested", "Full in", "Well Rested", "Legacy", "Gold", "Professions", "Secondary professions", "Mail", "Bags", "Bank", "Lockouts", "Zone", "Played", "Last seen" }) do
         columnsMenu(name).setSelected()
     end
     local f = AltsForeverFrame
@@ -983,14 +983,14 @@ test("hidden columns are kept between sessions; the window never gets too narrow
     eq(f.width, 560)
     for _, row in ipairs(overviewRows()) do
         eq(row.cells[1].shown, true)
-        for i = 2, 22 do eq(row.cells[i].shown, false, "cell " .. i) end
+        for i = 2, 23 do eq(row.cells[i].shown, false, "cell " .. i) end
     end
     eq(ns.ColumnShown("gold"), false)
     -- The cog menu has the list too; the minimap's menu doesn't.
     ns.ShowOptionsMenu(f.cog, true)
     local columns = wow.menuItem("Columns")
     eq(columns.items[1].text, "Show all columns")
-    eq(#columns.items, 17, "the sixteen columns and Show all")
+    eq(#columns.items, 18, "the seventeen columns and Show all")
     local second = 0
     for _, item in ipairs(columns.items) do
         if item.text == "Secondary professions" then second = second + 1 end
@@ -1009,7 +1009,7 @@ test("hidden columns are kept between sessions; the window never gets too narrow
     eq(ns.ColumnShown("gold"), false)
     SlashCmdList.ALTSFOREVER("columns")
     eq(AltsForeverDB.hiddenColumns.gold, nil)
-    for i = 1, 22 do eq(overviewRows()[1].cells[i].shown, true, "cell " .. i) end
+    for i = 1, 23 do eq(overviewRows()[1].cells[i].shown, true, "cell " .. i) end
 end)
 
 test("the grip widens the overview: every column with text gets its share, kept between sessions; double-click undoes it", function()
@@ -1020,7 +1020,7 @@ test("the grip widens the overview: every column with text gets its share, kept 
     local function widths()
         local w = {}
         for i, fs in ipairs(row.cells) do w[i] = fs.width end
-        return w, row.pct.width, row.cells[16].point[4]
+        return w, row.pct.width, row.cells[17].point[4]
     end
     local before, pct, bagsX = widths()
     local grip = f.grip
@@ -1036,17 +1036,17 @@ test("the grip widens the overview: every column with text gets its share, kept 
     eq(f.width, full + 200)
     local after, pct2, bagsX2 = widths()
     local added = pct2 - pct
-    for i = 1, 22 do
+    for i = 1, 23 do
         if i ~= 2 then added = added + (after[i] - before[i]) end
     end
     eq(added, 200, "all of it shared out")
     eq(after[2], 18, "the level keeps its narrow cell; its percentage gets the Level column's share")
-    eq(after[8], before[8], "profession icons stay their size")
-    eq(after[1] - before[1], 27, "the Character column its share: 200 x 180 of the 1296 shared")
-    eq(after[20] - before[20], 21, "Zone its share")
+    eq(after[9], before[9], "profession icons stay their size")
+    eq(after[1] - before[1], 26, "the Character column its share: 200 x 180 of the 1342 shared")
+    eq(after[21] - before[21], 21, "Zone its share")
     assert(bagsX2 > bagsX, "the columns after move along")
-    eq(f.sorts.name.width, 180 + 27 - 2, "the title's button too")
-    eq(row.spaces[1].width, after[16] + 8 - 2, "and the bag space buttons")
+    eq(f.sorts.name.width, 180 + 26 - 2, "the title's button too")
+    eq(row.spaces[2].width, after[17] + 8 - 2, "and the bag space buttons")
     grip.scripts.OnMouseUp(grip)
     eq(AltsForeverDB.overviewExtra, 200)
     eq(f.width, full + 200)
@@ -1061,7 +1061,7 @@ test("the grip widens the overview: every column with text gets its share, kept 
     local _, ns = sortStart(AltsForeverDB)
     f, grip = AltsForeverFrame, AltsForeverFrame.grip
     eq(f.width, full + 200)
-    eq(overviewRows()[2].cells[1].width, 180 + 27 - 8)
+    eq(overviewRows()[2].cells[1].width, 180 + 26 - 8)
 
     -- Dragged narrower than usual: back to the usual width, nothing kept.
     grip.scripts.OnMouseDown(grip, "LeftButton")
@@ -1098,7 +1098,7 @@ test("damaged hidden columns hide nothing; the Character column can't be hidden"
         local saved = overviewAlts()
         saved.hiddenColumns = bad
         local _, ns = sortStart(saved)
-        for i = 1, 22 do eq(overviewRows()[1].cells[i].shown, i ~= 19, "cell " .. i .. " (Cooldowns: nobody has one)") end
+        for i = 1, 23 do eq(overviewRows()[1].cells[i].shown, i ~= 20, "cell " .. i .. " (Cooldowns: nobody has one)") end
         ns.SetColumnShown("name", false)
         ns.SetColumnShown("character", false)
         eq(overviewRows()[1].cells[1].shown, true)
@@ -1268,10 +1268,10 @@ test("the Full in column: how long until rested XP is full, orange outside an in
             if cell(r, 1):find(name, 1, true) then return r end
         end
     end
-    eq(cell(of("Low"), 4), O .. "38d 0h|r", "Low: 7.5% after two days outside, 142.5% to go at 1.25% per 8 hours")
-    eq(cell(of("High"), 4), "", "High is full")
-    eq(cell(of("Far"), 4), "", "Far is level 60")
-    eq(cell(of("Aldric"), 4), O .. "40d 0h|r", "you: none yet, outside an inn, if you logged out now")
+    eq(cell(of("Low"), 5), O .. "38d 0h|r", "Low: 7.5% after two days outside, 142.5% to go at 1.25% per 8 hours")
+    eq(cell(of("High"), 5), "", "High is full")
+    eq(cell(of("Far"), 5), "", "Far is level 60")
+    eq(cell(of("Aldric"), 5), O .. "40d 0h|r", "you: none yet, outside an inn, if you logged out now")
     click("restedFull")
     eq(overviewNames(), "High, Low, Aldric, Far", "full already first, then soonest; max level last")
 end)
@@ -1350,4 +1350,45 @@ test("clicking the overview or a window docked to it brings the whole group to t
     wow.mouseFocus = lock
     wow.fire("GLOBAL_MOUSE_DOWN", "LeftButton")
     eq(counts(), "3 3 0")
+end)
+
+-- A player's request (2026-12-07): the overview opening by itself, on the first login of a
+-- play session only.
+function loginAfter(saved, gap, isReloadingUi, name)
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    if name then wow.player.name = name end
+    if saved and gap then saved.session = { key = "Aldric", at = NOW - gap, start = NOW - gap - 600, xp = 0 } end
+    wow.login(saved)
+    wow.timers = {}
+    wow.fire("PLAYER_ENTERING_WORLD", not isReloadingUi, isReloadingUi or false)
+    for _, fn in ipairs(wow.timers) do fn() end
+    return ns
+end
+
+test("open the overview when you start playing: off by default; on, only on a play session's first login", function()
+    loginAfter({ v = 2, chars = {} }, nil)
+    eq(AltsForeverFrame and AltsForeverFrame:IsShown() or false, false, "off by default")
+    -- No logout recorded (first run, or a crash): a new session.
+    loginAfter({ v = 2, chars = {}, openAtLogin = true }, nil)
+    eq(AltsForeverFrame:IsShown(), true, "first login")
+    loginAfter({ v = 2, chars = {}, openAtLogin = true }, 20 * 60)
+    eq(AltsForeverFrame:IsShown(), true, "back after 20 minutes")
+    loginAfter({ v = 2, chars = {}, openAtLogin = true }, 5 * 60, false, "Tarn Moon")
+    eq(AltsForeverFrame and AltsForeverFrame:IsShown() or false, false, "a switch to another character")
+    loginAfter({ v = 2, chars = {}, openAtLogin = true }, 10, true)
+    eq(AltsForeverFrame and AltsForeverFrame:IsShown() or false, false, "a /reload")
+    -- The game's word that it's a reload is enough, however long since the logout.
+    loginAfter({ v = 2, chars = {}, openAtLogin = true }, 20 * 60, true)
+    eq(AltsForeverFrame and AltsForeverFrame:IsShown() or false, false, "a /reload, said by the game")
+    wow.player.name = "Aldric"
+end)
+
+test("/af atlogin turns it on and off; so does its Options box", function()
+    local ns = wow.load(FILES)
+    wow.login(nil)
+    SlashCmdList.ALTSFOREVER("atlogin")
+    eq(AltsForeverDB.openAtLogin, true)
+    SlashCmdList.ALTSFOREVER("atlogin")
+    eq(AltsForeverDB.openAtLogin, nil)
 end)

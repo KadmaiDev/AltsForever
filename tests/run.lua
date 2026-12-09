@@ -2,7 +2,7 @@
 package.path = "tests/?.lua;" .. package.path
 wow = require("wow")
 
-FILES = { "Locales.lua", "Locale_deDE.lua", "Locale_esES.lua", "Locale_frFR.lua", "Locale_ptBR.lua", "Locale_zhCN.lua", "Locale_zhTW.lua", "Core.lua", "Scanner.lua", "Mail.lua", "MailRules.lua", "Money.lua", "Professions.lua", "Recipes.lua", "Sheets.lua", "Character.lua", "Talents.lua", "Columns.lua", "Overview.lua", "Bars.lua", "Gear.lua", "Bags.lua", "Icons.lua", "Upgrades.lua", "Weights.lua", "Flyout.lua", "Search.lua", "Export.lua", "Crates.lua", "Tooltip.lua", "Options.lua", "Reputation.lua", "Currency.lua", "Lockouts.lua", "Sync.lua", "Skin.lua", "Gamepad.lua", "API.lua" }
+FILES = { "Locales.lua", "Locale_deDE.lua", "Locale_esES.lua", "Locale_frFR.lua", "Locale_ptBR.lua", "Locale_zhCN.lua", "Locale_zhTW.lua", "Core.lua", "Scanner.lua", "Mail.lua", "MailRules.lua", "MailTake.lua", "Money.lua", "Professions.lua", "Recipes.lua", "Sheets.lua", "TalentSheet.lua", "Character.lua", "Talents.lua", "Columns.lua", "Overview.lua", "Bars.lua", "Gear.lua", "Bags.lua", "Icons.lua", "Upgrades.lua", "Weights.lua", "Flyout.lua", "Search.lua", "Export.lua", "WhatsNew.lua", "Crates.lua", "Tooltip.lua", "Options.lua", "Reputation.lua", "Currency.lua", "Lockouts.lua", "Sync.lua", "Skin.lua", "Gamepad.lua", "API.lua" }
 tests, passed, failed = {}, 0, 0
 
 function test(name, fn) tests[#tests + 1] = { name = name, fn = fn } end
@@ -120,6 +120,10 @@ CASES = {
     "42_cooldowns.lua",
     "43_character_window.lua",
     "44_set_bonuses.lua",
+    "45_hide.lua",
+    "46_specs.lua", "47_talents.lua",
+    "48_mail_take.lua",
+    "49_whats_new.lua",
 }
 do
     local where = {}

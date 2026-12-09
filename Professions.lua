@@ -665,8 +665,10 @@ end
 -- Reads the item cooldowns (ITEM_COOLDOWNS) of a character with the profession; true if
 -- anything changed. As with recipes, an item shows only once it has been on cooldown. The
 -- game counts in GetTime() seconds, turned into a clock time to keep; 2 seconds or less is
--- the global cooldown. A reading of none says it's ready only with the item in the bags (one
--- in the bank may read as none).
+-- the global cooldown. A reading of none never ends a countdown (until 1.16.1 it did with the
+-- item in the bags: a player saw the Salt Shaker "ready" when it wasn't, 2026-12-09, as Dedicated
+-- Study's in 1.14.1, presumably read before the game had the cooldown); it ends when its time
+-- passes or a real reading replaces it. The shaker's cooldown can't be cut short.
 function ns.ScanItemCooldowns(c)
     local get = C_Container and C_Container.GetItemCooldown
     if not (get and GetTime and c) then return false end
@@ -698,8 +700,6 @@ function ns.ScanItemCooldowns(c)
                     end
                     t[name], changed = ready, true
                 end
-            elseif had and had > now and type(c.bags) == "table" and c.bags[id] then
-                t[name], changed = now, true
             end
         end
     end
