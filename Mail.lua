@@ -110,6 +110,21 @@ end
 local LIGHT = "|cffc0c0c0"
 local attached, entries = {}, {}
 
+-- The class spelled out after each name in the mailbox's lists (a player's request,
+-- 2026-12-09: for players without every character's class memorised), in the game's own
+-- words. Its male form: the sex isn't recorded, as in the export. nil when unknown.
+function ns.ClassWord(c)
+    local class, names = c and c.class, LOCALIZED_CLASS_NAMES_MALE
+    local word = type(class) == "string" and type(names) == "table" and names[class]
+    return type(word) == "string" and word or nil
+end
+
+-- A character in the mailbox's lists: the name in its class colour, then the class.
+function ns.MailListName(key, c)
+    local word = ns.ClassWord(c)
+    return ns.ColoredName(key, c) .. (word and (LIGHT .. " · " .. word .. "|r") or "")
+end
+
 local function ByUse(a, b)
     if a.n ~= b.n then return a.n > b.n end
     return a.i < b.i
@@ -145,7 +160,7 @@ local function AltsMenu(owner)
         if #list == 0 then root:CreateTitle("|cff9d9d9d" .. L["No other characters yet"] .. "|r") end
         for _, e in ipairs(list) do
             local c = ns.db.chars[e.key]
-            local text = ns.ColoredName(e.key, c)
+            local text = ns.MailListName(e.key, c)
             if e.n > 0 then
                 text = text .. LIGHT .. " · " .. (e.n == 1 and L["skill-ups with %d item"] or L["skill-ups with %d items"]):format(e.n) .. "|r"
             end

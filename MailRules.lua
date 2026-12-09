@@ -645,7 +645,7 @@ local function PackMenu(owner)
         for _, key in ipairs(list) do
             local c = ns.db.chars[key]
             local stacks = (n[key] == 1 and L["%d stack"] or L["%d stacks"]):format(n[key])
-            root:CreateRadio(ns.ColoredName(key, c) .. LIGHT .. " · " .. stacks .. "|r",
+            root:CreateRadio(ns.MailListName(key, c) .. LIGHT .. " · " .. stacks .. "|r",
                 function() return pack and pack.who == key end,
                 function()
                     SendMailNameEditBox:SetText(c.name or key)
