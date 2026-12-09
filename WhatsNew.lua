@@ -136,9 +136,15 @@ local function CreateWindow()
     if not f.TitleText then f.title:SetPoint("TOP", 0, -6) end
     f.title:SetText("Alts Forever")
     -- Whose window it is: the logo, and the heading beside it.
-    f.logo = f:CreateTexture(nil, "ARTWORK")
-    f.logo:SetSize(LOGO, LOGO)
-    f.logo:SetPoint("TOPLEFT", f, "TOPLEFT", PAD - 4, -30)
+    -- On a frame of its own above the window's inset (drawn on the window itself it was
+    -- hidden under it: owner's screenshot 2026-12-09).
+    local holder = CreateFrame("Frame", nil, f)
+    holder:SetSize(LOGO, LOGO)
+    holder:SetPoint("TOPLEFT", f, "TOPLEFT", PAD - 4, -30)
+    local level = f.Inset and f.Inset:GetFrameLevel() or f:GetFrameLevel()
+    if type(level) == "number" and not issecretvalue(level) then holder:SetFrameLevel(level + 5) end
+    f.logo = holder:CreateTexture(nil, "ARTWORK")
+    f.logo:SetAllPoints(holder)
     f.logo:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\media\\logo.tga")
     f.heading = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
     f.heading:SetPoint("LEFT", f.logo, "RIGHT", 10, 0)
