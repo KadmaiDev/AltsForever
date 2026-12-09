@@ -14,6 +14,14 @@ local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
 -- Newest first. Each release adds its highlights here: three to five short lines, each
 -- translated like any other text. Older entries can go once a few newer ones are listed.
 ns.WHATS_NEW = {
+    { "1.17.0", {
+        L["Take items from your mail: at a mailbox, click an item in the bags window's Mail view to see every stack of it and take them one by one or all at once."],
+        L["A Talents page in the character window shows any character's talents, and a Spec column in the overview shows both specs."],
+        L["Hide characters you don't want listed: right-click one in the overview."],
+        L["The mailbox's Alts list names each character's class."],
+        L["The overview can open by itself when you start playing: a new setting on the Options page."],
+        L["Fixes: with dual spec, upgrades follow the spec you're using, and the Salt Shaker no longer shows ready too early."],
+    } },
     { "1.16.1", {
         L["Upgrades follow the talent tree with the most points from the very first point, not from 10."],
     } },
