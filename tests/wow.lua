@@ -673,6 +673,15 @@ function M.load(files)
 
     C_Item = {
         GetStackCount = function(loc) return slotData(loc.bag, loc.slot).count end,
+        GetItemCount = function(id)
+            local n = M.fromMail and M.fromMail[id] or 0
+            for _, bag in pairs(M.bags) do
+                for _, s in pairs(bag) do
+                    if type(s) == "table" and s.id == id then n = n + (s.count or 1) end
+                end
+            end
+            return n
+        end,
         GetItemInfoInstant = function(item)
             local id = type(item) == "number" and item or tonumber(item:match("item:(%d+)"))
             local it = M.items[id] or {}
@@ -747,7 +756,8 @@ function M.load(files)
     -- a mail left with nothing in it is deleted (the rest move up), and MAIL_INBOX_UPDATE
     -- fires; with M.bagsFull the game says so instead (UI_ERROR_MESSAGE).
     ERR_INV_FULL = "Inventory is full."
-    M.takes, M.pendingTakes, M.inboxTotal, M.bagsFull = {}, {}, nil, nil
+    -- M.fromMail[itemID] = how many taken attachments added to the bags (C_Item.GetItemCount).
+    M.takes, M.pendingTakes, M.inboxTotal, M.bagsFull, M.fromMail = {}, {}, nil, nil, {}
     TakeInboxItem = function(i, a)
         M.takes[#M.takes + 1] = i .. ":" .. a
         M.pendingTakes[#M.pendingTakes + 1] = { i, a }
@@ -761,6 +771,8 @@ function M.load(files)
             else
                 local mail = M.inbox[t[1]]
                 if mail and mail[t[2]] then
+                    local item = mail[t[2]]
+                    M.fromMail[item[1]] = (M.fromMail[item[1]] or 0) + item[2]
                     mail[t[2]] = nil
                     local left = (mail.money or 0) > 0
                     for k in pairs(mail) do if type(k) == "number" then left = true end end

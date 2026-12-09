@@ -296,3 +296,43 @@ test("the game's mail window gone without MAIL_CLOSED: the list closes and nothi
     eq(#wow.takes, 0)
     eq(f:IsShown(), false)
 end)
+
+test("Take all counts what reaches the bags: emptied mail replaced by new mail with the item isn't a failure", function()
+    local ns = mtStart()
+    -- 200 mails, 3 loaded with 5 Clam Meat each; each emptied one lets in another the same.
+    wow.inbox = { { { CLAM, 5 } }, { { CLAM, 5 } }, { { CLAM, 5 } } }
+    wow.inboxTotal = 200
+    wow.fire("MAIL_INBOX_UPDATE")
+    ns.ShowMailTake(CLAM)
+    local f = AltsForeverMailTakeFrame
+    f.all.scripts.OnClick(f.all)
+    for _ = 1, 4 do
+        wow.deliverMail()
+        wow.inbox[#wow.inbox + 1] = { { CLAM, 5 } } -- the game brings in the next mail
+        wow.fire("MAIL_INBOX_UPDATE")
+        eq(ns.MailStacks(CLAM, {}) and select(2, ns.MailStacks(CLAM, {})), 15, "the inbox's count stays the same")
+        mtRun(1)
+        assert(not f.status.text:find("didn't hand it over", 1, true), f.status.text)
+    end
+    eq(#wow.takes, 5, "still taking")
+    -- No more come in: the last three go, and every one taken is counted.
+    for _ = 1, 3 do wow.deliverMail(); mtRun(1) end
+    wow.deliverMail(); mtRun(1)
+    eq(f.status.text, "Took 35. More mail comes in as you empty some: look again in a minute.")
+end)
+
+test("one stack clicked with no answer from the inbox: Take all comes back after the wait", function()
+    local ns = mtStart()
+    wow.itemNames[CLAM], wow.itemNames[LINEN] = "Clam Meat", "Linen Cloth" -- loaded: no refill of its own
+    ns.ShowMailTake(CLAM)
+    wow.timers = {} -- login's own
+    local f = AltsForeverMailTakeFrame
+    f.rows[1].scripts.OnClick(f.rows[1])
+    eq(#wow.takes, 1)
+    eq(#wow.timers, 1, "only the answer's wait: nothing else will refill the window")
+    eq(f.all:IsEnabled(), false, "waiting for the inbox")
+    wow.pendingTakes = {} -- the server never answers
+    mtRun()
+    eq(f.all:IsEnabled(), true, "no longer waiting")
+    eq(select(2, ns.MailTaking()), false)
+end)

@@ -98,6 +98,7 @@ local waiting      -- a take has gone out and the inbox hasn't answered yet
 local tick = 0     -- numbers the timers: only the latest acts
 local tries = 0    -- takes in a row after which the item's count didn't drop
 local lastLeft     -- how many could be taken before the last take
+local lastHave     -- how many were in the bags before the last take (nil: unreadable)
 local taken = 0    -- taken by this Take all
 local status       -- the window's line under the rows
 local scratch = {}
@@ -112,13 +113,24 @@ local function Open()
     return true
 end
 
+-- How many of `id` the bags hold, nil if the game won't say. A take worked if this rose: the
+-- inbox's own count can't tell, as emptying a mail can bring in a new one holding the item
+-- (more than 100 mails; Codex review 2026-12-09).
+local function Have(id)
+    local count = C_Item and C_Item.GetItemCount
+    if not count then return nil end
+    local ok, n = pcall(count, id, false, false, true)
+    n = ok and Plain(n)
+    return type(n) == "number" and n or nil
+end
+
 local function Refresh()
     if win and win:IsShown() then Fill() end
     if ns.MarkMail then ns.MarkMail() end
 end
 
 local function Stop(text)
-    job, waiting, lastLeft = nil, false, nil
+    job, waiting, lastLeft, lastHave = nil, false, nil, nil
     tick = tick + 1
     status = text
     Refresh()
@@ -134,7 +146,7 @@ local function Send(e)
         C_Timer.After(ANSWER_WAIT, function()
             if tick ~= mine or not waiting then return end
             waiting = false
-            if job then ns.MailTakeStep() end
+            if job then ns.MailTakeStep() else Refresh() end -- a single take: Take all back
         end)
     end
 end
@@ -144,9 +156,13 @@ function ns.MailTakeStep()
     if not job or waiting then return end
     if not Open() then return Stop(nil) end
     local list, left, shown, total = ns.MailStacks(job, scratch)
+    local have = Have(job)
     if lastLeft then
-        if left < lastLeft then
-            taken, tries = taken + lastLeft - left, 0
+        -- What reached the bags since the last take, else (the game won't say) what left the
+        -- mail. Bags filled a step late only count on the next.
+        local got = (have and lastHave) and have - lastHave or lastLeft - left
+        if got > 0 then
+            taken, tries = taken + got, 0
         else
             tries = tries + 1
         end
@@ -164,7 +180,7 @@ function ns.MailTakeStep()
         end
         return Stop(L["Took %d."]:format(taken))
     end
-    lastLeft = left
+    lastLeft, lastHave = left, have
     status = L["Taking... %d left"]:format(left)
     Send(e)
     Refresh()
@@ -174,7 +190,7 @@ end
 function ns.TakeAllFromMail(id)
     if not Open() then if win then win:Hide() end return end
     if waiting then return end
-    job, taken, tries, lastLeft = id, 0, 0, nil
+    job, taken, tries, lastLeft, lastHave = id, 0, 0, nil, nil
     ns.MailTakeStep()
 end
 

@@ -419,9 +419,11 @@ local function ScanGroups(c, active, spec, ranks)
     end
 end
 
+-- What the Talents page shows of a character: both groups' points and the one in use (a
+-- switch alone changes only that: Codex review 2026-12-09).
 local function TalentsKey(c)
     local t = c.talents
-    return t and ((t[1] or "") .. "|" .. (t[2] or "")) or ""
+    return (t and ((t[1] or "") .. "|" .. (t[2] or "")) or "") .. "|" .. (c.specGroup or 0)
 end
 
 -- c.spec = the tab with most points (1-3) in the talents in use, or nil; c.spec1, c.spec2 and

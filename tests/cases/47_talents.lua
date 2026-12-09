@@ -139,6 +139,21 @@ test("the Talents page with dual spec: Primary / Secondary, the one in use ticke
     eq(page.trees[1].spent:GetText(), 9)
 end)
 
+test("the Talents page follows a switch of spec in game, though neither spec's points changed", function()
+    local ns = talStart(talTree({ 5, 1, 0, 2, 0, 0, 0 }), talTree({ 0, 0, 0, 0, 0, 0, 5 }), 2)
+    local page = talPage(ns)
+    eq(page.shownGroup, 2); eq(page.groups[2].text:GetText(), "Secondary (active)")
+    local before = ns.char.talents[1] .. "|" .. ns.char.talents[2]
+    wow.specGroup = 1
+    wow.fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+    eq(ns.char.talents[1] .. "|" .. ns.char.talents[2], before, "the same points in each")
+    eq(ns.char.specGroup, 1)
+    eq(page.groups[1].text:GetText(), "Primary (active)", "the tick moved")
+    eq(page.groups[2].text:GetText(), "Secondary")
+    eq(page.shownGroup, 1, "and the page follows the one in use")
+    eq(page.trees[1].spent:GetText(), 6)
+end)
+
 test("the Talents page: a class whose tree isn't known yet, and a character not recorded yet", function()
     local ns = talStart(talTree({ 5, 1, 0, 2, 0, 0, 0 }), nil, nil, { v = 2, chars = {
         ["Ser Lumen"] = alt("Ser Lumen", "PALADIN", { spec = 2 }),
@@ -182,4 +197,47 @@ test("a talent placed far right by a slip in the game's data (102800 for 10280) 
     local ns = talStart(tree)
     local n = ns.TalentLayout("DRUID").byId[9]
     eq(n.tab, 3); eq(n.col, 2)
+end)
+
+test("sync carries a character's class tree and spec names to an account with none of that class", function()
+    local TREE = "101,1,0,0,5,1234,0,102;102,1,0,1,1,0,0,"
+    -- The druid's account sends its druid...
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login({ v = 2, syncWith = { ["Bob Smith"] = true },
+        talentTrees = { DRUID = TREE, MAGE = "9,1,0,0,1,0,0," },
+        specArt = { DRUID = { "Balance;136096", "Feral;132115", "Restoration;136041" }, MAGE = { "Arcane;1" } },
+        chars = { ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { updated = NOW }) } })
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, have = {} })
+    syncPump()
+    syncFrom(ns, "Bob Smith", { k = "want", keys = { "Tarn Moon" } })
+    syncPump()
+    local sent
+    for _, msg in ipairs(syncSent(ns, "Bob Smith")) do
+        if msg.k == "char" and msg.key == "Tarn Moon" then sent = msg end
+    end
+    eq(sent.tt, TREE, "the druid tree, not the mage's")
+    eq(sent.sa[3], "Restoration;136041")
+    -- ... and a warrior-only account takes it in.
+    ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login({ v = 2, syncWith = { ["Bob Smith"] = true }, talentTrees = { MAGE = "1,1,0,0,1,0,0," },
+        specArt = { DRUID = { [2] = "Cat;5" } } })
+    eq(ns.TalentLayout("DRUID"), nil, "no druid here yet")
+    sent.sa[1] = "Balance;136096"
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, have = { ["Tarn Moon"] = NOW, ["Ivy Rook"] = NOW } })
+    syncPump()
+    syncFrom(ns, "Bob Smith", sent)
+    eq(ns.db.chars["Tarn Moon"].class, "DRUID")
+    local layout = ns.TalentLayout("DRUID")
+    assert(layout and layout.byId[101] and layout.byId[102], "the druid tree, learnt by sync")
+    eq(ns.SpecArt("DRUID", 3), "Restoration")
+    eq(ns.SpecArt("DRUID", 2), "Cat", "ours kept")
+    eq(ns.db.talentTrees.MAGE, "1,1,0,0,1,0,0,", "other classes untouched")
+    -- Anything not in the shapes Talents.lua writes is left out.
+    syncFrom(ns, "Bob Smith", { k = "char", key = "Ivy Rook", c = alt("Ivy Rook", "ROGUE", { updated = NOW }),
+        tt = "1,1,0,0,1,0,0,;os.exit()", sa = { "Assassination;abc", [7] = "Combat;1", [3] = "Subtlety;132320" } })
+    eq(ns.db.talentTrees.ROGUE, nil)
+    eq(ns.SpecArt("ROGUE", 1), nil); eq(ns.SpecArt("ROGUE", 3), "Subtlety")
+    eq(ns.db.specArt.ROGUE[7], nil)
 end)
