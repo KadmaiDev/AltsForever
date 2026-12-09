@@ -18,7 +18,7 @@ ns.WHATS_NEW = {
         L["Take items from your mail: at a mailbox, click an item in the bags window's Mail view to see every stack of it and take them one by one or all at once."],
         L["A Talents page in the character window shows any character's talents, and a Spec column in the overview shows both specs."],
         L["Hide characters you don't want listed: right-click one in the overview."],
-        L["The mailbox's Alts list names each character's class."],
+        L["The mailbox's Alts list can name each character's class: turn it on in the Mail settings."],
         L["The overview can open by itself when you start playing: a new setting on the Options page."],
         L["Fixes: with dual spec, upgrades follow the spec you're using, and the Salt Shaker no longer shows ready too early."],
     } },
