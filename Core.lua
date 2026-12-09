@@ -262,7 +262,7 @@ local DB_FIELDS = {
     inspectAnvilsOff = "boolean", sheetLevelsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean", overviewExtra = "number",
     windows = "table", pinned = "table", hiddenColumns = "table",
     cooldownsSeen = "number", cooldownNoticeOff = "boolean", versionSeen = "string", whatsNewOff = "boolean",
-    mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", weights = "table",
+    mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", mailClassesOn = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
     currencyGroups = "table", currencyHeadings = "table", hiddenChars = "table", hideHintSeen = "boolean", openAtLogin = "boolean", specArt = "table", talentTrees = "table",
