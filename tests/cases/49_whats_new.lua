@@ -53,10 +53,10 @@ test("what's new: nothing on a fresh install, nor for a version without notes; n
     wnLogin(AltsForeverDB, "1.16.0")
     eq(wnSaid(), nil)
     eq(AltsForeverDB.versionSeen, "1.16.2")
-    -- The window only lists versions up to the one running.
+    -- The window lists every version in the notes, the coming one too on a dev copy.
     local ns = wnLogin(AltsForeverDB, "1.16.0")
     ns.ShowWhatsNew()
-    eq(AltsForeverWhatsNewFrame.body.text:find("1.16.1", 1, true), nil)
+    assert(AltsForeverWhatsNewFrame.body.text:find("Version 1.17.0", 1, true), "a dev copy shows the coming release's notes")
 end)
 
 test("what's new: skipped updates are told about; turned off it says nothing but keeps count", function()

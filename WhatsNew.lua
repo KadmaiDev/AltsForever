@@ -98,16 +98,14 @@ end
 ---------------------------------------------------------------------------
 local win
 
+-- Every version listed: a released copy only holds notes up to its own (the version is
+-- bumped before it's built), and a dev copy then shows the coming release's notes too.
 local function Text()
-    local now = VersionNumber(ns.AddonVersion()) or math.huge
     local parts = {}
     for _, e in ipairs(ns.WHATS_NEW) do
-        local n = VersionNumber(e[1])
-        if n and n <= now then
-            if #parts > 0 then parts[#parts + 1] = "" end
-            parts[#parts + 1] = "|cffffd100" .. L["Version %s"]:format(e[1]) .. "|r"
-            for _, line in ipairs(e[2]) do parts[#parts + 1] = "• " .. line end
-        end
+        if #parts > 0 then parts[#parts + 1] = "" end
+        parts[#parts + 1] = "|cffffd100" .. L["Version %s"]:format(e[1]) .. "|r"
+        for _, line in ipairs(e[2]) do parts[#parts + 1] = "• " .. line end
     end
     return table.concat(parts, "\n")
 end
