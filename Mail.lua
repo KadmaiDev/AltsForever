@@ -119,9 +119,14 @@ function ns.ClassWord(c)
     return type(word) == "string" and word or nil
 end
 
--- A character in the mailbox's lists: the name in its class colour, then the class.
+-- Off by default (owner 2026-12-09: didn't like it on the list), a Mail setting.
+function ns.MailClassesOn() return ns.db.mailClassesOn == true end
+function ns.SetMailClasses(on) ns.db.mailClassesOn = on and true or nil end
+
+-- A character in the mailbox's lists: the name in its class colour, then, with the
+-- setting on, the class.
 function ns.MailListName(key, c)
-    local word = ns.ClassWord(c)
+    local word = ns.MailClassesOn() and ns.ClassWord(c)
     return ns.ColoredName(key, c) .. (word and (LIGHT .. " · " .. word .. "|r") or "")
 end
 

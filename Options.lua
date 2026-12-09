@@ -393,6 +393,9 @@ local SETTINGS = {
     { L["Show the Pack button at the mailbox"], function() return ns.MailPackOn() end, function(on) ns.SetMailPack(on) end,
         L["A button above the attachments that attaches from your bags what your rules send to that character."],
         section = "mail", sub = true, needs = SendToAltSelected },
+    { L["Name each character's class in the mailbox's lists"], function() return ns.MailClassesOn() end, function(on) ns.SetMailClasses(on) end,
+        L["Adds the class after each name in the list beside the To box and in the Pack button's right-click menu."],
+        section = "mail", sub = true, needs = SendToAltSelected },
     -- Automatic sync (Sync.lua), also in the Sync window.
     { L["Sync by itself when both are online"], function() return ns.SyncAutoOn() end, function(on) ns.SetSyncAuto(on) end,
         L["Once you've synced, your accounts swap changes by themselves whenever both are online: when either logs in, then every 10 minutes. Same as /af sync auto."],
