@@ -1,3 +1,16 @@
+## Alts Forever 1.17.0
+
+- **Take items from your mail:** at a mailbox, open the bags window's Mail view (or click the Alts Forever button at the top of the inbox) and click an item to list every stack of it in your mail, with who sent it, which inbox page it's on and how long it has left. Click a stack to take just that one, leaving the rest of the mail, or Take all to take every stack one after another. Mails holding the item glow in the inbox. Cash on delivery mail is shown but left for you to pay in the game's own window. With more than 100 mails the game only hands over 100 at a time; the rest come in as you empty mail. Thanks to the player who suggested it.
+- **Talents page:** the character window has a Talents page after Currency, showing any character's three trees with the points they've spent, and both specs once dual spec is unlocked. Hover a talent for its spell, shift-click to link it in chat. A class's tree shows once you've logged in on a character of that class (or synced one from another account).
+- **Spec column:** the overview shows each character's spec as its icon, both specs side by side with the one not in use dimmed. Hover for their names, click to open the Talents page. Thanks to the player who suggested it.
+- **Dual spec:** upgrades now follow the spec you're using. Until now the first spec was always read, whichever was active.
+- **Hide characters:** right-click a character in the overview and choose Hide to leave them out of the overview, tooltips, gold totals and search, while still recording them when you play them. Show them again from Hidden characters in the overview's cog menu, or with `/af unhide` and their name. Thanks to the player who asked.
+- **Open the overview when you start playing:** a new setting on the Options page (off by default) opens the overview at your first login of a session, not after a reload or a quick relog. Thanks to the player who asked.
+- **Class names at the mailbox:** tick "Name each character's class in the mailbox's lists" on the Mail page of the Options to see each character's class after their name in the Alts list and the Pack button's menu. Thanks to the player who suggested it.
+- **What's new:** after an update, one line in chat links to a window of the latest highlights. Untick "Tell me what's new after an update" to stop it; `/af new` or What's new in the minimap button's menu opens it any time.
+- **Salt Shaker fix:** the Salt Shaker could show ready while it was still on cooldown. Its countdown now runs until it ends. Thanks to the player who reported it.
+- **Sync:** a character synced from another account now brings its class's talent tree and spec names with it.
+
 ## Alts Forever 1.16.1
 
 - **Upgrades follow your talents from the first point:** a character's upgrade suggestions now go by the talent tree they've put most points in from their very first point, instead of waiting for 10. A low-level Restoration druid was being offered Feral gear until the role was set to Healer by hand; the same goes for healing shamans and priests, protection paladins and warriors, and the other trees. With no points spent, or the same number in two trees, the class's usual role is used as before. Thanks to the player who reported it.
