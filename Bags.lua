@@ -756,7 +756,12 @@ function Fill()
     frame.note:SetShown(mailNote)
     if mailNote then
         frame.note:SetWidth(cols * (SIZE + GAP) - GAP)
-        frame.note:SetText(GREY .. L["What was in the mailbox when this character last opened it, plus anything your characters have mailed them since. Newer mail isn't shown."] .. "|r")
+        if shownKey == ns.charKey and ns.MailboxOpen and ns.MailboxOpen() then
+            -- At the mailbox: say what a click does (MailTake.lua).
+            frame.note:SetText("|cff99ccff" .. L["Click an item to see every stack of it in your mail and take it."] .. "|r")
+        else
+            frame.note:SetText(GREY .. L["What was in the mailbox when this character last opened it, plus anything your characters have mailed them since. Newer mail isn't shown."] .. "|r")
+        end
         y = NOTE
     end
     for n = 1, nSections do

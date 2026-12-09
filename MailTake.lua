@@ -8,7 +8,7 @@
 -- with other items. Owner's probe on Clarissa the same day: GetInboxNumItems() = 100, 161, so
 -- the game hands addons up to 100 mails; the rest come in as mail is emptied (the game's inbox
 -- asks for them itself, Blizzard_MailFrame InboxMixin:Update -> RefreshInbox).
-local _, ns = ...
+local ADDON, ns = ...
 if ns.disabled then return end -- another copy of Alts Forever is running (Core.lua)
 local L = ns.L
 
@@ -102,6 +102,16 @@ local taken = 0    -- taken by this Take all
 local status       -- the window's line under the rows
 local scratch = {}
 
+-- At a mailbox: MAIL_SHOW came and the game's mail window still shows. The window is checked
+-- too: a player could still press Take all after walking away from the mailbox (owner,
+-- 2026-12-09), so its going counts whether or not MAIL_CLOSED reached us.
+local function Open()
+    if not mailOpen then return false end
+    local mf = MailFrame
+    if mf and mf.IsShown and not mf:IsShown() then return false end
+    return true
+end
+
 local function Refresh()
     if win and win:IsShown() then Fill() end
     if ns.MarkMail then ns.MarkMail() end
@@ -132,7 +142,7 @@ end
 -- One step of Take all: the first stack that can be taken, if there's one.
 function ns.MailTakeStep()
     if not job or waiting then return end
-    if not mailOpen then return Stop(nil) end
+    if not Open() then return Stop(nil) end
     local list, left, shown, total = ns.MailStacks(job, scratch)
     if lastLeft then
         if left < lastLeft then
@@ -162,14 +172,16 @@ end
 
 -- Takes every stack of `id` that can be taken, one after another.
 function ns.TakeAllFromMail(id)
-    if not mailOpen or waiting then return end
+    if not Open() then if win then win:Hide() end return end
+    if waiting then return end
     job, taken, tries, lastLeft = id, 0, 0, nil
     ns.MailTakeStep()
 end
 
 -- Takes one stack (an entry from ns.MailStacks), if it's still where it was.
 function ns.TakeMailStack(e)
-    if not mailOpen or waiting or job or e.cod then return end
+    if not Open() then if win then win:Hide() end return end
+    if waiting or job or e.cod then return end
     local _, itemID, _, count = GetInboxItem(e.mail, e.slot)
     if Plain(itemID) ~= (win and win.id or itemID) or Plain(count) ~= e.count then return Refresh() end
     status = nil
@@ -366,7 +378,7 @@ end
 
 -- Opens the list for `id` (an item ID); only while the mailbox is open.
 function ns.ShowMailTake(id)
-    if not mailOpen or not id then return end
+    if not Open() or not id then return end
     if not win then CreateWindow() end
     if win.id ~= id then
         if job then Stop(nil) end
@@ -382,7 +394,7 @@ function ns.ShowMailTake(id)
     ns.MarkMail()
 end
 
-function ns.MailboxOpen() return mailOpen end
+function ns.MailboxOpen() return Open() end
 
 ---------------------------------------------------------------------------
 -- Glows in the game's inbox
@@ -405,6 +417,43 @@ end
 -- Made with the mailbox closed while the Gamepad UI is on (ns.PrebuildMail), else at the first
 -- MAIL_SHOW: a frame made inside the open mailbox makes the controller navigator rebuild it from
 -- our code (Mail.lua's note on ns.PrebuildMail).
+-- The way in from the game's inbox (owner, 2026-12-09: taking from mail was hard to find):
+-- our logo in the mail window's title bar, left of its close button, on the inbox tab only.
+-- It opens your Mail view in the bags window, where clicking an item lists its stacks.
+local ICON = "Interface\\AddOns\\" .. ADDON .. "\\media\\icon.tga"
+
+local function InboxEnter(b)
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Alts Forever")
+    GameTooltip:AddLine(L["Take from mail"], 1, 1, 1)
+    GameTooltip:AddLine(L["Shows the items in your mail. Click one to see every stack of it and take them, leaving the rest of each mail."], 0.6, 0.8, 1, true)
+    GameTooltip:Show()
+end
+
+local function InboxButton()
+    local b = CreateFrame("Button", "AltsForeverInboxButton", InboxFrame)
+    b:SetSize(20, 20)
+    local close = MailFrame and (MailFrame.CloseButton or _G.MailFrameCloseButton)
+    if close then
+        b:SetPoint("RIGHT", close, "LEFT", -2, 0)
+    else
+        b:SetPoint("TOPRIGHT", InboxFrame, "TOPRIGHT", -30, -3)
+    end
+    -- Above the window's border and title bar (a child frame drawn over its contents).
+    local slice = MailFrame and MailFrame.NineSlice
+    local level = type(slice) == "table" and slice.GetFrameLevel and slice:GetFrameLevel()
+    if type(level) == "number" and not issecretvalue(level) then b:SetFrameLevel(level + 10) end
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexture(ICON)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.15)
+    b:SetScript("OnClick", function() ns.ShowBags(ns.charKey, "mail") end)
+    b:SetScript("OnEnter", InboxEnter)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
 local function CreateGlows()
     if inboxGlow or not (InboxFrame and OpenMailFrame and _G.MailItem1Button) then return end
     if ns.GamepadUI() and MailFrame and MailFrame:IsVisible() then return end
@@ -422,6 +471,7 @@ local function CreateGlows()
         local b = _G["OpenMailAttachmentButton" .. a]
         if b then attachGlows[a] = Glow(openGlow, b) end
     end
+    InboxButton()
     if InboxFrame.Update then hooksecurefunc(InboxFrame, "Update", function() ns.MarkMail() end) end
     if OpenMailFrame.Update then hooksecurefunc(OpenMailFrame, "Update", function() ns.MarkMail() end) end
     OpenMailFrame:HookScript("OnShow", function() ns.MarkMail() end)
@@ -440,7 +490,7 @@ end
 
 function ns.MarkMail()
     if not inboxGlow then return end
-    local id = mailOpen and Marked()
+    local id = Open() and Marked()
     local first = ((Plain(InboxFrame.pageNum) or 1) - 1) * PER_PAGE
     local shown = Plain((GetInboxNumItems())) or 0
     for i, t in pairs(mailGlows) do
@@ -461,17 +511,29 @@ function ns.MarkMail()
     end
 end
 
+-- The mailbox closed: MAIL_CLOSED, or the game's mail window hiding (whichever comes first).
+local function Closed()
+    if not mailOpen then return end
+    mailOpen = false
+    if job or waiting then Stop(nil) end
+    if win then win:Hide() end
+    ns.MarkMail()
+    if ns.BagsWindowChanged then ns.BagsWindowChanged() end -- its Mail view's note
+end
+
+local hookedHide = false
+
 function ns.StartMailTake()
     ns.On("MAIL_SHOW", function()
         mailOpen = true
         CreateGlows()
+        if not hookedHide and MailFrame and MailFrame.HookScript then
+            hookedHide = true
+            MailFrame:HookScript("OnHide", Closed)
+        end
+        if ns.BagsWindowChanged then ns.BagsWindowChanged() end
     end)
-    ns.On("MAIL_CLOSED", function()
-        mailOpen = false
-        if job or waiting then Stop(nil) end
-        if win then win:Hide() end
-        if ns.MarkMail then ns.MarkMail() end
-    end)
+    ns.On("MAIL_CLOSED", Closed)
     ns.On("MAIL_INBOX_UPDATE", function()
         if not mailOpen then return end
         if waiting then
