@@ -240,3 +240,52 @@ test("with the Gamepad UI on, the glows are made before the mailbox opens, never
     ns.ShowBags(nil, "mail", CLAM)
     eq((mtGlows()), "2,4")
 end)
+
+test("the inbox's own way in: our button opens your Mail view, which says what a click does", function()
+    local ns = mtStart()
+    local b = AltsForeverInboxButton
+    eq(b:GetParent(), InboxFrame, "on the inbox tab only")
+    b.scripts.OnEnter(b)
+    assert(textOf(GameTooltip.lines):find("Take from mail", 1, true), textOf(GameTooltip.lines))
+    b.scripts.OnClick(b)
+    eq(ns.BagsShownKey(), ns.charKey)
+    eq(select(2, ns.BagsState()), "mail")
+    local note = AltsForeverBagsFrame.note
+    assert(note.text:find("Click an item", 1, true), note.text)
+    -- Clicking an item there lists its stacks.
+    local slot = mtSlot(CLAM)
+    slot.scripts.OnClick(slot, "LeftButton")
+    eq(AltsForeverMailTakeFrame:IsShown(), true)
+    -- Away from the mailbox the note says it's the mailbox as last seen again.
+    wow.closeMailbox()
+    assert(note.text:find("last opened", 1, true), note.text)
+    -- A second click on the button closes the Mail view.
+    wow.openMailbox()
+    b.scripts.OnClick(b)
+    eq(AltsForeverBagsFrame:IsShown(), false)
+end)
+
+test("the game's mail window gone without MAIL_CLOSED: the list closes and nothing is taken", function()
+    local ns = mtStart()
+    ns.ShowMailTake(CLAM)
+    local f = AltsForeverMailTakeFrame
+    eq(f:IsShown(), true)
+    MailFrame:Hide()
+    eq(f:IsShown(), false, "closed with the mail window")
+    eq(ns.MailboxOpen(), false)
+    ns.ShowMailTake(CLAM)
+    eq(f:IsShown(), false, "can't be opened again away from it")
+    ns.TakeAllFromMail(CLAM)
+    eq(#wow.takes, 0)
+    -- Hidden without its OnHide reaching us: Take all still takes nothing, and the list goes.
+    wow.openMailbox()
+    ns.ShowMailTake(CLAM)
+    MailFrame.shown = false
+    f.all.scripts.OnClick(f.all)
+    eq(#wow.takes, 0)
+    eq(f:IsShown(), false)
+    f:Show()
+    f.rows[1].scripts.OnClick(f.rows[1])
+    eq(#wow.takes, 0)
+    eq(f:IsShown(), false)
+end)
