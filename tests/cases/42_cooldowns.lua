@@ -358,12 +358,17 @@ test("the Salt Shaker: used again, the global cooldown, ready, in the bank, secr
     wow.cooldowns[SHAKER] = { wow.gameTime, 1.5 }
     wow.fire("BAG_UPDATE_COOLDOWN")
     eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW + 3 * DAY, "not in the bags: may be the bank's reading, kept")
-    -- No cooldown with the shaker in the bags: ready early.
+    -- No cooldown with the shaker in the bags (a player saw it ready when it wasn't): the
+    -- countdown goes on; it ends when its time passes.
     c.bags = c.bags or {}
     c.bags[SHAKER] = 1
     wow.cooldowns[SHAKER] = nil
     wow.fire("BAG_UPDATE_COOLDOWN")
-    eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW, "ready")
+    eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW + 3 * DAY, "a reading of none ends nothing")
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW + 3 * DAY, "nor at a loading screen")
+    eq(ns.CooldownCell(c, NOW), "3d 0h")
+    assert(ns.CooldownCell(c, NOW + 3 * DAY + 60):find("Ready", 1, true), "ready once its time has passed")
     -- A secret answer is left alone.
     wow.cooldowns[SHAKER] = { wow.gameTime, 3 * DAY }
     wow.fire("BAG_UPDATE_COOLDOWN")
