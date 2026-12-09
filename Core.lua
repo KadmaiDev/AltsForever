@@ -261,7 +261,7 @@ local DB_FIELDS = {
     cratesOff = "boolean", totalOff = "boolean", tipShift = "table", goldTipOff = "boolean", barsOff = "boolean", recipeCategories = "table", profArt = "table",
     inspectAnvilsOff = "boolean", sheetLevelsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean", overviewExtra = "number",
     windows = "table", pinned = "table", hiddenColumns = "table",
-    cooldownsSeen = "number", cooldownNoticeOff = "boolean",
+    cooldownsSeen = "number", cooldownNoticeOff = "boolean", versionSeen = "string", whatsNewOff = "boolean",
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
@@ -910,6 +910,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.StartGamepad()
     ns.StartItemNames()
     ns.Welcome(newChar, betaGone)
+    if ns.CheckWhatsNew then ns.CheckWhatsNew() end -- WhatsNew.lua
     ns.WatchWorld()
 end)
 
@@ -1322,6 +1323,16 @@ function commands.cooldowns(arg)
 end
 commands.cooldown, commands.cd = commands.cooldowns, commands.cooldowns
 
+-- /af new: what's new in recent versions (WhatsNew.lua); on or off: the chat line after an update.
+function commands.new(arg)
+    if arg == "on" or arg == "off" then
+        ns.SetWhatsNew(arg == "on")
+        return Print(ns.WhatsNewOn() and L["Update notes on."] or L["Update notes off."])
+    end
+    ns.ShowWhatsNew()
+end
+commands.whatsnew, commands.news = commands.new, commands.new
+
 -- /af lockouts: the Lockouts window (Lockouts.lua).
 function commands.lockouts()
     ns.ToggleLockouts()
@@ -1368,6 +1379,7 @@ function commands.help()
     Print(L["/af mailrules lists which items always go to which character by mail; make rules from the arrow beside the To box at the mailbox."])
     Print(L["/af lockouts opens your characters' raid lockouts and the instances each game account has entered this hour."])
     Print(L["/af cooldowns lists your characters' profession cooldowns (Mooncloth, transmutes...) and when each is ready; /af cooldowns on or off turns the reminders on or off."])
+    Print(L["/af new shows what's new in recent versions; /af new on or off turns the note in chat after an update on or off."])
     Print(L["/af sync and the name of your character on another game account swaps characters with it, so both accounts see all of them. Both need to be online at the same time, on the same ruleset and faction."])
     Print(L["/af sync auto turns syncing by itself on or off."])
     Print(L["/af rulesets shows or hides your characters on other rulesets (Normal, PvP...) or the other faction in tooltips; they can't trade with this one."])
