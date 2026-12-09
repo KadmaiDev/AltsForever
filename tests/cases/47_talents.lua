@@ -104,6 +104,18 @@ test("the Talents page: three trees at the professions window's size, ranks, edg
     full.scripts.OnEnter(full)
     eq(GameTooltip.spellID, 501)
     eq(textOf(GameTooltip.lines), "Rank 5/5")
+    -- Shift-click links its spell in the chat box being typed in, else opens one with it;
+    -- a plain click does nothing.
+    wow.modified, wow.chatOpen = false, true
+    full.scripts.OnClick(full)
+    eq(#wow.chatLinks, 0, "plain click")
+    wow.modified = true
+    full.scripts.OnClick(full)
+    eq(wow.chatLinks[1], "|cff71d5ff|Hspell:501|h[501]|h|r")
+    wow.chatOpen = false
+    some.scripts.OnClick(some)
+    eq(#wow.openedChat, 1); eq(wow.openedChat[1]:match("Hspell:(%d+)"), tostring(some.node.spell))
+    wow.modified = false
     -- No second spec: no spec buttons.
     eq(page.groups[1]:IsShown(), false)
 end)

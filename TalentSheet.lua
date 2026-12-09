@@ -5,7 +5,8 @@
 -- character's specs, and the owner for this page at the professions window's size,
 -- 2026-12-07). The points and each class's tree come from Talents.lua (ns.TalentLayout,
 -- ns.TalentRanks): a tree can only be read on a character of that class, so other classes'
--- trees show once one of them logs in. Hovering a talent shows the game's spell tooltip.
+-- trees show once one of them logs in. Hovering a talent shows the game's spell tooltip;
+-- shift-click links it in chat.
 local ADDON, ns = ...
 if ns.disabled then return end -- another copy of Alts Forever is running (Core.lua)
 local L = ns.L
@@ -66,6 +67,16 @@ end
 
 local function TalentLeave() GameTooltip:Hide() end
 
+-- Shift-click: the talent's spell linked in chat, as the game's own talent window does.
+local function TalentClick(b)
+    local n = b.node
+    if not (n and n.spell and IsModifiedClick and IsModifiedClick("CHATLINK")) then return end
+    local get = C_Spell and C_Spell.GetSpellLink or GetSpellLink
+    local link = get and get(n.spell)
+    if type(link) ~= "string" or issecretvalue(link) then return end
+    if not (ChatEdit_InsertLink and ChatEdit_InsertLink(link)) and ChatFrame_OpenChat then ChatFrame_OpenChat(link) end
+end
+
 local function Edge(b, layer)
     local t = b:CreateTexture(nil, "OVERLAY", nil, layer)
     t:SetColorTexture(1, 1, 1, 1)
@@ -95,6 +106,7 @@ local function MakeTalent(holder)
     b.rankText:SetPoint("CENTER", b.badge, "CENTER", 0, 0)
     b:SetScript("OnEnter", TalentEnter)
     b:SetScript("OnLeave", TalentLeave)
+    b:SetScript("OnClick", TalentClick)
     b:Hide()
     return b
 end
