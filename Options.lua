@@ -307,6 +307,7 @@ local function SendToAltSelected() return ns.SendToAltOn() end
 local function StatsSelected() return ns.StatsOn() end
 local function LegacySelected() return ns.LegacyRemindersOn() end
 local function CooldownNoticesSelected() return ns.CooldownNoticesOn() end
+local function WhatsNewSelected() return ns.WhatsNewOn() end
 local function RulesetsSelected() return ns.OtherRulesetsOn() end
 local function ToggleRulesets() ns.SetOtherRulesets(not ns.OtherRulesetsOn()) end
 local function OtherCharsSelected() return ns.OtherCharsShown() end
@@ -397,6 +398,8 @@ local SETTINGS = {
     { L["Sync by itself when both are online"], function() return ns.SyncAutoOn() end, function(on) ns.SetSyncAuto(on) end,
         L["Once you've synced, your accounts swap changes by themselves whenever both are online: when either logs in, then every 10 minutes. Same as /af sync auto."],
         section = "sync" },
+    { L["Tell me what's new after an update"], WhatsNewSelected, function(on) ns.SetWhatsNew(on) end,
+        L["After Alts Forever updates, says so once in chat with a link to what's new. What's new is also in the minimap button's menu. Same as /af new on or off."], section = "extras" },
 }
 
 -- The parts of item tooltips, each Always, only with Shift, or Never (Tooltip.lua
@@ -900,6 +903,7 @@ function ns.ShowOptionsMenu(owner, fromOverview)
             ns.FillColumnsMenu(root:CreateButton(L["Columns"]))
             root:CreateButton(L["Reset window positions"], function() ns.ResetWindows() end)
         end
+        root:CreateButton(L["What's new"], function() ns.ShowWhatsNew() end)
         if ns.HasSettings() then
             -- Wrapped: a menu button's return value is read as a MenuResponse, and
             -- OpenSettings' true kept the menu open.

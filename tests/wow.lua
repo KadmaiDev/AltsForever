@@ -752,6 +752,16 @@ function M.load(files)
     end
     M.outboxMoney = 0
     GetSendMailMoney = function() return M.outboxMoney end
+    -- This copy's version (.toc) and addon links in chat (EventRegistry "SetItemRef").
+    M.addonVersion = nil -- none: no "what's new" line at login unless a test sets one
+    C_AddOns = { GetAddOnMetadata = function(_, field) if field == "Version" then return M.addonVersion end end }
+    M.linkCallbacks = {}
+    EventRegistry = { RegisterCallback = function(_, event, fn, owner)
+        if event == "SetItemRef" then M.linkCallbacks[#M.linkCallbacks + 1] = { fn, owner } end
+    end }
+    function M.clickLink(link)
+        for _, cb in ipairs(M.linkCallbacks) do cb[1](cb[2], link, "", "LeftButton") end
+    end
     M.timers = {}
     M.delays = {} -- [timer function] = seconds, for telling long waits from short ones
     C_Timer = { After = function(seconds, fn)
