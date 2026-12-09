@@ -420,6 +420,9 @@ end
 -- The way in from the game's inbox (owner, 2026-12-09: taking from mail was hard to find):
 -- our logo in the mail window's title bar, left of its close button, on the inbox tab only.
 -- It opens your Mail view in the bags window, where clicking an item lists its stacks.
+-- Hidden with the Gamepad UI on: inside the inbox the navigator would make it a stop among the
+-- mails, as the button once put in Blizzard's bags did (removed for working badly with a
+-- controller, 2026-11-20); there the Bags and bank binding opens the Mail view.
 local ICON = "Interface\\AddOns\\" .. ADDON .. "\\media\\icon.tga"
 
 local function InboxEnter(b)
@@ -429,6 +432,8 @@ local function InboxEnter(b)
     GameTooltip:AddLine(L["Shows the items in your mail. Click one to see every stack of it and take them, leaving the rest of each mail."], 0.6, 0.8, 1, true)
     GameTooltip:Show()
 end
+
+local inboxButton
 
 local function InboxButton()
     local b = CreateFrame("Button", "AltsForeverInboxButton", InboxFrame)
@@ -452,6 +457,7 @@ local function InboxButton()
     b:SetScript("OnClick", function() ns.ShowBags(ns.charKey, "mail") end)
     b:SetScript("OnEnter", InboxEnter)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    inboxButton = b
 end
 
 local function CreateGlows()
@@ -527,6 +533,7 @@ function ns.StartMailTake()
     ns.On("MAIL_SHOW", function()
         mailOpen = true
         CreateGlows()
+        if inboxButton then inboxButton:SetShown(not ns.GamepadUI()) end
         if not hookedHide and MailFrame and MailFrame.HookScript then
             hookedHide = true
             MailFrame:HookScript("OnHide", Closed)
