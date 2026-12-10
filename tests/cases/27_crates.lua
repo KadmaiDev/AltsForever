@@ -52,6 +52,31 @@ test("other items get no crate lines", function()
     assert(not text:find("Materials on your characters", 1, true), "not under a Use: line\n" .. text)
 end)
 
+-- A French client (a player's report 2026-12-09: no crate lines in French, fine in English).
+-- Its exact wording is unseen: the forms it might take are all read.
+test("a French client's crate list is read: no-break spaces, accents, quantity before or after", function()
+    wow.strings = { ITEM_SPELL_TRIGGER_ONUSE = "Utiliser\194\160:" }
+    local ns = wow.load(FILES)
+    wow.itemNames[9001], wow.itemNames[9003] = "Poussière d\226\128\153âme", "Petit éclat scintillant"
+    wow.itemNames[9002] = "Grand éclat scintillant"
+    wow.itemIcons = { [9001] = 111, [9002] = 222, [9003] = 333 }
+    wow.setBag(0, 16, { { 9003, 4 }, { 9002, 1 } })
+    wow.login(crateAlts())
+    local fr = { "Caisse égarée : curiosités de compagnon",
+        "Utiliser\194\160: Remplir la caisse avec un des lots suivants\194\160:\n\226\128\147 20\194\160Poussière d'âme"
+            .. "\n- Essence astrale supérieure x4\n- PETIT ÉCLAT SCINTILLANT (6)\n\226\128\162 2 x Grand éclat scintillant",
+        "Niveau 10 requis" }
+    local text = textOf(wow.hover(GameTooltip, CRATE, fr))
+    assert(text:find("Total = " .. crateCells(CG .. "26|r", CD .. "0|r", CG .. "7|r", "1"), 1, true),
+        "every bundle read, names matched whatever the case, accents or apostrophe\n" .. text)
+    eq(ns.CrateKey("  ÉCAILLE\194\160  d’Œil  "), "écaille d'œil")
+    local qty, name = ns.CrateBundle("- Poussière : 20")
+    eq(qty, 20)
+    eq(name, "Poussière")
+    eq(ns.CrateBundle("- 3"), nil)
+    eq(ns.CrateBundle("- pas un lot"), nil)
+end)
+
 test("crate totals follow your bags, and names that load later", function()
     crateStart()
     wow.itemNames[9003] = nil -- not loaded yet

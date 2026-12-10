@@ -134,6 +134,7 @@ function M.load(files)
         TraitConfigType = { Combat = 1, Profession = 2, Generic = 3, CamelotCombat = 4 },
     }
     ITEM_MIN_SKILL = "Requires %s (%d)"
+    ITEM_SPELL_TRIGGER_ONUSE = "Use:"
     ITEM_SOULBOUND = "Soulbound"
     ITEM_CLASSES_ALLOWED = "Classes: %s"
     -- An item set in a tooltip: its name with how many pieces the player wears, then a bonus
