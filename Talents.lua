@@ -606,10 +606,18 @@ end
 -- The event's kind: 1 = class talents, 5 = Legacy (owner's probe 2026-12-10: 5g and 10g).
 local RESPEC_KINDS = { [1] = "talents", [5] = "legacy" }
 ns.RESPEC_KINDS = RESPEC_KINDS
--- Legacy reset prices in gold, step by step: datamined by zockify.com, only 10g and 20g
--- reported by players. A step lower every 7 days (zockify, and the owner, 2026-12-10); taken
--- here to count from the last reset. Unconfirmed in game.
-local LEGACY_STEPS = { 10, 20, 40, 100, 150, 200, 250, 300, 350, 425, 500 }
+-- Reset prices in gold, step by step: one step up per reset, one step down every 7 days,
+-- counted here from the last reset. Unconfirmed in game.
+-- Class talents: 1g, 5g, 10g reported by players on live (and the owner's hunter, 2026-12-11);
+-- past that 5g more each time up to 50g, as Classic, assumed. A drop "only once per week"
+-- (Blizzard, October interview, via iggm.com), a step about 7 days after the last reset
+-- (player reports, via dtgre.com). The beta's hourly drop didn't reach live.
+-- Legacy: datamined by zockify.com, only 10g and 20g reported by players; a step lower every
+-- 7 days (zockify, and the owner, 2026-12-10).
+local STEPS = {
+    talents = { 1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50 },
+    legacy = { 10, 20, 40, 100, 150, 200, 250, 300, 350, 425, 500 },
+}
 local WEEK = 7 * 86400
 local floor, max, min = math.floor, math.max, math.min
 
@@ -617,6 +625,11 @@ local function Duration(seconds)
     local d, h = floor(seconds / 86400), floor(seconds % 86400 / 3600)
     if d > 0 then return L["%dd %dh"]:format(d, h) end
     return L["%dh"]:format(max(h, 1))
+end
+
+local function Ago(seconds)
+    if seconds < 3600 then return L["just now"] end
+    return ns.FormatAgo(seconds)
 end
 
 -- c.respecs[kind] = "count,copper,last,quote,quoteAt": resets paid, the copper paid for
@@ -653,38 +666,40 @@ function ns.RespecPaid(c, kind, cost, now)
     StoreRespec(c, kind, r)
 end
 
-local function LegacyStep(copper)
-    for i, g in ipairs(LEGACY_STEPS) do
+local function StepOf(steps, copper)
+    for i, g in ipairs(steps) do
         if g * 10000 == copper then return i end
     end
 end
 
--- The next reset's price: copper, true if worked out (not the trainer's own), when the
--- trainer gave it (only when not worked out), and for Legacy when it reaches the lowest step
--- (nil if already there). nil when not known: never asked, or class talents since the last
--- reset (how their price falls isn't known).
+-- The next reset's price: copper, true if worked out (not the trainer's own price this week),
+-- and when it next drops a step and to what (nil at the lowest step, or with no reset seen
+-- here: a price asked alone doesn't say when the last reset was). nil when not known: never
+-- asked, or paid a price that isn't on the list.
 function ns.RespecPrice(c, kind, now)
     local r = ns.RespecRecord(c, kind)
     if not r or (r.quoteAt == 0 and r.last == 0) then return nil end
+    local steps = STEPS[kind]
     local paidLast = r.last > 0 and r.last >= r.quoteAt
-    local step = kind == "legacy" and LegacyStep(r.quote)
+    local step = steps and StepOf(steps, r.quote)
     if not step then
         if paidLast then return nil end
-        return r.quote, false, r.quoteAt
+        return r.quote, false
     end
     -- The clock runs from the last reset (else from the price asked).
     local anchor = r.last > 0 and r.last or r.quoteAt
     local weeks = max(0, floor((now - anchor) / WEEK))
     local drops
     if paidLast then
-        step, drops = min(step + 1, #LEGACY_STEPS), weeks
+        step, drops = min(step + 1, #steps), weeks
     else
         drops = weeks - max(0, floor((r.quoteAt - anchor) / WEEK))
     end
     step = max(1, step - drops)
-    local low = step > 1 and (anchor + (weeks + step - 1) * WEEK) or nil
-    if not paidLast and drops == 0 then return r.quote, false, r.quoteAt, low end
-    return LEGACY_STEPS[step] * 10000, true, nil, low
+    local dropAt, dropTo
+    if step > 1 and r.last > 0 then dropAt, dropTo = anchor + (weeks + 1) * WEEK, steps[step - 1] * 10000 end
+    if not paidLast and drops == 0 then return r.quote, false, dropAt, dropTo end
+    return steps[step] * 10000, true, dropAt, dropTo
 end
 
 -- Label / value rows for tooltips: resets paid and the next price, per kind. Empty if none.
@@ -696,18 +711,14 @@ function ns.RespecLines(c, now)
             local legacy = kind == "legacy"
             if r.count > 0 then
                 out[#out + 1] = { legacy and L["Legacy resets"] or L["Talent resets"],
-                    L["%d · %s spent · last %s"]:format(r.count, ns.GoldShort(r.copper), ns.FormatAgo(now - r.last)) }
+                    L["%d · %s spent · last %s"]:format(r.count, ns.GoldShort(r.copper), Ago(now - r.last)) }
             end
-            local price, worked, asked, low = ns.RespecPrice(c, kind, now)
+            local price, worked, dropAt, dropTo = ns.RespecPrice(c, kind, now)
             if price then
                 local text = ns.GoldShort(price)
-                if worked then
-                    text = L["about %s"]:format(text)
-                elseif asked then
-                    text = L["%s (asked %s)"]:format(text, ns.FormatAgo(now - asked))
-                end
-                if low then
-                    text = text .. " · " .. L["%s in %s"]:format(ns.GoldShort(LEGACY_STEPS[1] * 10000), Duration(low - now))
+                if worked then text = L["about %s"]:format(text) end
+                if dropAt then
+                    text = text .. " · " .. L["%s in %s"]:format(ns.GoldShort(dropTo), Duration(dropAt - now))
                 end
                 out[#out + 1] = { legacy and L["Next Legacy reset"] or L["Next talent reset"], text }
             end

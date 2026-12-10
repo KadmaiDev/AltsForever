@@ -35,15 +35,17 @@ test("respecs: the trainer's price is kept, and a reset counts once its gold has
     wow.fire("CONFIRM_TALENT_WIPE", 50000, 1)
     local r = ns.RespecRecord(c, "talents")
     eq(r.quote, 50000); eq(r.quoteAt, RS_NOW); eq(r.count, 0)
-    eq(rsText(ns, c), "Next talent reset = " .. ns.GoldShort(50000) .. " (asked <1h)")
+    eq(rsText(ns, c), "Next talent reset = " .. ns.GoldShort(50000), "no reset seen: no countdown")
     ConfirmTalentWipe()
     eq(ns.RespecRecord(c, "talents").count, 0, "not until the gold goes")
     wow.money = wow.money - 50000
     wow.fire("PLAYER_MONEY")
     r = ns.RespecRecord(c, "talents")
     eq(r.count, 1); eq(r.copper, 50000); eq(r.last, RS_NOW)
-    eq(rsText(ns, c, RS_NOW + 2 * RS_DAY), "Talent resets = 1 · " .. ns.GoldShort(50000) .. " spent · last 2d ago",
-        "the next class talent price isn't guessed")
+    eq(rsText(ns, c, RS_NOW + 2 * RS_DAY), "Talent resets = 1 · " .. ns.GoldShort(50000) .. " spent · last 2d ago"
+        .. " | Next talent reset = about " .. ns.GoldShort(100000) .. " · " .. ns.GoldShort(50000) .. " in 5d 0h")
+    eq(rsText(ns, c), "Talent resets = 1 · " .. ns.GoldShort(50000) .. " spent · last just now"
+        .. " | Next talent reset = about " .. ns.GoldShort(100000) .. " · " .. ns.GoldShort(50000) .. " in 7d 0h")
     -- A second, dearer one adds up.
     rsPay(100000, 1)
     r = ns.RespecRecord(c, "talents")
@@ -92,27 +94,28 @@ test("respecs: Legacy's price steps up with each reset and down a step every 7 d
     local ns = rsLogin()
     local c = ns.char
     wow.fire("CONFIRM_TALENT_WIPE", 100000, 5)
-    eq(rsText(ns, c), "Next Legacy reset = " .. ns.GoldShort(100000) .. " (asked <1h)", "the lowest step: nothing to wait for")
+    eq(rsText(ns, c), "Next Legacy reset = " .. ns.GoldShort(100000), "the lowest step: nothing to wait for")
     rsPay(100000, 5)
-    local price, worked, asked, low = ns.RespecPrice(c, "legacy", RS_NOW + 3 * RS_DAY)
-    eq(price, 200000); eq(worked, true); eq(asked, nil); eq(low, RS_NOW + 7 * RS_DAY)
+    local price, worked, dropAt, dropTo = ns.RespecPrice(c, "legacy", RS_NOW + 3 * RS_DAY)
+    eq(price, 200000); eq(worked, true); eq(dropAt, RS_NOW + 7 * RS_DAY); eq(dropTo, 100000)
     eq(rsText(ns, c, RS_NOW + 3 * RS_DAY), "Legacy resets = 1 · " .. ns.GoldShort(100000) .. " spent · last 3d ago"
         .. " | Next Legacy reset = about " .. ns.GoldShort(200000) .. " · " .. ns.GoldShort(100000) .. " in 4d 0h")
     eq(ns.RespecPrice(c, "legacy", RS_NOW + 7 * RS_DAY), 100000, "a week on, a step lower")
-    eq(select(4, ns.RespecPrice(c, "legacy", RS_NOW + 7 * RS_DAY)), nil)
+    eq(select(3, ns.RespecPrice(c, "legacy", RS_NOW + 7 * RS_DAY)), nil, "at the bottom: no countdown")
     -- Three resets in a row: 10, 20, 40, so the next is 100g, three steps from the bottom.
     rsPay(200000, 5)
     rsPay(400000, 5)
-    price, worked, asked, low = ns.RespecPrice(c, "legacy", RS_NOW + 8 * RS_DAY)
-    eq(price, 400000, "100g a week on is 40g"); eq(worked, true); eq(low, RS_NOW + 21 * RS_DAY)
+    price, worked, dropAt, dropTo = ns.RespecPrice(c, "legacy", RS_NOW + 8 * RS_DAY)
+    eq(price, 400000, "100g a week on is 40g"); eq(worked, true)
+    eq(dropAt, RS_NOW + 14 * RS_DAY, "the next step down"); eq(dropTo, 200000)
     eq(ns.RespecPrice(c, "legacy", RS_NOW + 100 * RS_DAY), 100000, "never below the first step")
     -- The trainer's word wins over the estimate, and the clock still runs from the reset.
     wow.now = RS_NOW + 2 * RS_DAY
     wow.fire("CONFIRM_TALENT_WIPE", 200000, 5)
-    price, worked, asked = ns.RespecPrice(c, "legacy", RS_NOW + 3 * RS_DAY)
-    eq(price, 200000); eq(worked, false); eq(asked, RS_NOW + 2 * RS_DAY)
-    price, worked, asked, low = ns.RespecPrice(c, "legacy", RS_NOW + 7 * RS_DAY)
-    eq(price, 100000, "a step lower at the reset's week"); eq(worked, true); eq(low, nil)
+    price, worked, dropAt, dropTo = ns.RespecPrice(c, "legacy", RS_NOW + 3 * RS_DAY)
+    eq(price, 200000); eq(worked, false); eq(dropAt, RS_NOW + 7 * RS_DAY); eq(dropTo, 100000)
+    price, worked, dropAt = ns.RespecPrice(c, "legacy", RS_NOW + 7 * RS_DAY)
+    eq(price, 100000, "a step lower at the reset's week"); eq(worked, true); eq(dropAt, nil)
     -- A price not on the list is shown as asked, and not guessed once paid.
     local other = {}
     ns.RespecQuoted(other, "legacy", 123456, RS_NOW)
@@ -120,6 +123,26 @@ test("respecs: Legacy's price steps up with each reset and down a step every 7 d
     ns.RespecPaid(other, "legacy", 123456, RS_NOW)
     eq(ns.RespecPrice(other, "legacy", RS_NOW), nil)
     eq(rsText(ns, {}), "", "none known: nothing said")
+end)
+
+test("respecs: class talents climb 1g, 5g, 10g, then 5g a time to 50g, a step down every 7 days", function()
+    local ns = rsLogin()
+    local c = ns.char
+    rsPay(10000, 1)
+    rsPay(50000, 1)
+    rsPay(100000, 1)
+    local price, worked, dropAt, dropTo = ns.RespecPrice(c, "talents", RS_NOW)
+    eq(price, 150000); eq(worked, true); eq(dropAt, RS_NOW + 7 * RS_DAY); eq(dropTo, 100000)
+    eq(ns.RespecPrice(c, "talents", RS_NOW + 15 * RS_DAY), 50000, "two weeks on, two steps down")
+    for _ = 1, 10 do rsPay(ns.RespecPrice(c, "talents", RS_NOW), 1) end
+    eq(ns.RespecPrice(c, "talents", RS_NOW), 500000, "no dearer than 50g")
+    -- A price asked with no reset seen here: no countdown, but it still falls week by week.
+    local other = {}
+    ns.RespecQuoted(other, "talents", 50000, RS_NOW)
+    price, worked, dropAt = ns.RespecPrice(other, "talents", RS_NOW + RS_DAY)
+    eq(price, 50000); eq(worked, false); eq(dropAt, nil)
+    price, worked = ns.RespecPrice(other, "talents", RS_NOW + 7 * RS_DAY)
+    eq(price, 10000); eq(worked, true)
 end)
 
 test("respecs: shown in the overview row and Spec cell tooltips and on the Talents page", function()
@@ -131,7 +154,7 @@ test("respecs: shown in the overview row and Spec cell tooltips and on the Talen
     local lines = {}
     for _, l in ipairs(GameTooltip.lines) do lines[#lines + 1] = table.concat(l, " = ") end
     local all = table.concat(lines, " | ")
-    assert(all:find("Talent resets = 1 · " .. ns.GoldShort(50000) .. " spent · last <1h", 1, true), all)
+    assert(all:find("Talent resets = 1 · " .. ns.GoldShort(50000) .. " spent · last just now", 1, true), all)
     -- The Talents page: a "Respec costs" line with the lines on hover; hidden with none.
     ns.ShowCharacter(ns.charKey, "talents")
     local page = ns.CharacterPage("talents")

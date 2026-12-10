@@ -660,7 +660,7 @@ L["Adds the class after each name in the list beside the To box and in the Pack 
 L["Talent resets"] = "Talentrücksetzungen"
 L["Legacy resets"] = "Vermächtnis-Rücksetzungen"
 L["%d · %s spent · last %s"] = "%d · %s bezahlt · zuletzt %s"
-L["%s (asked %s)"] = "%s (gefragt %s)"
+L["just now"] = "gerade eben"
 L["%s in %s"] = "%s in %s"
 L["Next Legacy reset"] = "Nächste Vermächtnis-Rücksetzung"
 L["Next talent reset"] = "Nächste Talentrücksetzung"

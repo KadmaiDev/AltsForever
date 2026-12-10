@@ -660,7 +660,7 @@ L["Adds the class after each name in the list beside the To box and in the Pack 
 L["Talent resets"] = "天賦重置"
 L["Legacy resets"] = "傳承重置"
 L["%d · %s spent · last %s"] = "%d 次 · 花費 %s · 上次 %s"
-L["%s (asked %s)"] = "%s（詢問於 %s）"
+L["just now"] = "剛剛"
 L["%s in %s"] = "%s，%s後"
 L["Next Legacy reset"] = "下次傳承重置"
 L["Next talent reset"] = "下次天賦重置"
