@@ -14,7 +14,7 @@ local KNOWN_EVENTS = {
     BANKFRAME_OPENED = true, BANKFRAME_CLOSED = true, BAG_UPDATE_COOLDOWN = true, BANK_TABS_CHANGED = true, INPUT_DEVICE_INTERFACE_TRANSITION = true,
     MAIL_SHOW = true, MAIL_CLOSED = true, MAIL_INBOX_UPDATE = true, UI_ERROR_MESSAGE = true,
     MAIL_SEND_SUCCESS = true, MAIL_FAILED = true, MAIL_SEND_INFO_UPDATE = true,
-    PLAYER_MONEY = true,
+    PLAYER_MONEY = true, CONFIRM_TALENT_WIPE = true,
     PLAYER_XP_UPDATE = true, UPDATE_EXHAUSTION = true, PLAYER_LEVEL_UP = true, PLAYER_UPDATE_RESTING = true,
     ZONE_CHANGED_NEW_AREA = true, HEARTHSTONE_BOUND = true, PLAYER_AVG_ITEM_LEVEL_UPDATE = true,
     PLAYER_ENTERING_WORLD = true, UPDATE_INVENTORY_DURABILITY = true,
@@ -894,6 +894,9 @@ function M.load(files)
         return false
     end
     GetMoney = function() return M.money end
+    -- The trainer's reset box accepted (the gold goes later, by PLAYER_MONEY).
+    M.wipes = 0
+    ConfirmTalentWipe = function() M.wipes = M.wipes + 1 end
     -- The currency list as the game lists it: { id, name, amount, isHeader, depth, icon, max,
     -- description, isTypeUnused } (headings have no id); hiddenCurrencies are under a heading
     -- folded shut (not listed, but readable by ID).

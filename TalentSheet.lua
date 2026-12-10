@@ -142,6 +142,17 @@ local function GroupClick(b)
     if c then page.def.fill(page, page.key, c) end
 end
 
+local function RespecEnter(b)
+    local c = b.key and ns.db.chars[b.key]
+    if not c then return end
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:AddLine(L["Respec costs"], 1, 1, 1)
+    for _, l in ipairs(ns.RespecLines(c, time())) do
+        GameTooltip:AddDoubleLine(l[1], l[2], 1, 0.82, 0, 1, 1, 1)
+    end
+    GameTooltip:Show()
+end
+
 local function Build(page)
     local area = CreateFrame("Frame", nil, page)
     area:SetPoint("TOPLEFT", page, "TOPLEFT", AREA_L, AREA_T)
@@ -214,6 +225,18 @@ local function Build(page)
         b:Hide()
         page.groups[g] = b
     end
+    -- Respec costs, right of the spec buttons: the lines show on hover.
+    local respec = CreateFrame("Button", nil, page)
+    respec:SetSize(160, 24)
+    respec:SetPoint("TOPRIGHT", page, "TOPRIGHT", -16, -36)
+    respec.text = respec:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    respec.text:SetPoint("RIGHT", respec, "RIGHT", 0, 1)
+    respec.text:SetText(L["Respec costs"])
+    ns.SkinText(respec.text)
+    respec:SetScript("OnEnter", RespecEnter)
+    respec:SetScript("OnLeave", TalentLeave)
+    respec:Hide()
+    page.respec = respec
     page.empty = page:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     page.empty:SetPoint("CENTER", page, "CENTER", 0, 0)
     page.empty:SetWidth(WIDTH - 120)
@@ -319,6 +342,8 @@ local function Fill(page, key, c)
     local group = page.group or active
     if group > count then group = 1 end
     page.shownGroup = group
+    page.respec.key = key
+    page.respec:SetShown(#ns.RespecLines(c, time()) > 0)
     -- The spec buttons, with dual spec: the one in use ticked, the one shown underlined.
     local tick = (CreateAtlasMarkup and HasAtlas("Talents-Checkmark-c60")) and (" " .. CreateAtlasMarkup("Talents-Checkmark-c60", 20, 15))
         or (" " .. L["(active)"])
