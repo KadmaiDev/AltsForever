@@ -124,6 +124,7 @@ CASES = {
     "46_specs.lua", "47_talents.lua",
     "48_mail_take.lua",
     "49_whats_new.lua",
+    "50_respecs.lua",
 }
 do
     local where = {}

@@ -578,6 +578,7 @@ local function RowTooltip(row)
         tt:AddDoubleLine(L["Legacy points"], unspent > 0 and (ATTENTION .. L["%d to spend"]:format(unspent) .. "|r")
             or L["all spent"], 1, 0.82, 0, 1, 1, 1)
     end
+    for _, l in ipairs(ns.RespecLines(c, now)) do tt:AddDoubleLine(l[1], l[2], 1, 0.82, 0, 1, 1, 1) end
     if c.mailExpires then
         local left = c.mailExpires - now
         tt:AddDoubleLine(L["Mail expires"], ns.ExpiryColor(left) .. ns.ExpiryText(left) .. "|r", 1, 0.82, 0, 1, 1, 1)
@@ -858,6 +859,7 @@ local function SpecTooltip(self)
     tt:SetOwner(self, "ANCHOR_RIGHT")
     tt:AddLine(ns.ColoredName(key, c), 1, 1, 1)
     for _, l in ipairs(lines) do tt:AddDoubleLine(l[1], l[2], 1, 0.82, 0, 1, 1, 1) end
+    for _, l in ipairs(ns.RespecLines(c, time())) do tt:AddDoubleLine(l[1], l[2], 1, 0.82, 0, 1, 1, 1) end
     tt:Show()
 end
 

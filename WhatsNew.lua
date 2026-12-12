@@ -14,6 +14,11 @@ local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
 -- Newest first. Each release adds its highlights here: three to five short lines, each
 -- translated like any other text. Older entries can go once a few newer ones are listed.
 ns.WHATS_NEW = {
+    { "1.18.0", {
+        L["Respec costs: after a class trainer offers a reset, the overview and the Talents page show what the next class talent and Legacy reset costs, and when the price drops."],
+        L["Resets you pay for are counted, with the gold they cost."],
+        L["Fix: Waylaid Crate materials show on French and other clients not in English."],
+    } },
     { "1.17.0", {
         L["Take items from your mail: at a mailbox, click an item in the bags window's Mail view to see every stack of it and take them one by one or all at once."],
         L["A Talents page in the character window shows any character's talents, and a Spec column in the overview shows both specs."],

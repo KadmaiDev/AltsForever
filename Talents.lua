@@ -596,6 +596,194 @@ function ns.LegacyLines()
     return list
 end
 
+---------------------------------------------------------------------------
+-- Respecs (owner's request 2026-12-10, stored data approved): class talents and Legacy are
+-- both reset at a class trainer. Choosing a reset there sends CONFIRM_TALENT_WIPE (price in
+-- copper, kind) before the game's "are you sure" box; accepting it calls ConfirmTalentWipe()
+-- (Blizzard_StaticPopup_Game GameDialogDefs, forever branch). Nothing tells the price away
+-- from the trainer, so a price is the trainer's latest, or for Legacy worked out from it.
+---------------------------------------------------------------------------
+-- The event's kind: 1 = class talents, 5 = Legacy (owner's probe 2026-12-10: 5g and 10g).
+local RESPEC_KINDS = { [1] = "talents", [5] = "legacy" }
+ns.RESPEC_KINDS = RESPEC_KINDS
+-- Reset prices in gold, step by step: one step up per reset, one step down every 7 days,
+-- counted here from the last reset. Unconfirmed in game.
+-- Class talents: 1g, 5g, 10g reported by players on live (and the owner's hunter, 2026-12-11);
+-- past that 5g more each time up to 50g, as Classic, assumed. A drop "only once per week"
+-- (Blizzard, October interview, via iggm.com), a step about 7 days after the last reset
+-- (player reports, via dtgre.com). The beta's hourly drop didn't reach live.
+-- Legacy: datamined by zockify.com, only 10g and 20g reported by players; a step lower every
+-- 7 days (zockify, and the owner, 2026-12-10).
+local STEPS = {
+    talents = { 1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50 },
+    legacy = { 10, 20, 40, 100, 150, 200, 250, 300, 350, 425, 500 },
+}
+local WEEK = 7 * 86400
+local floor, max, min = math.floor, math.max, math.min
+
+local function Duration(seconds)
+    local d, h = floor(seconds / 86400), floor(seconds % 86400 / 3600)
+    if d > 0 then return L["%dd %dh"]:format(d, h) end
+    return L["%dh"]:format(max(h, 1))
+end
+
+local function Ago(seconds)
+    if seconds < 3600 then return L["just now"] end
+    return ns.FormatAgo(seconds)
+end
+
+-- c.respecs[kind] = "count,copper,last,quote,quoteAt,paid": resets paid, the copper paid for
+-- them, when the last was paid, the trainer's latest price, when it was asked (0 = never), and
+-- 1 if that price is the one paid last, 0 if it's newer (a flag, not the times, which are whole
+-- seconds: a price asked in the second of a reset is still newer; Codex review 2026-12-12).
+-- Without the flag (dev builds before it) it's worked out from the times. Returns a fresh table
+-- (not a hot path), or nil if none.
+function ns.RespecRecord(c, kind)
+    local s = c.respecs and c.respecs[kind]
+    if type(s) ~= "string" then return nil end
+    local n, copper, last, quote, quoteAt, paid = s:match("^(%d+),(%d+),(%d+),(%d+),(%d+),?([01]?)$")
+    if not n then return nil end
+    last, quoteAt = tonumber(last), tonumber(quoteAt)
+    if paid == "" then paid = last > 0 and last >= quoteAt else paid = paid == "1" end
+    return { count = tonumber(n), copper = tonumber(copper), last = last,
+        quote = tonumber(quote), quoteAt = quoteAt, paid = paid }
+end
+
+local function StoreRespec(c, kind, r)
+    c.respecs = c.respecs or {}
+    c.respecs[kind] = ("%d,%d,%d,%d,%d,%d"):format(r.count, r.copper, r.last, r.quote, r.quoteAt,
+        r.paid and 1 or 0)
+end
+
+local function NoRespecs() return { count = 0, copper = 0, last = 0, quote = 0, quoteAt = 0, paid = false } end
+
+-- The trainer offered a reset at this price.
+function ns.RespecQuoted(c, kind, cost, now)
+    local r = ns.RespecRecord(c, kind) or NoRespecs()
+    r.quote, r.quoteAt, r.paid = cost, now, false
+    StoreRespec(c, kind, r)
+end
+
+-- A reset was paid for: its price is the latest one, and the one paid.
+function ns.RespecPaid(c, kind, cost, now)
+    local r = ns.RespecRecord(c, kind) or NoRespecs()
+    r.count, r.copper, r.last = r.count + 1, r.copper + cost, now
+    r.quote, r.quoteAt, r.paid = cost, now, true
+    StoreRespec(c, kind, r)
+end
+
+local function StepOf(steps, copper)
+    for i, g in ipairs(steps) do
+        if g * 10000 == copper then return i end
+    end
+end
+
+-- The next reset's price: copper, true if worked out (not the trainer's own price this week),
+-- and when it next drops a step and to what (nil at the lowest step, or with no reset seen
+-- here: a price asked alone doesn't say when the last reset was). nil when not known: never
+-- asked, or paid a price that isn't on the list.
+function ns.RespecPrice(c, kind, now)
+    local r = ns.RespecRecord(c, kind)
+    if not r or (r.quoteAt == 0 and r.last == 0) then return nil end
+    local steps = STEPS[kind]
+    local paidLast = r.paid
+    local step = steps and StepOf(steps, r.quote)
+    if not step then
+        if paidLast then return nil end
+        return r.quote, false
+    end
+    -- The clock runs from the last reset (else from the price asked).
+    local anchor = r.last > 0 and r.last or r.quoteAt
+    local weeks = max(0, floor((now - anchor) / WEEK))
+    local drops
+    if paidLast then
+        step, drops = min(step + 1, #steps), weeks
+    else
+        drops = weeks - max(0, floor((r.quoteAt - anchor) / WEEK))
+    end
+    step = max(1, step - drops)
+    local dropAt, dropTo
+    if step > 1 and r.last > 0 then dropAt, dropTo = anchor + (weeks + 1) * WEEK, steps[step - 1] * 10000 end
+    if not paidLast and drops == 0 then return r.quote, false, dropAt, dropTo end
+    return steps[step] * 10000, true, dropAt, dropTo
+end
+
+-- Label / value rows for tooltips: resets paid and the next price, per kind. Empty if none.
+function ns.RespecLines(c, now)
+    local out = {}
+    for _, kind in ipairs({ "talents", "legacy" }) do
+        local r = ns.RespecRecord(c, kind)
+        if r then
+            local legacy = kind == "legacy"
+            if r.count > 0 then
+                out[#out + 1] = { legacy and L["Legacy resets"] or L["Talent resets"],
+                    L["%d · %s spent · last %s"]:format(r.count, ns.GoldShort(r.copper), Ago(now - r.last)) }
+            end
+            local price, worked, dropAt, dropTo = ns.RespecPrice(c, kind, now)
+            if price then
+                local text = ns.GoldShort(price)
+                if worked then text = L["about %s"]:format(text) end
+                if dropAt then
+                    text = text .. " · " .. L["%s in %s"]:format(ns.GoldShort(dropTo), Duration(dropAt - now))
+                end
+                out[#out + 1] = { legacy and L["Next Legacy reset"] or L["Next talent reset"], text }
+            end
+        end
+    end
+    return out
+end
+
+local function RespecChanged()
+    if ns.RefreshOverview then ns.RefreshOverview() end
+    if ns.CharacterWindowChanged then ns.CharacterWindowChanged() end
+end
+
+-- The trainer's offer is remembered; accepting it counts once the gold has gone (a reset
+-- the server refuses, such as for want of gold, takes none and isn't counted).
+local function WatchRespecs(char)
+    local pending
+    ns.On("CONFIRM_TALENT_WIPE", function(cost, kind)
+        pending = nil
+        if issecretvalue(cost) or issecretvalue(kind) then return end
+        kind = RESPEC_KINDS[kind]
+        if not kind or type(cost) ~= "number" or cost < 0 then return end
+        ns.RespecQuoted(char, kind, cost, time())
+        pending = { kind = kind, cost = cost }
+        RespecChanged()
+    end)
+    if type(ConfirmTalentWipe) == "function" then
+        hooksecurefunc("ConfirmTalentWipe", function()
+            local p = pending
+            if not p then return end
+            local money = GetMoney()
+            if issecretvalue(money) then pending = nil return end
+            if p.cost == 0 then
+                pending = nil
+                ns.RespecPaid(char, p.kind, 0, time())
+                return RespecChanged()
+            end
+            p.money, p.by = money, GetTime() + 30
+        end)
+    end
+    -- The reset is the next change to the gold, by exactly its price, within 30 s. Any other
+    -- change, or an error message from the game, ends the attempt, so a refused reset followed
+    -- by spending isn't taken for it (Codex review 2026-12-12); gold coming in between would
+    -- miss a real one, which is the safer mistake.
+    ns.On("UI_ERROR_MESSAGE", function()
+        if pending and pending.money then pending = nil end
+    end)
+    ns.On("PLAYER_MONEY", function()
+        local p = pending
+        if not (p and p.money) then return end
+        pending = nil
+        if GetTime() > p.by then return end
+        local money = GetMoney()
+        if issecretvalue(money) or money ~= p.money - p.cost then return end
+        ns.RespecPaid(char, p.kind, p.cost, time())
+        RespecChanged()
+    end)
+end
+
 function ns.StartTalents()
     local char, db = ns.char, ns.db
     local function Legacy()
@@ -628,4 +816,5 @@ function ns.StartTalents()
     ns.On("PLAYER_TALENT_UPDATE", Talents)
     -- Should fire when Legacy points are earned or spent (not yet seen in game).
     ns.On("TRAIT_TREE_CURRENCY_INFO_UPDATED", Legacy)
+    WatchRespecs(char)
 end

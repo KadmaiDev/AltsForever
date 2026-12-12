@@ -248,7 +248,7 @@ local CHAR_FIELDS = {
     reps = "table", duraSlots = "table", saves = "table", saveKills = "table",
     account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table",
     skills = "table", notLevelling = "table", notLevellingAt = "number", currencies = "table",
-    spec1 = "number", spec2 = "number", specGroup = "number", talents = "table",
+    spec1 = "number", spec2 = "number", specGroup = "number", talents = "table", respecs = "table",
 }
 local DB_FIELDS = {
     icons = "table", goldDays = "table", goldDaysBy = "table", factions = "table",
@@ -354,6 +354,7 @@ local function RepairChar(c)
     if c.reps then KeepOnly(c.reps, "number", "number") end
     if c.currencies then KeepOnly(c.currencies, "number", "number") end
     if c.talents then KeepOnly(c.talents, "number", "string") end
+    if c.respecs then KeepOnly(c.respecs, "string", "string") end
     if c.profs then KeepOnly(c.profs, "string", "number") end
     if c.profMax then KeepOnly(c.profMax, "string", "number") end
     if c.recipes then KeepOnly(c.recipes, "string", "table") end

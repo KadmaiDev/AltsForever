@@ -55,6 +55,38 @@ local function Complete(id, sawUse)
     return not (C_Item.GetItemSpell and C_Item.GetItemSpell(id))
 end
 
+-- Other languages' clients write the list with other characters: French puts a no-break
+-- space before a colon (and may between a number and its word), and a typeset apostrophe,
+-- dash or bullet may stand in for the plain one. Read them all as the plain ones.
+local function Plain(s)
+    return (s:gsub("\194\160", " "):gsub("\226\128\175", " "):gsub("\226\128[\147\148\162]", "-")
+        :gsub("\226\128\153", "'"):gsub("\195\151", "x"))
+end
+local USE_PLAIN = Plain(USE)
+
+-- A name as compared: plain characters, lower case (accented capitals too, which lower()
+-- leaves alone), single spaces, trimmed. Item names and the crate's list go through it.
+local function Upper(c) return "\195" .. string.char(c:byte() + 32) end
+local function Key(s)
+    s = Plain(s):lower():gsub("\195([\128-\150\152-\158])", Upper):gsub("\197\146", "\197\147"):gsub("%s+", " ")
+    return (s:match("^ ?(.-) ?$"))
+end
+ns.CrateKey = Key -- tests
+
+-- One bundle line: "- 20 Soul Dust", "- 20 x Soul Dust", "- 20x Soul Dust", and the
+-- quantity after the name: "- Soul Dust x20", "- Soul Dust (20)", "- Soul Dust : 20".
+local function Bundle(line)
+    local rest = line:match("^%s*%-%s*(.-)%s*$")
+    if not rest or rest == "" then return end
+    local qty, name = rest:match("^(%d+)%s*[xX]?%s+(.+)$")
+    if not qty then name, qty = rest:match("^(.-)%s*[xX]%s*(%d+)$") end
+    if not qty then name, qty = rest:match("^(.-)%s*%((%d+)%)$") end
+    if not qty then name, qty = rest:match("^(.-)%s*:%s*(%d+)$") end
+    if not qty or not name or name == "" then return end
+    return tonumber(qty), name
+end
+ns.CrateBundle = Bundle -- tests
+
 local function Parse(tt, id, data)
     local p = parsed[id]
     if p ~= nil then return p end
@@ -64,14 +96,17 @@ local function Parse(tt, id, data)
     for i = 1, n do
         local text = LineText(tt, data, i)
         if text then
-            if not inUse and text:find(USE, 1, true) == 1 then inUse = true end
+            text = Plain(text)
+            if not inUse and text:find(USE_PLAIN, 1, true) == 1 then inUse = true end
             if inUse then
                 local found = false
-                for qty, name in ("\n" .. text):gmatch("\n%s*%-%s*(%d+)%s+([^\n]+)") do
-                    name = name:match("^(.-)%s*$")
-                    p = p or {}
-                    p[#p + 1] = { qty = tonumber(qty), name = name, lname = name:lower() }
-                    found = true
+                for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+                    local qty, name = Bundle(line)
+                    if qty then
+                        p = p or {}
+                        p[#p + 1] = { qty = qty, name = name, lname = Key(name) }
+                        found = true
+                    end
                 end
                 if p and not found then break end -- past the list
             end
@@ -115,7 +150,7 @@ local function Index()
                         local name = GetItemNameByID(id)
                         if not issecretvalue(name) and type(name) == "string" and name ~= "" then
                             indexed[id] = true
-                            index[name:lower()] = id
+                            index[Key(name)] = id
                         else
                             -- Not loaded yet: asked for, and looked up again next hover.
                             pending = true
