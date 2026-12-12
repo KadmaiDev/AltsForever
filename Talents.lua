@@ -632,37 +632,43 @@ local function Ago(seconds)
     return ns.FormatAgo(seconds)
 end
 
--- c.respecs[kind] = "count,copper,last,quote,quoteAt": resets paid, the copper paid for
--- them, when the last was paid, the trainer's latest price and when it was asked (0 = never).
--- Returns a fresh table (not a hot path), or nil if none.
+-- c.respecs[kind] = "count,copper,last,quote,quoteAt,paid": resets paid, the copper paid for
+-- them, when the last was paid, the trainer's latest price, when it was asked (0 = never), and
+-- 1 if that price is the one paid last, 0 if it's newer (a flag, not the times, which are whole
+-- seconds: a price asked in the second of a reset is still newer; Codex review 2026-12-12).
+-- Without the flag (dev builds before it) it's worked out from the times. Returns a fresh table
+-- (not a hot path), or nil if none.
 function ns.RespecRecord(c, kind)
     local s = c.respecs and c.respecs[kind]
     if type(s) ~= "string" then return nil end
-    local n, copper, last, quote, quoteAt = s:match("^(%d+),(%d+),(%d+),(%d+),(%d+)$")
+    local n, copper, last, quote, quoteAt, paid = s:match("^(%d+),(%d+),(%d+),(%d+),(%d+),?([01]?)$")
     if not n then return nil end
-    return { count = tonumber(n), copper = tonumber(copper), last = tonumber(last),
-        quote = tonumber(quote), quoteAt = tonumber(quoteAt) }
+    last, quoteAt = tonumber(last), tonumber(quoteAt)
+    if paid == "" then paid = last > 0 and last >= quoteAt else paid = paid == "1" end
+    return { count = tonumber(n), copper = tonumber(copper), last = last,
+        quote = tonumber(quote), quoteAt = quoteAt, paid = paid }
 end
 
 local function StoreRespec(c, kind, r)
     c.respecs = c.respecs or {}
-    c.respecs[kind] = ("%d,%d,%d,%d,%d"):format(r.count, r.copper, r.last, r.quote, r.quoteAt)
+    c.respecs[kind] = ("%d,%d,%d,%d,%d,%d"):format(r.count, r.copper, r.last, r.quote, r.quoteAt,
+        r.paid and 1 or 0)
 end
 
-local function NoRespecs() return { count = 0, copper = 0, last = 0, quote = 0, quoteAt = 0 } end
+local function NoRespecs() return { count = 0, copper = 0, last = 0, quote = 0, quoteAt = 0, paid = false } end
 
 -- The trainer offered a reset at this price.
 function ns.RespecQuoted(c, kind, cost, now)
     local r = ns.RespecRecord(c, kind) or NoRespecs()
-    r.quote, r.quoteAt = cost, now
+    r.quote, r.quoteAt, r.paid = cost, now, false
     StoreRespec(c, kind, r)
 end
 
--- A reset was paid for: it is also the latest price, asked no later than now.
+-- A reset was paid for: its price is the latest one, and the one paid.
 function ns.RespecPaid(c, kind, cost, now)
     local r = ns.RespecRecord(c, kind) or NoRespecs()
     r.count, r.copper, r.last = r.count + 1, r.copper + cost, now
-    if r.quote ~= cost or r.quoteAt == 0 or r.quoteAt > now then r.quote, r.quoteAt = cost, now end
+    r.quote, r.quoteAt, r.paid = cost, now, true
     StoreRespec(c, kind, r)
 end
 
@@ -680,7 +686,7 @@ function ns.RespecPrice(c, kind, now)
     local r = ns.RespecRecord(c, kind)
     if not r or (r.quoteAt == 0 and r.last == 0) then return nil end
     local steps = STEPS[kind]
-    local paidLast = r.last > 0 and r.last >= r.quoteAt
+    local paidLast = r.paid
     local step = steps and StepOf(steps, r.quote)
     if not step then
         if paidLast then return nil end
@@ -759,13 +765,20 @@ local function WatchRespecs(char)
             p.money, p.by = money, GetTime() + 30
         end)
     end
+    -- The reset is the next change to the gold, by exactly its price, within 30 s. Any other
+    -- change, or an error message from the game, ends the attempt, so a refused reset followed
+    -- by spending isn't taken for it (Codex review 2026-12-12); gold coming in between would
+    -- miss a real one, which is the safer mistake.
+    ns.On("UI_ERROR_MESSAGE", function()
+        if pending and pending.money then pending = nil end
+    end)
     ns.On("PLAYER_MONEY", function()
         local p = pending
         if not (p and p.money) then return end
-        if GetTime() > p.by then pending = nil return end
-        local money = GetMoney()
-        if issecretvalue(money) or money > p.money - p.cost then return end
         pending = nil
+        if GetTime() > p.by then return end
+        local money = GetMoney()
+        if issecretvalue(money) or money ~= p.money - p.cost then return end
         ns.RespecPaid(char, p.kind, p.cost, time())
         RespecChanged()
     end)

@@ -51,7 +51,7 @@ test("respecs: the trainer's price is kept, and a reset counts once its gold has
     r = ns.RespecRecord(c, "talents")
     eq(r.count, 2); eq(r.copper, 150000)
     eq(ns.RespecRecord(c, "legacy"), nil, "Legacy untouched")
-    eq(c.respecs.talents, "2,150000," .. RS_NOW .. ",100000," .. RS_NOW, "stored as one short string")
+    eq(c.respecs.talents, "2,150000," .. RS_NOW .. ",100000," .. RS_NOW .. ",1", "stored as one short string")
 end)
 
 test("respecs: a cancelled or refused reset isn't counted, nor is gold spent later", function()
@@ -72,6 +72,21 @@ test("respecs: a cancelled or refused reset isn't counted, nor is gold spent lat
     wow.money = wow.money - 50000
     wow.fire("PLAYER_MONEY")
     eq(ns.RespecRecord(c, "talents").count, 0, "too late to be the reset")
+    -- Refused, then gold spent inside the 30 s: more than the price, or after an error message.
+    wow.fire("CONFIRM_TALENT_WIPE", 50000, 1)
+    ConfirmTalentWipe()
+    wow.money = wow.money - 60000
+    wow.fire("PLAYER_MONEY")
+    eq(ns.RespecRecord(c, "talents").count, 0, "not the price: not the reset")
+    wow.money = wow.money - 50000
+    wow.fire("PLAYER_MONEY")
+    eq(ns.RespecRecord(c, "talents").count, 0, "only the next change to the gold counts")
+    wow.fire("CONFIRM_TALENT_WIPE", 50000, 1)
+    ConfirmTalentWipe()
+    wow.fire("UI_ERROR_MESSAGE", 1, "You can't do that")
+    wow.money = wow.money - 50000
+    wow.fire("PLAYER_MONEY")
+    eq(ns.RespecRecord(c, "talents").count, 0, "the game said no")
     -- An accept with no offer seen does nothing.
     ConfirmTalentWipe()
     wow.money = wow.money - 50000
@@ -123,6 +138,29 @@ test("respecs: Legacy's price steps up with each reset and down a step every 7 d
     ns.RespecPaid(other, "legacy", 123456, RS_NOW)
     eq(ns.RespecPrice(other, "legacy", RS_NOW), nil)
     eq(rsText(ns, {}), "", "none known: nothing said")
+end)
+
+test("respecs: a price asked in the same second as a reset is the newer one", function()
+    local ns = rsLogin()
+    local c = {}
+    ns.RespecPaid(c, "talents", 50000, RS_NOW)
+    ns.RespecQuoted(c, "talents", 100000, RS_NOW)
+    local price, worked = ns.RespecPrice(c, "talents", RS_NOW)
+    eq(price, 100000, "the trainer's next price, not a step past it"); eq(worked, false)
+    -- Offered and paid in one second: the reset is the newer.
+    local d = {}
+    ns.RespecQuoted(d, "talents", 100000, RS_NOW)
+    ns.RespecPaid(d, "talents", 100000, RS_NOW)
+    price, worked = ns.RespecPrice(d, "talents", RS_NOW)
+    eq(price, 150000); eq(worked, true)
+    -- A record from before the flag is read from its times.
+    local old = { respecs = { talents = "1,50000," .. RS_NOW .. ",50000," .. RS_NOW } }
+    eq(ns.RespecRecord(old, "talents").paid, true)
+    eq(ns.RespecPrice(old, "talents", RS_NOW), 100000)
+    old.respecs.talents = "1,50000," .. RS_NOW .. ",100000," .. (RS_NOW + 5)
+    eq(ns.RespecRecord(old, "talents").paid, false)
+    eq(ns.RespecPrice(old, "talents", RS_NOW + 5), 100000)
+    eq(ns.RespecRecord({ respecs = { talents = "1,50000,0,50000,0,2" } }, "talents"), nil, "a flag of 0 or 1 only")
 end)
 
 test("respecs: class talents climb 1g, 5g, 10g, then 5g a time to 50g, a step down every 7 days", function()
