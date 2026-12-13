@@ -671,3 +671,5 @@ L["Fix: Waylaid Crate materials show on French and other clients not in English.
 L["Lights up the items whose name has every word you type. The button after it searches all your characters."] = "Resalta los objetos cuyo nombre contiene todas las palabras que escribes. El botón de al lado busca en todos tus personajes."
 L["Take some..."] = "Coger algunos..."
 L["Right-click to take all of it at once."] = "Clic derecho para cogerlo todo de una vez."
+L["Filter your bags: type in the bags window's new box to light up every matching item. The search button moved to the end of that row and takes your text with it."] = "Filtra tus bolsas: escribe en el nuevo cuadro de la ventana de bolsas para resaltar cada objeto que coincida. El botón de búsqueda pasó al final de esa fila y se lleva tu texto."
+L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "En un buzón, haz clic derecho en un objeto de tu vista de correo para cogerlo todo de una vez, o una parte."

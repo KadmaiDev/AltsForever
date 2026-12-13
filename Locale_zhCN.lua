@@ -671,3 +671,5 @@ L["Fix: Waylaid Crate materials show on French and other clients not in English.
 L["Lights up the items whose name has every word you type. The button after it searches all your characters."] = "高亮名称包含你输入的每个词的物品。旁边的按钮会搜索你的所有角色。"
 L["Take some..."] = "拿取部分..."
 L["Right-click to take all of it at once."] = "右键点击一次拿取全部。"
+L["Filter your bags: type in the bags window's new box to light up every matching item. The search button moved to the end of that row and takes your text with it."] = "筛选背包：在背包窗口的新输入框中输入，即可高亮所有匹配的物品。搜索按钮移到了这一行的末尾，并会带上你输入的文字。"
+L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "在邮箱处，右键点击邮件视图中的物品，可一次拿取全部或拿取部分。"
