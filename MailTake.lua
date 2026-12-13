@@ -133,6 +133,8 @@ local function Stop(text)
     job, waiting, lastLeft, lastHave = nil, false, nil, nil
     tick = tick + 1
     status = text
+    -- Take all from the bags window's right-click menu: no list showing to say how it went.
+    if text and not (win and win:IsShown()) then ns.Print(text) end
     Refresh()
 end
 

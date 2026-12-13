@@ -669,3 +669,5 @@ L["Respec costs: after a class trainer offers a reset, the overview and the Tale
 L["Resets you pay for are counted, with the gold they cost."] = "Les réinitialisations payées sont comptées, avec l'or qu'elles ont coûté."
 L["Fix: Waylaid Crate materials show on French and other clients not in English."] = "Correction : les composants des caisses égarées s'affichent sur les clients français et ceux dans d'autres langues que l'anglais."
 L["Lights up the items whose name has every word you type. The button after it searches all your characters."] = "Met en évidence les objets dont le nom contient chaque mot saisi. Le bouton suivant cherche sur tous vos personnages."
+L["Take some..."] = "En prendre une partie..."
+L["Right-click to take all of it at once."] = "Clic droit pour tout prendre d'un coup."

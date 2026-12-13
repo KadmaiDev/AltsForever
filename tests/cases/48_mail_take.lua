@@ -336,3 +336,44 @@ test("one stack clicked with no answer from the inbox: Take all comes back after
     eq(f.all:IsEnabled(), true, "no longer waiting")
     eq(select(2, ns.MailTaking()), false)
 end)
+
+test("right-click an item in your Mail view: Take some opens the list, Take all takes every stack at once", function()
+    local ns = mtStart()
+    wow.inbox[5] = { { 4306, 2 }, sender = "Trader 5", days = 15 }
+    wow.openMailbox()
+    ns.ShowBags(nil, "mail")
+    local b = mtSlot(CLAM)
+    b.scripts.OnEnter(b)
+    assert(textOf(GameTooltip.lines):find("Right-click to take all of it at once.", 1, true), textOf(GameTooltip.lines))
+    b.scripts.OnClick(b, "RightButton")
+    local some, all = wow.menuItem("Take some..."), wow.menuItem("Take all (15)")
+    eq(some ~= nil and all ~= nil, true)
+    eq(some.enabled ~= false and all.enabled ~= false, true, "several stacks: both")
+    -- Take some: the list, as a click.
+    some.fn()
+    eq(AltsForeverMailTakeFrame:IsShown(), true)
+    eq(AltsForeverMailTakeFrame.id, CLAM)
+    AltsForeverMailTakeFrame:Hide()
+    -- Take all: straight away, no list; how it went said in chat.
+    b.scripts.OnClick(b, "RightButton")
+    wow.menuItem("Take all (15)").fn()
+    eq(AltsForeverMailTakeFrame:IsShown(), false)
+    eq(table.concat(wow.takes, " "), "2:3")
+    b.scripts.OnClick(b, "RightButton")
+    eq(wow.menu.items[2].text:find("Take all", 1, true), 1)
+    eq(wow.menu.items[2].enabled, false, "not while taking")
+    for _ = 1, 3 do wow.deliverMail(); mtRun(1) end
+    eq(#wow.takes, 3)
+    assert(wow.printed[#wow.printed]:find("Took 15.", 1, true), wow.printed[#wow.printed])
+    -- One stack only: nothing to choose, so Take some is greyed.
+    local silk = mtSlot(4306)
+    silk.scripts.OnClick(silk, "RightButton")
+    eq(wow.menuItem("Take some...").enabled, false)
+    eq(wow.menuItem("Take all (2)").enabled ~= false, true)
+    -- Not at the mailbox, or someone else's mail: no menu.
+    wow.menu = nil
+    wow.closeMailbox()
+    silk = mtSlot(4306)
+    if silk then silk.scripts.OnClick(silk, "RightButton") end
+    eq(wow.menu, nil)
+end)

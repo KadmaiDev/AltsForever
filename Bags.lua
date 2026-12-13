@@ -423,11 +423,33 @@ local function SlotEnter(b)
     -- Its own link when it has a bonus or enchant ("of Intellect"); the item ID alone
     -- would show the plain item.
     if b.link then GameTooltip:SetHyperlink(b.link) else GameTooltip:SetItemByID(b.id) end
-    if Takeable(b) then GameTooltip:AddLine(L["Click to find it in your mail and take it."], 0.6, 0.8, 1) end
+    if Takeable(b) then
+        GameTooltip:AddLine(L["Click to find it in your mail and take it."], 0.6, 0.8, 1)
+        GameTooltip:AddLine(L["Right-click to take all of it at once."], 0.6, 0.8, 1)
+    end
     GameTooltip:Show()
 end
 
-local function SlotClick(b)
+-- Right-click at the mailbox (owner, 2026-12-13): Take some opens the list (as a click
+-- does), greyed when there's only the one stack; Take all takes every stack straight away.
+local takeList = {}
+local function TakeMenu(b)
+    local id = b.id
+    ns.OpenMenu(b, function(_, root)
+        local list, left = ns.MailStacks(id, takeList)
+        local job, waiting = ns.MailTaking()
+        local some = root:CreateButton(L["Take some..."], function() ns.ShowMailTake(id) end)
+        if #list <= 1 then some:SetEnabled(false) end
+        local all = root:CreateButton(L["Take all (%d)"]:format(left), function() ns.TakeAllFromMail(id) end)
+        if left == 0 or job or waiting then all:SetEnabled(false) end
+    end)
+end
+
+local function SlotClick(b, button)
+    if button == "RightButton" then
+        if Takeable(b) then TakeMenu(b) end
+        return
+    end
     if Takeable(b) and not IsModifiedClick() then return ns.ShowMailTake(b.id) end
     -- Shift-click links the item in chat, like the game's own bags.
     if not (b.id and IsModifiedClick()) then return end
@@ -453,6 +475,7 @@ local function Slot(i)
     hl:SetColorTexture(1, 1, 1, 0.15)
     b:SetScript("OnEnter", SlotEnter)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", SlotClick)
     ns.SkinItemSlot(b)
     slots[i] = b

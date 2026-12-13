@@ -669,3 +669,5 @@ L["Respec costs: after a class trainer offers a reset, the overview and the Tale
 L["Resets you pay for are counted, with the gold they cost."] = "你付費的重置會被記錄，並記下花費的金幣。"
 L["Fix: Waylaid Crate materials show on French and other clients not in English."] = "修正：法語及其他非英語用戶端上會顯示失落的箱子的材料。"
 L["Lights up the items whose name has every word you type. The button after it searches all your characters."] = "高亮名稱包含你輸入的每個詞的物品。旁邊的按鈕會搜尋你的所有角色。"
+L["Take some..."] = "拿取部分..."
+L["Right-click to take all of it at once."] = "右鍵點擊一次拿取全部。"
