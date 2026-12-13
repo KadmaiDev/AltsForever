@@ -478,13 +478,15 @@ test("the bags window resizes: width sets the columns, height how tall before it
     eq(f:GetHeight(), 300, "the height follows the drag")
     f.grip.scripts.OnMouseUp(f.grip)
     eq(AltsForeverDB.bagsCols, 10)
-    eq(AltsForeverDB.bagsHeight, 300 - 60 - 34)
+    -- At 10 columns the filter box has a row of its own under the top row (28 more).
+    eq(AltsForeverDB.bagsHeight, 300 - 88 - 34)
     eq(f:GetWidth(), 12 * 2 + 10 * 39 - 3, "snapped to whole slots")
-    eq(f:GetHeight(), 60 + 3 * 39 + 34, "20 slots fit: the window shrinks to them (never below 3 rows)")
+    eq(f:GetHeight(), 88 + 3 * 39 + 34, "20 slots fit: the window shrinks to them (never below 3 rows)")
+    eq(f.holder.point[5], -88, "the slots under the box's row")
     -- The bank is taller than the chosen height: it scrolls at that height.
     wow.fire("BANKFRAME_OPENED")
     ns.ShowBags(nil, "bank")
-    eq(f.holder:GetHeight(), 300 - 60 - 34)
+    eq(f.holder:GetHeight(), 300 - 88 - 34)
     -- Remembered after a reload.
     local saved = AltsForeverDB
     ns = wow.load(FILES)
@@ -697,6 +699,9 @@ test("with an item lit, Bags, Bank and Mail say how many the shown character has
     } })
     ns.ShowBags("Tarn Moon", "bags")
     local f = AltsForeverBagsFrame
+    -- Where the filter box's left edge is anchored (the fake keeps only the last point).
+    local anchors = {}
+    f.filter.SetPoint = function(self, p, rel, ...) anchors[p] = rel; self.point = { p, rel, ... } end
     -- Text widths as the columns tests' fake font: 6 per character.
     for _, v in ipairs({ "bags", "bank", "mail" }) do
         local b = f[v]
@@ -712,7 +717,17 @@ test("with an item lit, Bags, Bank and Mail say how many the shown character has
     ns.ShowBags("Tarn Moon", "bags", 4306)
     eq(texts(), "Bags (12) | Bank (40) | Mail (3)")
     eq(f.bags.width, 9 * 6 + 20, "sized to its text")
-    eq(f.split.label.shown, true, "room for 'By bag' at 14 columns")
+    -- 14 columns: the filter box and search button end the row (10 + 80 + 6 + 22 at least).
+    eq(anchors.LEFT, f.split, "the box in the row")
+    eq(f.split.label.shown, false, "with the numbers and the box, 'By bag' gives up its words")
+    local function inRow()
+        return f.who.width + 4 + f.bags.width + 4 + f.bank.width + 4 + f.mail.width + 4 + 24 + 118
+    end
+    assert(inRow() <= f:GetWidth() - 24, "fits: " .. inRow())
+    f.clear.scripts.OnClick(f.clear)
+    eq(f.split.label.shown, true, "nothing lit: room for 'By bag' and the box")
+    eq(anchors.LEFT, f.split.label, "the box after the words")
+    ns.ShowBags("Tarn Moon", "bags", 4306)
     -- Another character: their numbers; a place without it has none.
     ns.char.bags[4306] = nil
     ns.ShowBags(ns.charKey, "bags", 4306)
@@ -798,4 +813,120 @@ test("the footer fits the narrowest window: the time line shortens to the time, 
     eq(f.clear.text.width, 0, "wider: the whole name")
     eq(f.clear.width, textWidth(f.clear.text.text) + 20)
     wow.now = nil
+end)
+
+-- Types into the bags window's filter box, as the player would.
+local function filterType(text)
+    local box = AltsForeverBagsFrame.filter
+    box:SetText(text)
+    box.scripts.OnTextChanged(box, true)
+end
+
+test("the filter box lights what matches in the bags window; the search button after it takes the text along", function()
+    local ns = wow.load(FILES)
+    wow.ns = ns
+    wow.item(2589, "Linen Cloth", {})
+    wow.item(2996, "Bolt of Linen Cloth", {})
+    wow.item(4306, "Silk Cloth", {})
+    wow.item(2770, "Copper Ore", {})
+    wow.login({ v = 2, chars = {
+        ["Aldric"] = alt("Aldric", "MAGE", { realm = "Realm", bags = {} }),
+        ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { realm = "Realm", bags = { [2589] = 5, [2770] = 3 }, bank = { [2996] = 2 } }),
+        ["Bram"] = alt("Bram", "PRIEST", { realm = "Realm", bags = { [2589] = 20 }, mail = { [4306] = 2 } }),
+        ["Far Away"] = alt("Far Away", "WARRIOR", { realm = "Elsewhere", bags = { [4306] = 9 } }),
+    } })
+    -- Aldric is the one logged in (the fake's player): the scan empties his saved bags.
+    ns.ShowBags("Tarn Moon", "bags")
+    local f = AltsForeverBagsFrame
+    eq(f.filter ~= nil and f.searchButton == f.find, true)
+    eq(f.find.point[1], "TOPRIGHT", "the search button ends the top row")
+    eq(ns.BagsLighting(), false)
+    -- Every word, any order, any case: Linen Cloth and Bolt of Linen Cloth, not Silk.
+    filterType("CLOTH linen")
+    local _, view, set, text = ns.BagsState()
+    eq(view, "bags", "stays on what you're looking at")
+    eq(set[2589] and set[2996] and not set[4306] and not set[2770], true)
+    eq(text, "CLOTH linen", "the footer says it as typed")
+    eq(f.bank.text, "Bank (2)", "the other views count theirs")
+    -- The arrows go to other characters with some (Bram has linen).
+    eq(f.next:IsShown(), true)
+    -- Another character from the menu keeps it.
+    ns.BagsStep(1)
+    eq(ns.BagsShownKey() ~= nil, true)
+    eq(select(3, ns.BagsState()) == set, true, "still lit on the next character")
+    -- A character of another ruleset shown: their items are matched too.
+    ns.ShowBags("Far Away", "bags")
+    eq(f.filter.text, "", "opening another character from outside empties the box")
+    filterType("silk")
+    eq(select(3, ns.BagsState())[4306], true)
+    -- Emptying the box puts every slot back.
+    filterType("")
+    eq(ns.BagsLighting(), false)
+    -- Escape: empties, then lets go.
+    filterType("ore")
+    eq(select(3, ns.BagsState())[2770], true)
+    f.filter.scripts.OnEscapePressed(f.filter)
+    eq(f.filter.text, "")
+    eq(ns.BagsLighting(), false, "Escape emptied it")
+    -- The "Showing" line's cross empties the box too.
+    filterType("ore")
+    f.clear.scripts.OnClick(f.clear)
+    eq(f.filter.text, "")
+    eq(ns.BagsLighting(), false)
+    -- The search button takes the text to the search window, which looks everywhere.
+    ns.ShowBags("Tarn Moon", "bags")
+    filterType("linen")
+    f.searchButton.scripts.OnClick(f.searchButton)
+    eq(AltsForeverSearchFrame:IsShown(), true)
+    eq(AltsForeverSearchBox.text, "linen", "the search starts from it")
+    eq(f.filter.text, "", "and the box lets go")
+    AltsForeverSearchFrame:Hide()
+    -- Empty box: the button just opens the search.
+    f.searchButton.scripts.OnClick(f.searchButton)
+    eq(AltsForeverSearchFrame:IsShown(), true)
+    AltsForeverSearchFrame:Hide()
+    -- Closing the window empties it.
+    filterType("ore")
+    f:Hide()
+    eq(f.filter.text, "")
+end)
+
+test("the filter box: names still loading are matched once they arrive; a bag scan is matched too", function()
+    local ns = wow.load(FILES)
+    wow.ns = ns
+    wow.item(2589, "Linen Cloth", {})
+    wow.login({ v = 2, chars = {
+        ["Aldric"] = alt("Aldric", "MAGE", { realm = "Realm", bags = {} }),
+        ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { realm = "Realm", bags = { [2589] = 5, [4306] = 3 } }),
+    } })
+    ns.ShowBags("Tarn Moon", "bags")
+    filterType("cloth")
+    eq(select(3, ns.BagsState())[4306], nil, "Silk Cloth not loaded yet")
+    eq(select(3, ns.BagsState())[2589], true)
+    local queued = #wow.timers
+    filterType("cloth ")
+    eq(#wow.timers, queued, "trimmed, the same search: not matched again")
+    wow.itemNames[4306] = "Silk Cloth"
+    runTimers()
+    eq(select(3, ns.BagsState())[4306], true, "matched a second later")
+    -- Your own bags scanned while it lights: new items are matched too.
+    wow.item(2770, "Copper Ore", {})
+    ns.ShowBags("Aldric", "bags")
+    filterType("ore")
+    eq(select(3, ns.BagsState())[2770], nil, "nobody has ore yet")
+    wow.setBag(0, 20, { [1] = { 2770, 4 } })
+    wow.fire("BAG_UPDATE", 0)
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(ns.char.bags[2770], 4)
+    eq(select(3, ns.BagsState())[2770], true, "lit after the scan")
+    -- The same with another character shown: your scan still adds the match.
+    wow.item(2771, "Tin Ore", {})
+    ns.ShowBags("Tarn Moon", "bags")
+    filterType("tin")
+    eq(select(3, ns.BagsState())[2771], nil)
+    wow.setBag(0, 20, { [1] = { 2770, 4 }, [2] = { 2771, 2 } })
+    wow.fire("BAG_UPDATE", 0)
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(select(3, ns.BagsState())[2771], true, "lit while Tarn is shown")
+    eq(AltsForeverBagsFrame.filter.text, "tin")
 end)
