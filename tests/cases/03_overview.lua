@@ -459,7 +459,7 @@ test("our windows use the game's current frame, with a close button, an inset an
     -- Every other window is made the same way.
     ns.ShowBags(ns.charKey, "bags")
     eq(AltsForeverBagsFrame.template, "DefaultPanelTemplate")
-    assert(AltsForeverBagsFrame.searchButton.level > 500, "the bags window's search button")
+    eq(AltsForeverBagsFrame.searchButton.point[1], "TOPRIGHT", "the bags window's search button ends its top row")
     for _, name in ipairs({ "Export", "Search", "Sync", "Lockouts", "Reputation" }) do
         ns["Toggle" .. name]()
         local frame = _G["AltsForever" .. (name == "Reputation" and "Rep" or name) .. "Frame"]

@@ -25,6 +25,12 @@ local DEFAULT_COLS, MIN_COLS, MAX_COLS = 14, 8, 30
 local cols = DEFAULT_COLS
 local TOP, BOTTOM, HEADER, SECTION_GAP = 60, 34, 20, 8
 local NOTE = 30 -- the Mail view's note above its slots (two lines of small text)
+-- The filter box and the "Search your characters" button end the top row (owner,
+-- 2026-12-13); a window too narrow for them in this language gets them on a row of their
+-- own under it.
+local ROW2, BOX_MIN, BOX_GAP, FIND = 28, 80, 10, 22
+local twoRows = false
+local function Top() return twoRows and TOP + ROW2 or TOP end
 local VIEWS = { "bags", "bank", "mail" }
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 local BORDER = "Interface\\Common\\WhiteIconFrame"
@@ -630,17 +636,42 @@ local function ViewButtons(c, counts)
     return need + 4 + TICK
 end
 
+-- The filter box and the search button: at the end of the top row, or on their own row
+-- under it; the slots under whichever.
+local function PlaceFind(words)
+    local f = frame
+    local y = twoRows and -30 - ROW2 or -30
+    f.find:ClearAllPoints()
+    f.find:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
+    f.filter:ClearAllPoints()
+    if twoRows then
+        f.filter:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 6, y - 1)
+    else
+        f.filter:SetPoint("LEFT", words and f.split.label or f.split, "RIGHT", BOX_GAP + 6, 0)
+    end
+    f.filter:SetPoint("RIGHT", f.find, "LEFT", -6, 0)
+    f.holder:ClearAllPoints()
+    f.holder:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -Top())
+    f.holder:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -Top())
+end
+
 local function Tabs(c)
     local room = WidthFor(cols) - PAD * 2
+    local label = frame.split.label
+    local wordsWidth = TICK_GAP + TextWidth(label, 40)
+    local find = BOX_GAP + BOX_MIN + 6 + FIND
+    -- Decided without the counts, so lighting something never moves the box.
+    twoRows = WHO_WIDTH + ViewButtons(c, false) + wordsWidth + find > room
+    if not twoRows then room = room - find end
     local need = ViewButtons(c, true)
     if WHO_MIN + need > room then need = ViewButtons(c, false) end
-    local label = frame.split.label
-    local words = WHO_WIDTH + need + TICK_GAP + TextWidth(label, 40) <= room
+    local words = WHO_WIDTH + need + wordsWidth <= room
     label:SetShown(words)
     local whoWidth = words and WHO_WIDTH or max(WHO_MIN, min(WHO_WIDTH, room - need))
     frame.who:SetWidth(whoWidth)
     local fs = frame.who.GetFontString and frame.who:GetFontString()
     if fs and fs.SetWidth then fs:SetWidth(whoWidth - 16) end
+    PlaceFind(words)
 end
 
 -- The footer must fit the window at its narrowest too: the free slots or the lit item on
@@ -681,7 +712,7 @@ end
 local function MaxView()
     if ns.db.bagsHeight then return max(ns.db.bagsHeight, MIN_VIEW) end
     local h = UIParent and UIParent:GetHeight() / ns.WindowScale() or 0
-    return max(h > 0 and floor(h * 0.7) - TOP - BOTTOM or 560, MIN_VIEW)
+    return max(h > 0 and floor(h * 0.7) - Top() - BOTTOM or 560, MIN_VIEW)
 end
 
 -- The slot area's height for a character's bags or bank (fills the shared lists, so only
@@ -707,14 +738,14 @@ local steady, searchDocked
 Place = function()
     -- While the player drags the grip, the window keeps the height they're dragging to.
     local want = max(contentHeight, steady or 0)
-    local visible = sizing and max(frame:GetHeight() - TOP - BOTTOM, MIN_VIEW) or max(min(want, MaxView()), MIN_VIEW)
+    local visible = sizing and max(frame:GetHeight() - Top() - BOTTOM, MIN_VIEW) or max(min(want, MaxView()), MIN_VIEW)
     scroll = max(0, min(scroll, contentHeight - visible))
     frame.content:ClearAllPoints()
     frame.content:SetPoint("TOPLEFT", frame.holder, "TOPLEFT", 0, scroll)
     frame.content:SetPoint("TOPRIGHT", frame.holder, "TOPRIGHT", 0, scroll)
     frame.content:SetHeight(max(contentHeight, 1))
     frame.holder:SetHeight(visible)
-    if not sizing then frame:SetHeight(TOP + visible + BOTTOM) end
+    if not sizing then frame:SetHeight(Top() + visible + BOTTOM) end
 end
 
 function Fill()
@@ -849,6 +880,104 @@ function Fill()
     if ns.MarkMail then ns.MarkMail() end -- the lit item's mails glow in the open inbox
 end
 
+---------------------------------------------------------------------------
+-- The filter box (owner, 2026-12-13): lights the items whose name has every word typed, as
+-- the search's "every match" does, in what the window shows; the view buttons count them
+-- in the other views and the arrows step to other characters with some. The button after
+-- it opens the search, which looks at every character and at what they can craft.
+local filterText, filterShown, filterSet = "", "", nil
+local filterTick, filterTries = 0, 0
+local MAX_FILTER_TRIES = 5
+
+-- Every item a character has (bags, bank, mail) whose name has all `words`: the characters
+-- tooltips show, and the one shown whoever they are. Also whether some names aren't
+-- loaded yet (asked for).
+local function Matching(words)
+    local set, seen, missing = {}, {}, false
+    for key, c in pairs(ns.db.chars) do
+        if key == shownKey or not ns.Hidden(c) then
+            for _, v in ipairs(VIEWS) do
+                local t = c[v]
+                if t then
+                    for id in pairs(t) do
+                        if not seen[id] then
+                            seen[id] = true
+                            local name = C_Item.GetItemNameByID(id)
+                            if type(name) ~= "string" or issecretvalue(name) then
+                                missing = true
+                                if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+                            else
+                                local low, all = name:lower(), true
+                                for i = 1, #words do
+                                    if not low:find(words[i], 1, true) then
+                                        all = false
+                                        break
+                                    end
+                                end
+                                if all then set[id] = true end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return set, missing
+end
+
+-- Lights what the box matches; again a second later while names are still loading.
+local function Relight(first)
+    local words = {}
+    for w in filterText:gmatch("%S+") do words[#words + 1] = w end
+    local set, missing = Matching(words)
+    filterSet = set
+    lit, litSet, litText = nil, set, filterShown
+    if first then scroll = 0 end
+    Fill()
+    if first then ScrollToLit() end
+    if missing and C_Timer and filterTries < MAX_FILTER_TRIES then
+        filterTries = filterTries + 1
+        local tick = filterTick
+        C_Timer.After(1, function()
+            if tick == filterTick and filterSet and litSet == filterSet and frame:IsShown() then Relight(false) end
+        end)
+    end
+end
+
+-- What the box says, trimmed ("" if it can't be read).
+local function BoxText()
+    local t = frame.filter:GetText()
+    if type(t) ~= "string" or issecretvalue(t) then return "" end
+    return t:match("^%s*(.-)%s*$")
+end
+
+local function FilterChanged()
+    local shown = BoxText()
+    local text = shown:lower()
+    if text == filterText then return end
+    filterText, filterShown = text, shown
+    filterTick, filterTries = filterTick + 1, 0
+    if text == "" then
+        if filterSet and litSet == filterSet then lit, litSet, litText = nil, nil, nil end
+        filterSet = nil
+        Fill()
+        return
+    end
+    Relight(true)
+end
+
+-- Something else lights or clears the window (the search, the "Showing" line, closing it):
+-- the box lets go and empties. The caller fills the window.
+local function DropFilter()
+    filterTick = filterTick + 1
+    if filterSet and litSet == filterSet then lit, litSet, litText = nil, nil, nil end
+    filterText, filterShown, filterSet = "", "", nil
+    local box = frame and frame.filter
+    if not box then return end
+    if BoxText() ~= "" then box:SetText("") end
+    box:ClearFocus()
+end
+
 -- Every character, in the overview's order and, as there, headed by ruleset and faction
 -- when you have more than one group.
 local function PickCharacter(owner)
@@ -955,6 +1084,55 @@ local function CreateWindow()
     ns.SkinText(split.label)
     f.split = split
 
+    -- Search your characters: the row's last button (Tabs places it and the box).
+    local search = CreateFrame("Button", nil, f)
+    search:SetSize(FIND, FIND)
+    search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -30)
+    search:SetNormalTexture("Interface\\Icons\\INV_Misc_Spyglass_02")
+    search:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    search:SetScript("OnClick", function()
+        -- What's in the box goes with it, to look for on every character.
+        local text = BoxText()
+        if text == "" then return ns.ToggleSearch() end
+        DropFilter()
+        Fill()
+        ns.ToggleSearch(text)
+    end)
+    search:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(L["Search your characters"])
+        GameTooltip:AddLine(L["Find an item on any character, or who can craft it. Same as /afs."], 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    search:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.searchButton = search
+    f.find = search
+
+    -- The filter box: lights what matches here.
+    local okBox, box = pcall(CreateFrame, "EditBox", "AltsForeverBagsFilter", f, "SearchBoxTemplate")
+    if not okBox then box = CreateFrame("EditBox", "AltsForeverBagsFilter", f, "InputBoxTemplate") end
+    box:SetHeight(20)
+    box:SetPoint("LEFT", split.label, "RIGHT", BOX_GAP + 6, 0)
+    box:SetPoint("RIGHT", search, "LEFT", -6, 0)
+    box:SetAutoFocus(false)
+    -- Any change, typed or not: the template's clear button sets the text from code.
+    box:HookScript("OnTextChanged", FilterChanged)
+    box:SetScript("OnEscapePressed", function(self)
+        if BoxText() == "" then return self:ClearFocus() end
+        self:SetText("")
+        FilterChanged()
+    end)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    box:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(FILTER or L["Filter"])
+        GameTooltip:AddLine(L["Lights up the items whose name has every word you type. The button after it searches all your characters."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    box:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    ns.SkinEditBox(box)
+    f.filter = box
+
     -- The slots scroll inside a clipped holder when they're taller than the screen allows.
     local holder = CreateFrame("Frame", nil, f)
     holder:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -TOP)
@@ -1000,6 +1178,7 @@ local function CreateWindow()
     clear.x:SetPoint("LEFT", clear.text, "RIGHT", 4, 0)
     clear.x:SetTexture("Interface\\Buttons\\UI-StopButton")
     clear:SetScript("OnClick", function()
+        DropFilter()
         lit, litSet, litText = nil, nil, nil
         Fill()
         if ns.SearchUnpick then ns.SearchUnpick() end
@@ -1039,28 +1218,12 @@ local function CreateWindow()
     f.next = Arrow(1, "NextPage", L["Next character with it"])
     f.next:SetPoint("LEFT", f.stop, "RIGHT", 2, 0)
 
-    -- Search button in the title bar, left of the close button (as the overview's).
-    local search = CreateFrame("Button", nil, f)
-    search:SetSize(16, 16)
-    search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -28, -4)
-    ns.OverTitle(f, search)
-    search:SetNormalTexture("Interface\\Icons\\INV_Misc_Spyglass_02")
-    search:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    search:SetScript("OnClick", function() ns.ToggleSearch() end)
-    search:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(L["Search your characters"])
-        GameTooltip:AddLine(L["Find an item on any character, or who can craft it. Same as /afs."], 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    search:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    f.searchButton = search
 
     -- Resize grip: width sets the columns (snapped to whole slots when let go), height
     -- how tall the window gets before it scrolls. Both are remembered.
     f:SetResizable(true)
     if f.SetResizeBounds then
-        f:SetResizeBounds(WidthFor(MIN_COLS), TOP + MIN_VIEW + BOTTOM, WidthFor(MAX_COLS), 2000)
+        f:SetResizeBounds(WidthFor(MIN_COLS), TOP + ROW2 + MIN_VIEW + BOTTOM, WidthFor(MAX_COLS), 2000)
     end
     local grip = CreateFrame("Button", nil, f)
     grip:SetSize(16, 16)
@@ -1077,7 +1240,7 @@ local function CreateWindow()
         sizing = false
         cols = ColsFor(f:GetWidth())
         ns.db.bagsCols = cols ~= DEFAULT_COLS and cols or nil
-        ns.db.bagsHeight = max(floor(f:GetHeight() - TOP - BOTTOM), MIN_VIEW)
+        ns.db.bagsHeight = max(floor(f:GetHeight() - Top() - BOTTOM), MIN_VIEW)
         Fill()
     end)
     ns.GamepadIgnore(grip) -- mouse only
@@ -1107,6 +1270,7 @@ local function CreateWindow()
         if ns.MarkMail then ns.MarkMail() end -- filled before it showed: the inbox's glows now
     end)
     f:HookScript("OnHide", function()
+        DropFilter()
         lit, litSet, litText = nil, nil, nil
         steady = nil
         if ns.MarkMail then ns.MarkMail() end
@@ -1123,6 +1287,7 @@ function ns.ShowBags(key, which, highlight)
     key, which = key or ns.charKey, which or "bags"
     if not highlight and frame:IsShown() and shownKey == key and view == which then return frame:Hide() end
     if shownKey ~= key or view ~= which then scroll = 0 end
+    DropFilter()
     shownKey, view, lit, litSet, litText = key, which, highlight, nil, nil
     Fill()
     if highlight then ScrollToLit() end
@@ -1170,6 +1335,7 @@ function ns.BagsPreview(id)
     local has = (here or there) and true or false
     if lit == id and not litSet and (here or not has) then return has end
     if there then view = there end
+    DropFilter()
     lit, litSet, litText, scroll = id, nil, nil, 0
     Fill()
     ScrollToLit()
@@ -1182,6 +1348,7 @@ end
 function ns.BagsPreviewAll(set, text)
     local c = frame and frame:IsShown() and ns.db.chars[shownKey]
     if not c then return false end
+    DropFilter()
     lit, litSet, litText, scroll = nil, set, text, 0
     local v = ViewWithLit(c)
     if v then view = v end
@@ -1192,6 +1359,8 @@ end
 
 function ns.BagsRestore(oldLit, oldView, oldSet, oldText)
     if not (frame and frame:IsShown()) then return end
+    -- The box's own matches put back keep it; anything else empties it.
+    if not (oldSet and oldSet == filterSet and not oldLit) then DropFilter() end
     lit, view, scroll = oldLit, oldView or view, 0
     litSet = not oldLit and oldSet or nil
     litText = litSet and oldText or nil
@@ -1211,7 +1380,9 @@ end
 
 -- The scanner calls this after each bags or bank scan; money changes too.
 function ns.BagsWindowChanged()
-    if frame and frame:IsShown() and shownKey == ns.charKey then Fill() end
+    if not (frame and frame:IsShown() and shownKey == ns.charKey) then return end
+    if filterSet and litSet == filterSet then return Relight(false) end
+    Fill()
 end
 
 
