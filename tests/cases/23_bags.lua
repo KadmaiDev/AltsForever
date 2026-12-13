@@ -903,11 +903,10 @@ test("the filter box: names still loading are matched once they arrive; a bag sc
     filterType("cloth")
     eq(select(3, ns.BagsState())[4306], nil, "Silk Cloth not loaded yet")
     eq(select(3, ns.BagsState())[2589], true)
-    wow.itemNames[4306] = "Silk Cloth"
-    wow.timers = {}
+    local queued = #wow.timers
     filterType("cloth ")
-    eq(#wow.timers, 0, "trimmed, the same search: nothing new")
-    filterType("clot")
+    eq(#wow.timers, queued, "trimmed, the same search: not matched again")
+    wow.itemNames[4306] = "Silk Cloth"
     runTimers()
     eq(select(3, ns.BagsState())[4306], true, "matched a second later")
     -- Your own bags scanned while it lights: new items are matched too.
@@ -920,4 +919,14 @@ test("the filter box: names still loading are matched once they arrive; a bag sc
     wow.fire("BAG_UPDATE_DELAYED")
     eq(ns.char.bags[2770], 4)
     eq(select(3, ns.BagsState())[2770], true, "lit after the scan")
+    -- The same with another character shown: your scan still adds the match.
+    wow.item(2771, "Tin Ore", {})
+    ns.ShowBags("Tarn Moon", "bags")
+    filterType("tin")
+    eq(select(3, ns.BagsState())[2771], nil)
+    wow.setBag(0, 20, { [1] = { 2770, 4 }, [2] = { 2771, 2 } })
+    wow.fire("BAG_UPDATE", 0)
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(select(3, ns.BagsState())[2771], true, "lit while Tarn is shown")
+    eq(AltsForeverBagsFrame.filter.text, "tin")
 end)

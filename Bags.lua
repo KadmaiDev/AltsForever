@@ -1403,9 +1403,11 @@ end
 
 -- The scanner calls this after each bags or bank scan; money changes too.
 function ns.BagsWindowChanged()
-    if not (frame and frame:IsShown() and shownKey == ns.charKey) then return end
+    if not (frame and frame:IsShown()) then return end
+    -- The box matches every character's items: a scan of yours can add a match whoever is
+    -- shown (peer review 2026-12-13).
     if filterSet and litSet == filterSet then return Relight(false) end
-    Fill()
+    if shownKey == ns.charKey then Fill() end
 end
 
 

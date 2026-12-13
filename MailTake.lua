@@ -192,6 +192,9 @@ end
 function ns.TakeAllFromMail(id)
     if not Open() then if win then win:Hide() end return end
     if waiting then return end
+    -- Started from the bags window's menu with another item's list open: that list goes, so
+    -- this one's progress isn't shown under its name (peer review 2026-12-13).
+    if win and win:IsShown() and win.id ~= id then win:Hide() end
     job, taken, tries, lastLeft, lastHave = id, 0, 0, nil, nil
     ns.MailTakeStep()
 end

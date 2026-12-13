@@ -370,6 +370,16 @@ test("right-click an item in your Mail view: Take some opens the list, Take all 
     silk.scripts.OnClick(silk, "RightButton")
     eq(wow.menuItem("Take some...").enabled, false)
     eq(wow.menuItem("Take all (2)").enabled ~= false, true)
+    -- Another item's list open: Take all from the menu closes it, so its progress isn't
+    -- shown under the other item, and says how it went in chat.
+    ns.ShowMailTake(CLAM)
+    eq(AltsForeverMailTakeFrame:IsShown(), true)
+    silk.scripts.OnClick(silk, "RightButton")
+    wow.menuItem("Take all (2)").fn()
+    eq(AltsForeverMailTakeFrame:IsShown(), false)
+    eq(wow.takes[#wow.takes], "4:1", "the silk mail, moved up as the emptied clam mail went")
+    wow.deliverMail(); mtRun(1)
+    assert(wow.printed[#wow.printed]:find("Took 2.", 1, true), wow.printed[#wow.printed])
     -- Not at the mailbox, or someone else's mail: no menu.
     wow.menu = nil
     wow.closeMailbox()
