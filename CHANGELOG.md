@@ -1,3 +1,8 @@
+## Alts Forever 1.19.0
+
+- **Filter your bags:** the bags window has a filter box in its top row. Type part of an item's name and everything matching lights up in the bags, bank or mail you're looking at; the Bags, Bank and Mail buttons count the matches in the other views, and the arrows step to your other characters who have some. The Search your characters button moved to the end of that row, and takes what you typed with it. In a narrow window the two get a row of their own.
+- **Take all from the bags window:** at a mailbox, right-click an item in your Mail view for Take some (the list of its stacks, as a click opens) or Take all, which takes every stack straight away and says in chat how it went.
+
 ## Alts Forever 1.18.0
 
 - **Respec costs:** when a class trainer offers to reset your talents or your Legacy talents, Alts Forever notes the price, even if you cancel. The overview's row and Spec tooltips and the Talents page (hover "Respec costs" at the top right) then show what the next reset costs and when the price next drops a step. Resets you pay for are counted, with the gold they cost. Prices are worked out from what players report: class talents 1g, 5g, 10g, then 5g more each time up to 50g, Legacy 10g, 20g, 40g, 100g and up, each dropping a step every 7 days after your last reset; the trainer's own price is used whenever you've seen it that week. Blizzard hasn't published these, so they're shown as "about".
