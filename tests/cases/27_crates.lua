@@ -1,7 +1,9 @@
 -- Tests: Waylaid Crates. Loaded by tests/run.lua.
 -- The crate lists its bundles in its own tooltip (checked in game 2026-10-12, item 248689).
 
-CRATE = 248689
+-- Not one of the game's crates Crates.lua lists, so these read the crate's text, as for a
+-- crate Blizzard adds later. The listed ones are tested at the end.
+CRATE = 900001
 CRATE_TEXT = { "Waylaid Crate: Journeyman Curiosities",
     "Use: Fill the crate with any bundle from the following list:\n- 20 Soul Dust\n- 4 Greater Astral Essence\n- 6 Small Glowing Shard\n- 2 Large Glowing Shard",
     "Requires Level 10" }
@@ -221,4 +223,82 @@ test("hovering the same crate again places its grid without measuring it again",
     local after = grid()
     assert(measured > once, "measured again after a change")
     eq(after[4].text, "|cffe0e0e012|r", "Vespera's own count still in its column")
+end)
+
+-- The game's 30 crates are listed by item ID (Crates.lua CRATES), so they work in any
+-- language: a French player (2026-12-14) saw the list's amounts but every material as "?"
+-- with 0, the crate's text naming them differently from the items.
+LISTED = 248689 -- Journeyman Curiosities: Soul Dust 11083, Greater Astral Essence 11082,
+-- Small Glowing Shard 11138, Large Glowing Shard 11139
+
+function listedStart()
+    local ns = wow.load(FILES)
+    wow.itemIcons = { [11083] = 111, [11082] = 222, [11138] = 333, [11139] = 444 }
+    wow.login({ v = 2, chars = {
+        ["Vespera Ashward"] = alt("Vespera Ashward", "PALADIN", { bags = { [11083] = 12, [11138] = 2 } }),
+        ["Tarnia Moonwhisper"] = alt("Tarnia Moonwhisper", "DRUID", { bank = { [11083] = 14 } }),
+    } })
+    return ns
+end
+LISTED_FR = { "Caisse égarée : curiosités de compagnon",
+    "Utiliser\194\160: Remplir la caisse avec un des lots suivants\194\160:\n- 2 Grands éclats scintillants"
+        .. "\n- 20 Poussières d'âme\n- 6 Petits éclats scintillants\n- 4 Essences astrales supérieures",
+    "Niveau 10 requis" }
+
+test("a listed crate finds its materials by item ID in any language, with icons nobody owns", function()
+    wow.strings = { ITEM_SPELL_TRIGGER_ONUSE = "Utiliser\194\160:" }
+    listedStart()
+    -- No item names known at all, and the text's names and order differ from the list's.
+    local text = textOf(wow.hover(GameTooltip, LISTED, LISTED_FR))
+    local want = table.concat({
+        "Materials on your characters = " .. crateCells(crateIcon(111), crateIcon(222), crateIcon(333), crateIcon(444)),
+        CD .. "Needed|r = " .. crateCells(CD .. "20|r", CD .. "4|r", CD .. "6|r", CD .. "2|r"),
+        "[DRUID]Tarnia = " .. crateCells(crateNum(14), crateNone(), crateNone(), crateNone()),
+        "[PALADIN]Vespera = " .. crateCells(crateNum(12), crateNone(), crateNum(2), crateNone()),
+        "Total = " .. crateCells(CG .. "26|r", CD .. "0|r", tostring(2), CD .. "0|r"),
+    }, "\n")
+    assert(text:find(want, 1, true), "the list's materials and order, amounts confirmed by the text\n" .. text)
+    assert(not text:find(CRATE_UNKNOWN, 1, true), "no question marks\n" .. text)
+end)
+
+test("a listed crate whose text asks for other amounts is read from its text", function()
+    listedStart()
+    wow.itemNames[11083], wow.itemNames[11138] = "Soul Dust", "Small Glowing Shard"
+    -- Blizzard changed it: 30 Soul Dust now.
+    local changed = { "Waylaid Crate: Journeyman Curiosities",
+        "Use: Fill the crate with any bundle from the following list:\n- 30 Soul Dust\n- 6 Small Glowing Shard",
+        "Requires Level 10" }
+    local text = textOf(wow.hover(GameTooltip, LISTED, changed))
+    assert(text:find(CD .. "Needed|r = " .. crateCells(CD .. "30|r", CD .. "6|r"), 1, true), "the game's amounts\n" .. text)
+    assert(text:find("Total = " .. crateCells("26", "2"), 1, true), "matched by name\n" .. text)
+end)
+
+test("a listed crate shows from the list before its text loads, then checks it", function()
+    listedStart()
+    wow.itemNames[11083] = "Soul Dust"
+    wow.uncached[LISTED] = true
+    local text = textOf(wow.hover(GameTooltip, LISTED, { "Retrieving item information" }))
+    assert(text:find(CD .. "Needed|r = " .. crateCells(CD .. "20|r", CD .. "4|r", CD .. "6|r", CD .. "2|r"), 1, true),
+        "shown from the list\n" .. text)
+    wow.uncached[LISTED] = nil
+    text = textOf(wow.hover(GameTooltip, LISTED, { "Waylaid Crate: Journeyman Curiosities",
+        "Use: Fill the crate with any bundle from the following list:\n- 25 Soul Dust", "Requires Level 10" }))
+    assert(text:find(CD .. "Needed|r = " .. CD .. "25|r", 1, true), "the text came and differs: shown as read\n" .. text)
+end)
+
+test("the crate list: 30 crates, each an item ID and amount per material, none twice", function()
+    local ns = wow.load(FILES)
+    local n = 0
+    for crate, list in pairs(ns.CRATES) do
+        n = n + 1
+        assert(type(crate) == "number" and #list >= 4 and #list % 2 == 0, crate)
+        local seen = {}
+        for i = 1, #list, 2 do
+            local id, qty = list[i], list[i + 1]
+            assert(type(id) == "number" and id > 0 and not seen[id], crate .. " " .. tostring(id))
+            assert(type(qty) == "number" and qty > 0 and qty == math.floor(qty), crate .. " " .. tostring(qty))
+            seen[id] = true
+        end
+    end
+    eq(n, 30)
 end)

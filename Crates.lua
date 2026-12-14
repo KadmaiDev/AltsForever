@@ -5,10 +5,17 @@
 -- the amount needed, a row per character who has any, and the total, in green when your
 -- characters have enough between them. Only characters you can mail are counted.
 --
--- Only item IDs are stored, so the materials are matched by name: the names of items
--- your characters own are looked up when a crate is first hovered and kept (lower-case
--- name -> item ID), and only items not looked up yet are checked after that. A material
--- nobody owns doesn't need an ID: its total is 0.
+-- The 30 crates the game has are listed below by item ID, with their materials' item IDs,
+-- so they work in every language (a French player saw every material as "?" with 0: the
+-- crate's text names them differently from the items). The amounts in the crate's own
+-- text are the check: if they aren't the same amounts as the list's (in any order: the
+-- list's order is from guides, not the game), the game has changed the crate and its text
+-- is read instead. A crate not listed is read from its text alone.
+--
+-- Reading the text, only item IDs are stored, so the materials are matched by name: the
+-- names of items your characters own are looked up when a crate is first hovered and kept
+-- (lower-case name -> item ID), and only items not looked up yet are checked after that. A
+-- material nobody owns doesn't need an ID: its total is 0.
 local _, ns = ...
 if ns.disabled then return end -- another copy of Alts Forever is running (Core.lua)
 local L = ns.L
@@ -28,9 +35,74 @@ local CROP = ":16:16:0:0:64:64:5:59:5:59|t"
 local UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 ---------------------------------------------------------------------------
+-- The crates: item ID -> material item ID, amount, ... in one flat list each. From the
+-- Merchant's Favor guides as gathered for Waysplained (November 2026), the same as
+-- WaylaidCost's list; Journeyman Curiosities' order and amounts seen in game.
+---------------------------------------------------------------------------
+local CRATES = {
+    [248684] = { 2589, 40, 2318, 20 }, -- Apprentice Textiles
+    [248683] = { 2770, 20, 2771, 20 }, -- Apprentice Ore
+    [248682] = { 2447, 20, 765, 20, 2449, 10, 785, 10, 2450, 10 }, -- Apprentice Herbs
+    [248685] = { 10940, 20, 10939, 4, 10978, 6, 11084, 2 }, -- Apprentice Curiosities
+    [248702] = { 4231, 2, 2996, 20 }, -- Apprentice Fabrics
+    [248703] = { 2840, 20, 3576, 20, 2841, 10 }, -- Apprentice Ingots
+    [248704] = { 4359, 16, 4361, 16, 4363, 4 }, -- Apprentice Parts
+    [248688] = { 2592, 20, 4306, 40, 2319, 20 }, -- Journeyman Textiles
+    [248687] = { 2775, 10, 2772, 20 }, -- Journeyman Ore
+    [248686] = { 3820, 10, 2453, 10, 3355, 10, 3369, 10, 3356, 10 }, -- Journeyman Herbs
+    [248689] = { 11083, 20, 11082, 4, 11138, 6, 11139, 2 }, -- Journeyman Curiosities
+    [248705] = { 2997, 6, 4305, 10, 4233, 2 }, -- Journeyman Fabrics
+    [248706] = { 2842, 10, 3575, 20 }, -- Journeyman Ingots
+    [248707] = { 4371, 8, 4375, 7, 4382, 4, 10558, 45 }, -- Journeyman Parts
+    [248693] = { 4338, 40, 4234, 20 }, -- Expert Textiles
+    [248692] = { 2776, 10, 3858, 20 }, -- Expert Ore
+    [248690] = { 3357, 20, 3818, 10, 3821, 10, 3358, 10 }, -- Earthly Expert Herbs
+    [248691] = { 3819, 10, 4625, 10, 8831, 20, 8836, 10 }, -- Flowering Expert Herbs
+    [248694] = { 11137, 20, 11135, 4, 11177, 6, 11178, 2 }, -- Expert Curiosities
+    [248708] = { 4339, 8, 4236, 2 }, -- Expert Fabrics
+    [248709] = { 3860, 20, 3859, 15, 3577, 10 }, -- Expert Ingots
+    [248710] = { 4387, 8, 10559, 5, 10560, 12, 10561, 5 }, -- Expert Parts
+    [248698] = { 14047, 40, 4304, 20, 8170, 20 }, -- Artisan Textiles
+    [248697] = { 7911, 10, 10620, 20, 11370, 20 }, -- Artisan Ore
+    [248695] = { 13464, 10, 8838, 20, 8839, 10, 8845, 10, 8846, 10 }, -- Earthly Artisan Herbs
+    [248696] = { 13463, 20, 13465, 20, 13466, 20, 13467, 20 }, -- Flowering Artisan Herbs
+    [248699] = { 11176, 20, 11175, 4, 14343, 6, 14344, 2 }, -- Artisan Curiosities
+    [248711] = { 14048, 8, 8172, 2 }, -- Artisan Fabrics
+    [248712] = { 11371, 2, 6037, 10, 12359, 20 }, -- Artisan Ingots
+    [248713] = { 15994, 5, 18631, 5, 16000, 2 }, -- Artisan Parts
+}
+ns.CRATES = CRATES -- tests
+
+---------------------------------------------------------------------------
 -- The crate's bundles, parsed once per item: { { qty, name, lname, id } ... } or false.
 ---------------------------------------------------------------------------
 local parsed, parsedCount = {}, 0
+-- A listed crate's bundles as made from CRATES, kept so every hover gets the same ones.
+local listed = {}
+
+local function Listed(id)
+    local p = listed[id]
+    if p then return p end
+    local list = CRATES[id]
+    p = {}
+    for i = 1, #list, 2 do p[#p + 1] = { id = list[i], qty = list[i + 1] } end
+    listed[id] = p
+    return p
+end
+
+-- Whether two bundle lists ask for the same amounts, in any order.
+local counts = {}
+local function SameAmounts(a, b)
+    if #a ~= #b then return false end
+    wipe(counts)
+    for i = 1, #a do counts[a[i].qty] = (counts[a[i].qty] or 0) + 1 end
+    for i = 1, #b do
+        local n = counts[b[i].qty]
+        if not n or n == 0 then return false end
+        counts[b[i].qty] = n - 1
+    end
+    return true
+end
 
 local function LineText(tt, data, i)
     local line = data and data.lines and data.lines[i]
@@ -112,7 +184,18 @@ local function Parse(tt, id, data)
             end
         end
     end
-    if not p and not Complete(id, inUse) then return false end -- read again next time
+    if CRATES[id] then
+        -- The text's amounts differ: the game changed the crate, so its text is what counts.
+        if p and not SameAmounts(p, Listed(id)) then
+            -- kept as read
+        elseif p or Complete(id, inUse) then
+            p = Listed(id)
+        else
+            return Listed(id) -- the text isn't there yet: shown from the list, checked next time
+        end
+    elseif not p and not Complete(id, inUse) then
+        return false -- read again next time
+    end
     if parsedCount >= 200 then
         wipe(parsed)
         parsedCount = 0
@@ -190,7 +273,7 @@ end
 -- or a newly loaded name change; otherwise repeat hovers reuse it.
 ---------------------------------------------------------------------------
 local rows, plain = {}, {}
-local lastId, lastVer, lastMissing = nil, nil, false
+local lastId, lastVer, lastMissing, lastP = nil, nil, false, nil
 -- Rebuilds for the same item and counts while a material's name is missing: a name that
 -- never loads would otherwise cost an index pass and a rebuild on every hover.
 local tries, MAX_TRIES = 0, 5
@@ -278,7 +361,8 @@ local function OnCleared(tt) shownFirst[tt], shownRows[tt] = nil, nil end
 function ns.AddCrateLines(tt, id, data)
     local p = Parse(tt, id, data)
     if not p then return end
-    local fresh = id ~= lastId or ns.version ~= lastVer
+    -- (a listed crate's bundles can change once its text is there to check them against)
+    local fresh = id ~= lastId or ns.version ~= lastVer or p ~= lastP
     -- A name asked for has come: once more, even with the tries spent (it isn't one of them).
     if fresh or lastMissing and (arrived or tries < MAX_TRIES) then
         if fresh then tries = 0 elseif not arrived then tries = tries + 1 end
@@ -288,7 +372,7 @@ function ns.AddCrateLines(tt, id, data)
             Index()
             missing = Resolve(p)
         end
-        lastId, lastVer, lastMissing = id, ns.version, missing and pending
+        lastId, lastVer, lastMissing, lastP = id, ns.version, missing and pending, p
         Build(p)
     end
     tt:AddLine(" ")
