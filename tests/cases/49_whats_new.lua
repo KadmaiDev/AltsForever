@@ -96,12 +96,12 @@ test("what's new: in the options menu, and damaged values are dropped at load", 
     eq(AltsForeverWhatsNewFrame:IsShown(), true)
 end)
 
-test("what's new: 1.19.0's notes, told to a player coming from 1.18.0, listed first", function()
-    local ns = wnLogin({ v = 2, chars = { ["Brak Stone"] = alt("Brak Stone", "WARRIOR", {}) }, versionSeen = "1.18.0" }, "1.19.0")
-    assert(wnSaid():find("Updated to 1.19.0.", 1, true), wnSaid())
+test("what's new: 1.19.1's notes, told to a player coming from 1.19.0, listed first", function()
+    local ns = wnLogin({ v = 2, chars = { ["Brak Stone"] = alt("Brak Stone", "WARRIOR", {}) }, versionSeen = "1.19.0" }, "1.19.1")
+    assert(wnSaid():find("Updated to 1.19.1.", 1, true), wnSaid())
     ns.ShowWhatsNew()
     local text = AltsForeverWhatsNewFrame.body.text
-    assert(text:find("Version 1.19.0", 1, true) == 11, text) -- after the colour code: first
-    assert(text:find("Filter your bags", 1, true), text)
-    assert(text:find("Version 1.18.0", 1, true) > text:find("Version 1.19.0", 1, true), "older notes follow")
+    assert(text:find("Version 1.19.1", 1, true) == 11, text) -- after the colour code: first
+    assert(text:find("found by item ID", 1, true), text)
+    assert(text:find("Version 1.19.0", 1, true) > text:find("Version 1.19.1", 1, true), "older notes follow")
 end)

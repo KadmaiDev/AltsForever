@@ -1,3 +1,7 @@
+## Alts Forever 1.19.1
+
+- **Waylaid Crates in every language:** Alts Forever now knows all 30 Waylaid Crates and their materials by item ID, so the materials grid shows every material's icon and your characters' counts on French and other clients too, where the crate's list names the materials differently from the items. If Blizzard changes a crate's amounts, its own text is read instead, as before. Thanks to the French player who kept reporting it.
+
 ## Alts Forever 1.19.0
 
 - **Filter your bags:** the bags window has a filter box in its top row. Type part of an item's name and everything matching lights up in the bags, bank or mail you're looking at; the Bags, Bank and Mail buttons count the matches in the other views, and the arrows step to your other characters who have some. The Search your characters button moved to the end of that row, and takes what you typed with it. In a narrow window the two get a row of their own.
