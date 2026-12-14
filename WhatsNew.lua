@@ -14,6 +14,9 @@ local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
 -- Newest first. Each release adds its highlights here: three to five short lines, each
 -- translated like any other text. Older entries can go once a few newer ones are listed.
 ns.WHATS_NEW = {
+    { "1.19.1", {
+        L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."],
+    } },
     { "1.19.0", {
         L["Filter your bags: type in the bags window's new box to light up every matching item. The search button moved to the end of that row and takes your text with it."],
         L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."],
