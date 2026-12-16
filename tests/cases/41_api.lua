@@ -2,7 +2,7 @@
 
 test("AltsForever.Count: before login nil; a non-number item is the caller's mistake", function()
     wow.load(FILES)
-    eq(AltsForever.API_VERSION, 2)
+    eq(AltsForever.API_VERSION, 3)
     eq(AltsForever.Count(2589), nil, "saved data not loaded yet")
     local ok, err = pcall(AltsForever.Count, "2589")
     eq(ok, false)
@@ -34,6 +34,30 @@ test("AltsForever.Count: your characters within mail's reach, you first then mos
     list[2].count, list[2].name = 999, "x"
     local again, list2 = AltsForever.Count(2589)
     eq(again, 19); eq(list2[2].name, "Tarn Moon"); eq(list2[2].count, 14)
+end)
+
+test("AltsForever.Items: everything Count counts, by place, hidden and out-of-reach characters left out", function()
+    wow.load(FILES)
+    eq(AltsForever.Items(), nil, "saved data not loaded yet")
+    local saved = rulesetAlts()
+    saved.chars["Tarn Moon"].mail = { [2589] = 3, bad = 4, [77] = "x", [78] = 0 }
+    saved.chars["Tarn Moon"].equip = { [2589] = 1 }
+    saved.chars["Horde Side"] = alt("Horde Side", "ROGUE", { realm = PVE, faction = "Horde", bags = { [2589] = 50, [4444] = 1 } })
+    saved.chars["Hid Den"] = alt("Hid Den", "MAGE", { realm = PVE, bags = { [2589] = 7, [5555] = 2 } })
+    saved.hiddenChars = { ["Hid Den"] = true }
+    wow.load(FILES)
+    wow.now = NOW
+    wow.player.realm = PVE
+    wow.setBag(0, 16, { { 2589, 1 } })
+    wow.login(saved)
+    local items = AltsForever.Items()
+    local cloth = items[2589]
+    eq(cloth.count, 19); eq(cloth.bags, 11); eq(cloth.bank, 4); eq(cloth.mail, 3); eq(cloth.equip, 1)
+    eq(items[4444], nil, "the other faction"); eq(items[5555], nil, "hidden")
+    eq(items[77], nil); eq(items[78], nil); eq(items.bad, nil)
+    for id, e in pairs(items) do eq((AltsForever.Count(id)), e.count, "the same as Count for " .. id) end
+    cloth.count = 999
+    eq(AltsForever.Items()[2589].count, 19, "the caller's to change")
 end)
 
 test("AltsForever.DataVersion changes when counts may have, so callers can cache", function()

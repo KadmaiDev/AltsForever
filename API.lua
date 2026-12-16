@@ -7,7 +7,7 @@
 -- remove or change what something returns; bump API_VERSION with each addition, so a
 -- caller can check `AltsForever.API_VERSION >= n` before using something added in n.
 --
---   AltsForever.API_VERSION                                 -- 2
+--   AltsForever.API_VERSION                                 -- 3
 --   local total, characters = AltsForever.Count(itemID)
 --     total: how many of the item your characters within mail's reach have, you included
 --       (same ruleset and faction as the character you're on; anyone whose ruleset isn't
@@ -40,13 +40,20 @@
 --     How many of the item that one character has, whoever they are (reach doesn't
 --     matter): { name, you, count, bags, bank, mail, equip }, each 0 when none. nil if the
 --     character isn't known or the player hasn't logged in yet.
+--
+-- Since version 3 (2026-12-16, for the owner's addon Loot Tally: advice on selling
+-- everything the player holds):
+--   local items = AltsForever.Items()
+--     Every item Count would count, in one go: { [itemID] = { count, bags, bank, mail,
+--     equip } }, totals over the characters within mail's reach. nil until the player has
+--     logged in. A new table each call.
 local ADDON, ns = ...
 if ns.disabled then return end
 
 local type, ipairs, pairs, sort, error, tonumber = type, ipairs, pairs, table.sort, error, tonumber
 
 local api = {}
-api.API_VERSION = 2
+api.API_VERSION = 3
 
 local PLACES = { "bags", "bank", "mail", "equip" }
 
@@ -84,6 +91,33 @@ function api.Count(itemID)
 end
 
 function api.DataVersion() return ns.version end
+
+-- Since 3.
+function api.Items()
+    local db = ns.db
+    if not (db and db.chars and ns.char) then return nil end
+    local items = {}
+    for _, c in pairs(db.chars) do
+        if type(c) == "table" and not ns.Elsewhere(c) and not ns.CharHidden(c) then
+            for _, place in ipairs(PLACES) do
+                if type(c[place]) == "table" then
+                    for id, n in pairs(c[place]) do
+                        if type(id) == "number" and type(n) == "number" and n > 0 then
+                            local e = items[id]
+                            if not e then
+                                e = { count = 0, bags = 0, bank = 0, mail = 0, equip = 0 }
+                                items[id] = e
+                            end
+                            e[place] = e[place] + n
+                            e.count = e.count + n
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return items
+end
 
 ---------------------------------------------------------------------------
 -- Characters (since 2)
