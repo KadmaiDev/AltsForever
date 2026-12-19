@@ -704,6 +704,7 @@ end
 local WORDS = { bags = L["Bags"], bank = L["Bank"], mail = L["Mail"], guild = L["Guild bank"] }
 local TIGHT_WORDS = { guild = L["Guild"] }
 local TIGHT_MIN, TIGHT_PAD = 36, 12
+local WHO_TIGHT, GUILD_MIN = 48, 24 -- last resort: the character button, then the guild one, cut
 local function ViewButtons(c, counts, tight)
     local need, last = 0, frame.mail
     for _, v in ipairs(VIEWS) do
@@ -715,7 +716,9 @@ local function ViewButtons(c, counts, tight)
             local n = counts and LitIn(Held(shownKey, c, v)) or 0
             local word = tight and TIGHT_WORDS[v] or WORDS[v]
             b:SetText(n > 0 and (word .. " (" .. n .. ")") or word)
-            local w = TextWidth(b.GetFontString and b:GetFontString(), 36)
+            local fs = b.GetFontString and b:GetFontString()
+            if fs and fs.SetWidth then fs:SetWidth(0) end -- no limit, unless cut below
+            local w = TextWidth(fs, 36)
             w = tight and max(TIGHT_MIN, floor(w + TIGHT_PAD)) or max(BUTTON_MIN, floor(w + 20))
             b:SetWidth(w)
             need = need + 4 + w
@@ -756,10 +759,21 @@ local function Tabs(c)
     if not twoRows then room = room - find end
     local need = ViewButtons(c, true)
     if WHO_MIN + need > room then need = ViewButtons(c, false) end
-    if WHO_MIN + need > room then need = ViewButtons(c, false, true) end
+    local tight = WHO_MIN + need > room
+    if tight then need = ViewButtons(c, false, true) end
     local words = WHO_WIDTH + need + wordsWidth <= room
     label:SetShown(words)
-    local whoWidth = words and WHO_WIDTH or max(WHO_MIN, min(WHO_WIDTH, room - need))
+    local whoWidth = words and WHO_WIDTH or max(tight and WHO_TIGHT or WHO_MIN, min(WHO_WIDTH, room - need))
+    -- Still too wide (long words in some languages): the guild button gives up the rest,
+    -- its word cut short (its tooltip names it), so the row always fits.
+    local over = whoWidth + need - room
+    local g = frame.guild
+    if over > 0 and g:IsShown() then
+        local w = max(GUILD_MIN, g:GetWidth() - over)
+        g:SetWidth(w)
+        local gfs = g.GetFontString and g:GetFontString()
+        if gfs and gfs.SetWidth then gfs:SetWidth(max(1, w - 8)) end
+    end
     frame.who:SetWidth(whoWidth)
     local fs = frame.who.GetFontString and frame.who:GetFontString()
     if fs and fs.SetWidth then fs:SetWidth(whoWidth - 16) end

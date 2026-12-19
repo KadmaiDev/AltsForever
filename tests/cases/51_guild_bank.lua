@@ -147,6 +147,41 @@ test("guild bank: a tab that doesn't answer, or reads empty once, keeps what it 
     gbRun(5)
     eq(wow.guildQueries[#wow.guildQueries], 3, "asked again")
     eq(rec.tabs[3].items[4306], 1, "an empty re-read isn't trusted")
+    -- Its retry never answered: another tab's change doesn't confirm it empty.
+    wow.guild.tabs[1].slots[40] = { 4306, 3 }
+    wow.fire("GUILDBANKBAGSLOTS_CHANGED")
+    gbRun(5)
+    eq(rec.tabs[1].items[4306], 3)
+    eq(rec.tabs[3].items[4306], 1, "still kept")
+    -- Nor while its retry waits to be sent.
+    wow.fire("GUILDBANKBAGSLOTS_CHANGED")
+    gbRun(0.21) -- read: tab 3 empty, asked again after a pause
+    wow.guild.tabs[1].slots[41] = { 4306, 1 }
+    wow.fire("GUILDBANKBAGSLOTS_CHANGED")
+    gbRun(0.2) -- tab 1's change read before the question goes
+    eq(rec.tabs[1].items[4306], 4)
+    eq(rec.tabs[3].items[4306], 1, "kept before its retry is sent")
+    gbRun(5)
+    eq(rec.tabs[3].items[4306], 1, "and after it goes unanswered")
+end)
+
+test("guild bank: an answer in a question's last moments is still its answer", function()
+    gbStart()
+    gbVisit()
+    local rec = gbRecord()
+    wow.guild.tabs[1].slots[50] = { 4306, 6 }
+    gbOpen()
+    eq(wow.guildQueries[1], 1)
+    gbRun(2.9)
+    wow.answerGuildTab(1) -- settles at 3.1 s, after the wait ends at 3.0 s
+    gbRun(0.3)
+    eq(rec.tabs[1].items[4306], 10, "tab 1's answer read as tab 1's")
+    eq(rec.tabs[3].items[2589], 5, "tab 3 not taken as answered")
+    gbRun(0.3)
+    eq(wow.guildQueries[2], 3, "then tab 3 asked")
+    wow.answerGuildTab(3)
+    gbRun(0.5)
+    eq(rec.tabs[3].items[2589], 5)
 end)
 
 test("guild bank: the last stack moved to another tab is counted once, once confirmed", function()
@@ -336,6 +371,50 @@ test("guild bank: the bags window's Guild bank view, tab by tab with By bag", fu
     eq(select(2, ns.BagsState()), "guild")
 end)
 
+-- Text widths as tests/cases/23_bags.lua measures them (6 per character).
+function gbMeasure(f)
+    for _, v in ipairs({ "bags", "bank", "mail", "guild" }) do
+        local b = f[v]
+        local fs = { SetWidth = function(self, w) self.width = w end,
+            GetStringWidth = function() return textWidth(b.text or "") end }
+        b.GetFontString = function() return fs end
+    end
+    f.split.label.GetStringWidth = function(self) return textWidth(self.text or "") end
+    local name = { SetWidth = function(self, w) self.width = w end }
+    f.who.GetFontString = function() return name end
+end
+
+-- The whole top row of the bags window, as tests/cases/23_bags.lua measures it.
+function gbRowWidth(f)
+    local w = f.who.width + 4 + f.bags.width + 4 + f.bank.width + 4 + f.mail.width + 4 + 24
+    if f.guild:IsShown() then w = w + f.guild.width + 4 end
+    if f.split.label.shown then w = w + 6 + textWidth(f.split.label.text) end
+    return w
+end
+
+test("guild bank: the bags window's top row fits at 8 columns in Spanish too", function()
+    wow.locale = "esES"
+    local ok, err = pcall(function()
+        local ns = gbStart()
+        wow.ns = ns
+        gbVisit()
+        ns.ShowBags(nil, "guild")
+        local f = AltsForeverBagsFrame
+        gbMeasure(f)
+        f.grip.scripts.OnMouseDown(f.grip)
+        f:SetWidth(12 * 2 + 8 * 39 - 3)
+        f.scripts.OnSizeChanged(f, f:GetWidth(), f:GetHeight())
+        f.grip.scripts.OnMouseUp(f.grip)
+        eq(f.guild:IsShown(), true)
+        local room = f:GetWidth() - 12 * 2
+        assert(gbRowWidth(f) <= room, "fits: " .. gbRowWidth(f) .. " of " .. room)
+        assert(f.guild.width >= 24, "the guild button: " .. f.guild.width)
+        eq(f.guild.text, "Hermandad")
+    end)
+    wow.locale = nil
+    assert(ok, err)
+end)
+
 test("guild bank: the search lists it as a holder and opens its view", function()
     local ns = gbStart()
     wow.ns = ns
@@ -407,6 +486,40 @@ test("guild bank: forgetting by a name two worlds share forgets only the one ask
     eq(AltsForeverDB.guildBanks["Noctis|rp|Horde"] ~= nil, true, "refused")
     local said = table.concat(wow.printed, "\n", #wow.printed - 3)
     assert(said:find("Several guild banks are named Noctis", 1, true), said)
+end)
+
+test("guild bank: with this character's realm unknown, a shared name forgets nothing", function()
+    local ns = gbStart({ v = 2, chars = {}, guildBanks = {
+        ["Noctis|pvp|Alliance"] = { name = "Noctis", realm = "PvP", faction = "Alliance",
+            tabs = { [1] = { at = 1, items = { [4306] = 9 } } } },
+        ["Noctis|rp|Alliance"] = { name = "Noctis", realm = "RP", faction = "Alliance",
+            tabs = { [1] = { at = 1, items = { [4306] = 3 } } } },
+    } })
+    ns.char.realm = nil
+    SlashCmdList.ALTSFOREVER("guildbank forget Noctis")
+    eq(AltsForeverDB.guildBanks["Noctis|pvp|Alliance"] ~= nil, true, "kept")
+    eq(AltsForeverDB.guildBanks["Noctis|rp|Alliance"] ~= nil, true, "kept")
+    assert(wow.printed[#wow.printed - 3]:find("Several guild banks", 1, true) or
+        table.concat(wow.printed, "\n", #wow.printed - 3):find("Several guild banks", 1, true))
+end)
+
+test("guild bank: a guild item whose name is still loading turns up in an open search", function()
+    local ns = gbStart()
+    wow.ns = ns
+    gbVisit()
+    wow.item(7002, "Late Silk", {})
+    local late = wow.itemNames[7002]
+    wow.itemNames[7002] = nil
+    ns.ToggleSearch()
+    searchType("late")
+    eq(searchRows(), "")
+    wow.guild.tabs[1].slots[60] = { 7002, 2 }
+    wow.fire("GUILDBANKBAGSLOTS_CHANGED")
+    gbRun(0.3)
+    wow.itemNames[7002] = late
+    gbRun(1.1)
+    local rows = searchRows()
+    assert(rows:find("Late Silk", 1, true), rows)
 end)
 
 test("guild bank: a damaged record is repaired at load", function()

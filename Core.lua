@@ -1099,16 +1099,17 @@ function commands.guildbank(arg)
     if want ~= "" then
         -- Guild names are only unique within a world: with several of that name, the one
         -- on this character's ruleset and faction, else none (peer review 2026-12-19).
-        local found, here
+        local found, here, nHere
         for _, key in ipairs(keys) do
             local rec = ns.db.guildBanks[key]
             if rec.name:lower() == want then
                 found = found or {}
                 found[#found + 1] = key
-                if not ns.Elsewhere(rec) then here = here and false or key end
+                if not ns.Elsewhere(rec) then here, nHere = key, (nHere or 0) + 1 end
             end
         end
-        local pick = found and (#found == 1 and found[1] or here)
+        -- (With this character's realm unknown, every same-faction one counts as here.)
+        local pick = found and (#found == 1 and found[1] or nHere == 1 and here or nil)
         if pick then return Print(L["Forgot %s's guild bank."]:format(ns.ForgetGuildBank(pick))) end
         if found then
             Print(L["Several guild banks are named %s: log in on a character on the ruleset and faction of the one to forget, then try again."]:format(rest))

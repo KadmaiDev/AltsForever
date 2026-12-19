@@ -182,6 +182,7 @@ local rec                    -- the record being read this visit
 local queue, loaded, retried, sigs = {}, {}, {}, {}
 local waiting                -- the tab asked for and not yet answered
 local settling, pacing = false, false
+local expired                -- the question whose wait ran out while a burst was settling
 local moneySeen = false      -- the bank's gold came this visit (a 0 then is real)
 local scratch = {}
 local Next
@@ -245,10 +246,14 @@ function Next()
     local my = query
     QueryGuildBankTab(t)
     C_Timer.After(ANSWER_WAIT, function()
-        if my == query and waiting == t then
-            waiting = nil
-            Next()
+        if my ~= query or waiting ~= t then return end
+        -- Slots came just before: they may be its answer, so Settled decides first.
+        if settling then
+            expired = my
+            return
         end
+        waiting, retried[t] = nil, nil
+        Next()
     end)
 end
 
@@ -300,7 +305,7 @@ end
 -- Everything this visit stops: its timers do nothing, nothing more is asked or read.
 local function Stop()
     tick = tick + 1
-    rec, waiting, settling, pacing, moneySeen = nil, nil, false, false, false
+    rec, waiting, settling, pacing, moneySeen, expired = nil, nil, false, false, false, nil
     wipe(queue)
     wipe(loaded)
     wipe(retried)
@@ -333,7 +338,8 @@ local function Settled()
             local any, sig = Look(tab)
             if sig ~= sigs[tab] then
                 explained = true
-                if any or not next(rec.tabs[tab].items) or retried[tab] then
+                -- Emptied: confirmed only by its own question's answer (below).
+                if any or not next(rec.tabs[tab].items) then
                     Store(tab, sig)
                     retried[tab], changed = nil, true
                 else
@@ -359,6 +365,12 @@ local function Settled()
         end
         -- else: the burst was another tab's; still waiting for this one
     end
+    -- Its wait ran out during the burst, which wasn't its answer: given up, as kept.
+    if waiting and expired == query then
+        retried[waiting] = nil
+        waiting = nil
+    end
+    expired = nil
     if changed then Changed() end
     Pace()
 end

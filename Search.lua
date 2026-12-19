@@ -131,7 +131,7 @@ end
 -- What there is to find, built again, and the same search again: the item selected and the
 -- scroll stay where the player left them, if it's still found (ns.SearchMatches starts at
 -- the top). Returns Build's answer.
-local Render
+local Render, RetryNames
 local function Rebuild()
     local e = matches[selected]
     local id, top = e and e.id, offset
@@ -147,10 +147,25 @@ local function Rebuild()
     return missing
 end
 
+-- Some names were still loading: again each second while open, a few times (one that
+-- never loads, such as an item removed from the game, stops it). One run at a time.
+local retries = 0
+function RetryNames()
+    if not (C_Timer and C_Timer.After) then return end
+    retries = retries + 1
+    local this, shown, tries = retries, opened, 0
+    local function Again()
+        if not frame:IsShown() or opened ~= shown or retries ~= this then return end
+        tries = tries + 1
+        if Rebuild() and tries < NAME_TRIES then C_Timer.After(1, Again) end
+    end
+    C_Timer.After(1, Again)
+end
+
 -- A guild bank read, forgotten or turned on or off (GuildBank.lua): an open search finds
--- what's there now.
+-- what's there now (names still loading tried again, as when it opens).
 function ns.SearchGuildChanged()
-    if frame and frame:IsShown() then Rebuild() end
+    if frame and frame:IsShown() and Rebuild() then RetryNames() end
 end
 
 local function ByCount(a, b)
@@ -742,18 +757,7 @@ local function CreateWindow()
     f:SetScript("OnShow", function(self)
         self:Raise()
         opened = opened + 1
-        if Build() and C_Timer and C_Timer.After then
-            -- Some names were still loading: again each second while open, a few times
-            -- (one that never loads, such as an item removed from the game, stops it).
-            local this, tries = opened, 0
-            local function Again()
-                if not frame:IsShown() or opened ~= this then return end
-                tries = tries + 1
-                local missing = Rebuild()
-                if missing and tries < NAME_TRIES then C_Timer.After(1, Again) end
-            end
-            C_Timer.After(1, Again)
-        end
+        if Build() then RetryNames() end
         Update()
         -- A frame later: focused at once, the key that opened it (a binding) would be typed in.
         -- The last search is selected, so typing replaces it.
