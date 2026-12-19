@@ -2,7 +2,8 @@
 -- your characters (not in their Total), in the bags window's Guild bank view and the search.
 -- Loaded by tests/run.lua.
 
--- Runs the timers queued so far (and those they queue), up to `rounds` rounds.
+-- Runs the timers queued so far (and those they queue), up to `rounds` rounds, whatever
+-- their delays.
 function gbTimers(rounds)
     for _ = 1, rounds or 10 do
         local fns = wow.timers
@@ -10,6 +11,34 @@ function gbTimers(rounds)
         wow.timers = {}
         for _, fn in ipairs(fns) do fn() end
     end
+end
+
+-- A clock for the guild bank's timers: gbRun(s) moves it on s seconds, running each timer
+-- when it's due, in the order they fall due (the reading depends on which comes first).
+gbNow, gbPending, gbSeq = 0, {}, 0
+local function gbCollect()
+    for _, fn in ipairs(wow.timers) do
+        gbSeq = gbSeq + 1
+        gbPending[#gbPending + 1] = { due = gbNow + (wow.delays[fn] or 0), fn = fn, seq = gbSeq }
+    end
+    wow.timers = {}
+end
+function gbRun(seconds)
+    local stop = gbNow + seconds + 1e-9
+    gbCollect()
+    while true do
+        table.sort(gbPending, function(a, b)
+            if a.due ~= b.due then return a.due < b.due end
+            return a.seq < b.seq
+        end)
+        local first = gbPending[1]
+        if not first or first.due > stop then break end
+        table.remove(gbPending, 1)
+        gbNow = first.due
+        first.fn()
+        gbCollect()
+    end
+    gbNow = stop
 end
 
 -- Aldric in the guild Noctis, with Tarn Moon (an alt holding linen too).
@@ -27,23 +56,28 @@ function gbStart(saved)
         ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { realm = "Realm", faction = "Alliance", bags = { [2589] = 7 } }),
     } })
     gbTimers(1) -- the login's own timers (guild check after 5 s included)
-    wow.timers = {}
+    wow.timers, gbNow, gbPending = {}, 0, {}
     return ns
 end
 
--- Opens the guild bank and lets every tab asked for answer, one at a time.
-function gbVisit(answer)
+-- Opens the guild bank: the tab list comes after half a second.
+function gbOpen()
     wow.fire("GUILDBANKFRAME_CLOSED") -- the last visit's over
+    gbRun(10)
     wow.guildQueries, wow.guildSent = {}, {}
     wow.fire("GUILDBANKFRAME_OPENED")
-    gbTimers(1) -- the tab list
+    gbRun(0.5)
+end
+
+-- Opens the guild bank and lets every tab asked for answer at once (or none, with false).
+function gbVisit(answer)
+    gbOpen()
     local asked = 0
     while #wow.guildQueries > asked do
         asked = asked + 1
         local t = wow.guildQueries[asked]
         if answer ~= false then wow.answerGuildTab(t) end
-        gbTimers(1) -- read after the burst settles (or the wait for an answer runs out)
-        gbTimers(1) -- then the next is asked for
+        gbRun(answer ~= false and 0.5 or 3) -- read after the burst settles, then the next
     end
 end
 
@@ -84,7 +118,7 @@ test("guild bank: every tab the rank can see is read one at a time, the shown on
     wow.fire("GUILDBANKFRAME_CLOSED")
     wow.guild.tabs[1].slots = {}
     wow.fire("GUILDBANKBAGSLOTS_CHANGED")
-    gbTimers()
+    gbRun(10)
     eq(rec.tabs[1].items[2589], 35)
 end)
 
@@ -102,22 +136,107 @@ test("guild bank: a tab that doesn't answer, or reads empty once, keeps what it 
     eq(table.concat(wow.guildQueries, ","), "1,1,3", "the empty tab asked for twice")
     eq(next(rec.tabs[1].items), nil, "empty, once sure")
     eq(rec.tabs[3].items[2589], 5)
-    -- Something moved while open (no tab asked for): read again, but an empty reading of a
-    -- tab holding items is left for the next visit.
+    -- Something moved while open (no tab asked for): read again.
     wow.guild.tabs[3].slots = { [1] = { 4306, 1 } }
     wow.fire("GUILDBANKBAGSLOTS_CHANGED")
-    gbTimers()
+    gbRun(1)
     eq(rec.tabs[3].items[4306], 1); eq(rec.tabs[3].items[2589], nil)
+    -- A tab read this visit that then reads empty is asked again; no answer = kept.
     wow.guildSent[3] = nil
     wow.fire("GUILDBANKBAGSLOTS_CHANGED")
-    gbTimers()
+    gbRun(5)
+    eq(wow.guildQueries[#wow.guildQueries], 3, "asked again")
     eq(rec.tabs[3].items[4306], 1, "an empty re-read isn't trusted")
+end)
+
+test("guild bank: the last stack moved to another tab is counted once, once confirmed", function()
+    local ns = gbStart()
+    gbVisit()
+    local rec = gbRecord()
+    eq(ns.GuildBankItems(rec)[2589], 40)
+    local asked = #wow.guildQueries
+    -- Mats' only stack goes to Cloth.
+    wow.guild.tabs[3].slots = {}
+    wow.guild.tabs[1].slots[20] = { 2589, 5 }
+    wow.fire("GUILDBANKBAGSLOTS_CHANGED")
+    gbRun(0.5)
+    eq(rec.tabs[1].items[2589], 40, "the destination at once")
+    eq(rec.tabs[3].items[2589], 5, "the source kept until confirmed")
+    eq(wow.guildQueries[asked + 1], 3, "the emptied tab asked again")
+    wow.answerGuildTab(3)
+    gbRun(0.5)
+    eq(rec.tabs[3].items[2589], nil, "confirmed empty")
+    eq(ns.GuildBankItems(rec)[2589], 40, "counted once")
+end)
+
+test("guild bank: another tab's changes while one is asked for aren't put down to it", function()
+    gbStart()
+    gbVisit()
+    local rec = gbRecord()
+    -- Next visit: tab 3 is asked for and its answer withheld; tab 1 changes twice meanwhile.
+    gbOpen()
+    eq(wow.guildQueries[1], 1)
+    wow.answerGuildTab(1)
+    gbRun(0.5)
+    eq(wow.guildQueries[2], 3)
+    wow.guild.tabs[1].slots[30] = { 4306, 2 }
+    wow.fire("GUILDBANKBAGSLOTS_CHANGED")
+    gbRun(0.25)
+    eq(rec.tabs[1].items[4306], 6, "tab 1's change read")
+    wow.guild.tabs[1].slots[31] = { 4306, 1 }
+    wow.fire("GUILDBANKBAGSLOTS_CHANGED")
+    gbRun(0.25)
+    eq(rec.tabs[1].items[4306], 7, "and the next")
+    eq(#wow.guildQueries, 2, "tab 3 not asked again: its answer hasn't come")
+    gbRun(5)
+    eq(rec.tabs[3].items[2589], 5, "never answered: kept")
+end)
+
+test("guild bank: an old question's wait doesn't end the retry of the same tab", function()
+    gbStart()
+    gbVisit()
+    local rec = gbRecord()
+    wow.guild.tabs[1].slots = {}
+    gbOpen()
+    -- The empty answer comes late, at 2.4 s; the retry is asked at about 2.9 s.
+    gbRun(2.4)
+    wow.answerGuildTab(1)
+    gbRun(0.5)
+    eq(table.concat(wow.guildQueries, ","), "1,1")
+    -- The first question's wait ends at 3 s: the retry keeps waiting, and its answer counts.
+    gbRun(0.5)
+    eq(#wow.guildQueries, 2, "still waiting for the retry")
+    wow.answerGuildTab(1)
+    gbRun(0.5)
+    eq(next(rec.tabs[1].items), nil, "the retry's answer kept")
+    eq(wow.guildQueries[3], 3)
+end)
+
+test("guild bank: gold of 0 is kept once the bank says so", function()
+    gbStart()
+    wow.guild.money = 500
+    gbVisit()
+    eq(gbRecord().money, 500)
+    wow.guild.money = 0
+    wow.fire("GUILDBANKFRAME_CLOSED")
+    gbRun(1)
+    wow.fire("GUILDBANKFRAME_OPENED")
+    wow.fire("GUILDBANK_UPDATE_MONEY") -- before the tab list
+    gbRun(0.5)
+    eq(gbRecord().money, 0)
 end)
 
 test("guild bank: Never reads nothing and shows nothing; the grid and /af guildbank set it", function()
     local ns = gbStart()
     gbVisit()
+    -- Never between a slot event and its reading: nothing read.
+    gbOpen()
+    wow.answerGuildTab(1)
+    local reads = wow.guildReads
     pickMode("guildbank", "never")
+    gbRun(5)
+    eq(wow.guildReads, reads, "nothing read once Never")
+    eq(#wow.guildQueries, 1, "nothing more asked")
     eq(AltsForeverDB.guildBankOff, true)
     local lines = wow.hover(GameTooltip, 4306)
     eq(#lines, 0)
@@ -198,6 +317,15 @@ test("guild bank: the bags window's Guild bank view, tab by tab with By bag", fu
     f.split.scripts.OnClick(f.split)
     eq(bagsGrid(), "2589x35 4306x4 2589x5")
     eq(f.headers[1].text, "Cloth|cff9d9d9d  (2)|r"); eq(f.headers[2].text, "Mats|cff9d9d9d  (1)|r")
+    -- The narrowest window (8 columns): the row still fits, the button saying only "Guild".
+    f.grip.scripts.OnMouseDown(f.grip)
+    f:SetWidth(12 * 2 + 8 * 39 - 3)
+    f.scripts.OnSizeChanged(f, f:GetWidth(), f:GetHeight())
+    f.grip.scripts.OnMouseUp(f.grip)
+    local w = f.who.width + 4 + f.bags.width + 4 + f.bank.width + 4 + f.mail.width + 4 + f.guild.width + 4 + 24
+    if f.split.label.shown then w = w + 6 + textWidth(f.split.label.text) end
+    assert(w <= f:GetWidth() - 12 * 2, "fits: " .. w .. " of " .. (f:GetWidth() - 12 * 2))
+    eq(f.guild.text, "Guild")
     -- Tarn isn't in the guild: no button, and their bags in its place.
     ns.ShowBags("Tarn Moon", "guild")
     eq(f.guild:IsShown(), false)
@@ -223,6 +351,62 @@ test("guild bank: the search lists it as a holder and opens its view", function(
     eq(AltsForeverBagsFrame:IsShown(), true)
     eq(select(2, ns.BagsState()), "guild")
     eq(ns.BagsHighlight(), 4306)
+end)
+
+test("guild bank: the search opened on a character outside the guild finds it once all are ticked", function()
+    local ns = gbStart()
+    wow.ns = ns
+    gbVisit()
+    ns.ShowBags("Tarn Moon", "bags")
+    ns.ToggleSearch()
+    eq(#ns.SearchMatches("silk"), 0, "Tarn alone: not in the guild")
+    searchTick("All characters")
+    local found = ns.SearchMatches("silk")
+    eq(#found, 1, "the guild's silk, found without building again")
+    eq(found[1].holders[1].guild, gbRecord())
+end)
+
+test("guild bank: an open search follows the guild bank turned off, on and forgotten", function()
+    local ns = gbStart()
+    wow.ns = ns
+    gbVisit()
+    ns.ToggleSearch()
+    searchType("silk")
+    local shown = searchRows()
+    assert(shown:find("Noctis", 1, true), shown)
+    -- What the open window shows, without typing again.
+    SlashCmdList.ALTSFOREVER("guildbank")
+    eq(AltsForeverDB.guildBankOff, true)
+    eq(searchRows(), "", "off: gone from the open search")
+    SlashCmdList.ALTSFOREVER("guildbank")
+    eq(searchRows(), shown, "on again")
+    SlashCmdList.ALTSFOREVER("guildbank forget Noctis")
+    eq(searchRows(), "", "forgotten")
+end)
+
+test("guild bank: forgetting by a name two worlds share forgets only the one asked for", function()
+    gbStart({ v = 2, chars = {}, guildBanks = {
+        ["Noctis|pvp|Horde"] = { name = "Noctis", realm = "PvP", faction = "Horde",
+            tabs = { [1] = { at = 1, items = { [4306] = 9 } } } },
+        ["Noctis|rp|Horde"] = { name = "Noctis", realm = "RP", faction = "Horde",
+            tabs = { [1] = { at = 1, items = { [4306] = 3 } } } },
+    } })
+    gbVisit()
+    SlashCmdList.ALTSFOREVER("guildbank forget")
+    local listed = table.concat(wow.printed, "\n", #wow.printed - 2)
+    assert(listed:find("Noctis (PvP · Horde)", 1, true), listed)
+    assert(listed:find("Noctis (Roleplaying · Horde)", 1, true), listed)
+    -- Three of that name: the one on this character's world.
+    SlashCmdList.ALTSFOREVER("guildbank forget Noctis")
+    eq(AltsForeverDB.guildBanks["Noctis|normal|Alliance"], nil, "yours forgotten")
+    eq(AltsForeverDB.guildBanks["Noctis|pvp|Horde"] ~= nil, true, "the other worlds' kept")
+    eq(AltsForeverDB.guildBanks["Noctis|rp|Horde"] ~= nil, true)
+    -- Two left, neither here: refused, both kept.
+    SlashCmdList.ALTSFOREVER("guildbank forget Noctis")
+    eq(AltsForeverDB.guildBanks["Noctis|pvp|Horde"] ~= nil, true, "refused")
+    eq(AltsForeverDB.guildBanks["Noctis|rp|Horde"] ~= nil, true, "refused")
+    local said = table.concat(wow.printed, "\n", #wow.printed - 3)
+    assert(said:find("Several guild banks are named Noctis", 1, true), said)
 end)
 
 test("guild bank: a damaged record is repaired at load", function()

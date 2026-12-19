@@ -918,7 +918,9 @@ function M.load(files)
         local tab = M.guild and M.guildSent[t] and M.guild.tabs[t]
         return tab and tab.slots[slot]
     end
+    M.guildReads = 0 -- slots read, for checking nothing is read
     GetGuildBankItemLink = function(t, slot)
+        M.guildReads = M.guildReads + 1
         local item = GuildSlot(t, slot)
         if item then return "|cffffffff|Hitem:" .. item[1] .. "::::::::|h[x]|h|r" end
     end

@@ -691,3 +691,5 @@ L["What the guild bank held when one of your characters last opened it, in the t
 L["What this character's guild bank held when one of your characters last opened it."] = "你的某個角色上次開啟此角色的公會銀行時裡面的物品。"
 L["Item tooltips list how many your guild's bank held when one of your characters last opened it, under your characters and not in their Total. The Guild bank view in the bags window shows it tab by tab. Never also stops reading the guild bank. /af guildbank turns it on or off."] = "物品提示在你的角色下方列出你的某個角色上次開啟公會銀行時其中的數量，不計入他們的總計。背包視窗的公會銀行視圖按標籤頁顯示。從不還會停止讀取公會銀行。/af guildbank 開啟或關閉。"
 L["/af guildbank turns guild banks on or off: their line in item tooltips, the Guild bank view in the bags window, and reading them at all. /af guildbank forget and a guild's name forgets its bank."] = "/af guildbank 開啟或關閉公會銀行：物品提示中的那一行、背包視窗的公會銀行視圖，以及讀取本身。/af guildbank forget 加公會名稱可忘記該公會的銀行。"
+L["Guild"] = "公會"
+L["Several guild banks are named %s: log in on a character on the ruleset and faction of the one to forget, then try again."] = "有多個名為 %s 的公會銀行：請用要忘記的那個所在規則伺服器和陣營的角色登入，然後重試。"

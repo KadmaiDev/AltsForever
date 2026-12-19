@@ -1094,20 +1094,34 @@ function commands.guildbank(arg)
         ns.SetTipMode("guildbank", ns.GuildBankOn() and "never" or "always")
         return TipPrint(ns.GuildBankOn() and L["Guild banks on."] or L["Guild banks off: not read or shown."])
     end
-    local keys, gone = ns.GuildBankKeys(), {}
+    local keys = ns.GuildBankKeys()
     local want = rest:lower()
     if want ~= "" then
-        for i = #keys, 1, -1 do
-            local rec = ns.db.guildBanks[keys[i]]
-            if rec.name:lower() == want then gone[#gone + 1] = keys[i] end
+        -- Guild names are only unique within a world: with several of that name, the one
+        -- on this character's ruleset and faction, else none (peer review 2026-12-19).
+        local found, here
+        for _, key in ipairs(keys) do
+            local rec = ns.db.guildBanks[key]
+            if rec.name:lower() == want then
+                found = found or {}
+                found[#found + 1] = key
+                if not ns.Elsewhere(rec) then here = here and false or key end
+            end
         end
-        for _, key in ipairs(gone) do Print(L["Forgot %s's guild bank."]:format(ns.ForgetGuildBank(key))) end
-        if #gone > 0 then return end
-        Print(L["No guild bank named '%s'."]:format(rest))
+        local pick = found and (#found == 1 and found[1] or here)
+        if pick then return Print(L["Forgot %s's guild bank."]:format(ns.ForgetGuildBank(pick))) end
+        if found then
+            Print(L["Several guild banks are named %s: log in on a character on the ruleset and faction of the one to forget, then try again."]:format(rest))
+        else
+            Print(L["No guild bank named '%s'."]:format(rest))
+        end
     end
     if #keys == 0 then return Print(L["No guild banks recorded yet."]) end
     Print(L["Guild banks recorded (/af guildbank forget and a name forgets one):"])
-    for _, key in ipairs(keys) do Print("  " .. ns.db.guildBanks[key].name) end
+    for _, key in ipairs(keys) do
+        local rec = ns.db.guildBanks[key]
+        Print("  " .. rec.name .. " (" .. ns.GroupLabel(rec, true, true) .. ")")
+    end
 end
 
 -- /af shift lists each part of item tooltips with its choice (Always, Shift, Never);

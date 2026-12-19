@@ -107,9 +107,11 @@ local function Build()
             end
         end
     end
+    -- Guild banks: every one within reach, ticked characters' or not, as for characters
+    -- above, so ticking more characters finds theirs without building again.
     for _, key in ipairs(ns.GuildBankKeys()) do
         local rec = ns.db.guildBanks[key]
-        if GuildCounted(rec) then
+        if GuildCounted(rec) or not (ns.db.guildBankOff or ns.Elsewhere(rec)) then
             for id in pairs(ns.GuildBankItems(rec)) do seen[id] = true end
         end
     end
@@ -124,6 +126,31 @@ local function Build()
         end
     end
     return loading
+end
+
+-- What there is to find, built again, and the same search again: the item selected and the
+-- scroll stay where the player left them, if it's still found (ns.SearchMatches starts at
+-- the top). Returns Build's answer.
+local Render
+local function Rebuild()
+    local e = matches[selected]
+    local id, top = e and e.id, offset
+    local missing = Build()
+    ns.SearchMatches(box:GetText())
+    for i = 1, #matches do
+        if matches[i].id == id then
+            selected, offset = i, top
+            break
+        end
+    end
+    Render()
+    return missing
+end
+
+-- A guild bank read, forgotten or turned on or off (GuildBank.lua): an open search finds
+-- what's there now.
+function ns.SearchGuildChanged()
+    if frame and frame:IsShown() then Rebuild() end
 end
 
 local function ByCount(a, b)
@@ -376,7 +403,6 @@ end
 ---------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------
-local Render
 
 -- The item's own tooltip, with everything Alts Forever adds to it: who has it where,
 -- Can craft, upgrades.
@@ -723,19 +749,7 @@ local function CreateWindow()
             local function Again()
                 if not frame:IsShown() or opened ~= this then return end
                 tries = tries + 1
-                -- The same search again: the item selected and the scroll stay where the
-                -- player left them, if it's still found (ns.SearchMatches starts at the top).
-                local e = matches[selected]
-                local id, top = e and e.id, offset
-                local missing = Build()
-                ns.SearchMatches(box:GetText())
-                for i = 1, #matches do
-                    if matches[i].id == id then
-                        selected, offset = i, top
-                        break
-                    end
-                end
-                Render()
+                local missing = Rebuild()
                 if missing and tries < NAME_TRIES then C_Timer.After(1, Again) end
             end
             C_Timer.After(1, Again)

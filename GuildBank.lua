@@ -9,10 +9,8 @@
 --
 -- Guild banks exist on Forever: the owner's DataStore save read one on 2026-11-23. The game's
 -- window asks the server only for the tab it shows, so the others are asked for one at a time
--- (QueryGuildBankTab) and each read when GUILDBANKBAGSLOTS_CHANGED says its slots came. A tab
--- that never answers keeps its last reading, and a tab read empty that held items is asked
--- for once more before the empty reading is kept: slots the server hasn't sent yet read empty
--- too. Turned off by setting Guild bank to Never in the tooltip grid: nothing is then read.
+-- (QueryGuildBankTab) and each read when GUILDBANKBAGSLOTS_CHANGED says slots came (see
+-- "Reading the bank" below for how an event is put down to a tab). Turned off by setting Guild bank to Never in the tooltip grid: nothing is then read.
 -- Not yet seen in game: whether Forever's server answers the queries for other tabs.
 local _, ns = ...
 if ns.disabled then return end -- another copy of Alts Forever is running (Core.lua)
@@ -34,7 +32,9 @@ local function Str(x) return type(x) == "string" and not issecretvalue(x) and x 
 function ns.GuildBankOn() return not ns.db.guildBankOff end
 function ns.SetGuildBank(on)
     ns.db.guildBankOff = not on or nil
+    if not on and ns.GuildBankStop then ns.GuildBankStop() end -- a visit's reading stops now
     if ns.BagsGuildChanged then ns.BagsGuildChanged() end
+    if ns.SearchGuildChanged then ns.SearchGuildChanged() end
 end
 
 ---------------------------------------------------------------------------
@@ -110,6 +110,7 @@ end
 local function Changed()
     dataVersion = dataVersion + 1
     if ns.BagsGuildChanged then ns.BagsGuildChanged() end
+    if ns.SearchGuildChanged then ns.SearchGuildChanged() end
 end
 
 -- This character is in the guild `key` (nil: in none recorded): a member of that record
@@ -167,50 +168,84 @@ end
 ---------------------------------------------------------------------------
 -- Reading the bank while it's open
 ---------------------------------------------------------------------------
-local open, tick = false, 0
-local rec            -- the record being read this visit
-local queue, loaded, retried = {}, {}, {}
-local waiting        -- the tab asked for and not yet answered
-local answered       -- the tab whose slots came, read once the burst settles
-local settling = false
+-- GUILDBANKBAGSLOTS_CHANGED doesn't say which tab its slots belong to, and another member
+-- can move items while we wait for a tab, so an event is put down to the tab asked for only
+-- when it can't be explained otherwise: a tab that reads as holding something is taken as
+-- answered; a reading of nothing, of a tab that held something, only when no tab read
+-- earlier this visit changed in the same burst, and kept only the second time (slots the
+-- server hasn't sent yet read empty too). A tab read this visit that then reads empty (its
+-- last stack moved to another tab) is asked for again, with its old contents kept until the
+-- answer confirms it. A tab that never answers keeps its last reading.
+local open, tick = false, 0  -- tick: one per visit, so a visit's timers stop when it ends
+local query = 0              -- one per question, so an old question's wait can't end a newer one
+local rec                    -- the record being read this visit
+local queue, loaded, retried, sigs = {}, {}, {}, {}
+local waiting                -- the tab asked for and not yet answered
+local settling, pacing = false, false
+local moneySeen = false      -- the bank's gold came this visit (a 0 then is real)
 local scratch = {}
 local Next
 
--- Reads a tab's slots. A reading of nothing, of a tab that held something, is kept only if
--- `sure` (asked for twice): returns false otherwise.
-local function Read(t, sure)
-    local tab = rec.tabs[t]
-    if not tab then return true end
+-- Reads a tab's slots into scratch: whether anything is there, and a number that changes
+-- when anything in its slots does (moves within the tab included).
+local function Look(t)
     wipe(scratch)
-    local any = false
+    local any, sig = false, 0
     for slot = 1, SLOTS do
         local link = GetGuildBankItemLink(t, slot)
         if type(link) == "string" and not issecretvalue(link) then
             local id = Num((C_Item.GetItemInfoInstant(link)))
             if id then
                 local _, count = GetGuildBankItemInfo(t, slot)
-                scratch[id] = (scratch[id] or 0) + (Num(count) or 1)
+                count = Num(count) or 1
+                scratch[id] = (scratch[id] or 0) + count
                 any = true
+                sig = (sig * 31 + slot * 7 + id * 1000 + count) % 2147483647
             end
         end
     end
-    if not any and not sure and next(tab.items) then return false end
+    return any, sig
+end
+
+-- Keeps what Look just read as the tab's contents.
+local function Store(t, sig)
+    local tab = rec.tabs[t]
     wipe(tab.items)
     for id, n in pairs(scratch) do tab.items[id] = n end
     tab.at = time()
     rec.at, rec.by = tab.at, ns.charKey
-    return true
+    loaded[t], sigs[t] = true, sig
+end
+
+local function AskAgain(t)
+    for _, q in ipairs(queue) do
+        if q == t then return end
+    end
+    table.insert(queue, 1, t)
+end
+
+-- Nothing is being asked: the next question after a short pause.
+local function Pace()
+    if waiting or pacing or not queue[1] then return end
+    pacing = true
+    local my = tick
+    C_Timer.After(PACE, function()
+        pacing = false
+        if my == tick then Next() end
+    end)
 end
 
 function Next()
-    if not (open and rec) or ns.db.guildBankOff then return end
+    if waiting or not (open and rec) or ns.db.guildBankOff then return end
     local t = tremove(queue, 1)
     if not t then return end
+    if not rec.tabs[t] then return Next() end
     waiting = t
+    query = query + 1
+    local my = query
     QueryGuildBankTab(t)
-    local my = tick
     C_Timer.After(ANSWER_WAIT, function()
-        if my == tick and waiting == t then
+        if my == query and waiting == t then
             waiting = nil
             Next()
         end
@@ -253,22 +288,30 @@ local function Plan()
             if i == current then table.insert(queue, 1, i) else queue[#queue + 1] = i end
         end
     end
-    -- Gold before the bank's money arrives reads 0: only kept once it says more, or with
-    -- nothing known (GUILDBANK_UPDATE_MONEY brings the real amount).
+    -- Gold before the bank's money arrives reads 0: kept only once it says more, with
+    -- nothing known, or once GUILDBANK_UPDATE_MONEY has come this visit.
     local money = Num(GetGuildBankMoney())
-    if money and (money > 0 or rec.money == nil) then rec.money = money end
+    if money and (money > 0 or rec.money == nil or moneySeen) then rec.money = money end
     Join(key)
     Changed()
     Next()
 end
 
-local function Opened()
-    if open then return end
-    open, tick = true, tick + 1
-    rec, waiting, answered, settling = nil, nil, nil, false
+-- Everything this visit stops: its timers do nothing, nothing more is asked or read.
+local function Stop()
+    tick = tick + 1
+    rec, waiting, settling, pacing, moneySeen = nil, nil, false, false, false
     wipe(queue)
     wipe(loaded)
     wipe(retried)
+    wipe(sigs)
+end
+ns.GuildBankStop = Stop
+
+local function Opened()
+    if open then return end
+    open = true
+    Stop()
     if ns.db.guildBankOff then return end
     local my = tick
     C_Timer.After(PLAN_WAIT, function()
@@ -278,47 +321,63 @@ end
 
 local function Closed()
     if not open then return end
-    open, tick = false, tick + 1
-    rec, waiting, answered = nil, nil, nil
+    open = false
+    Stop()
 end
 
--- Slots arrived: the tab asked for (asked again once if it read empty but held items), or,
--- with none asked for, something moved: every tab read this visit is read again (an empty
--- reading of one that held items is left for the next visit's question). The tab asked for
--- is taken as answered by the first event after the question, so its wait running out
--- while the burst settles can't move on to the next tab and read that one instead.
+-- A burst of slots has settled: see what changed (above).
+local function Settled()
+    local t, explained, changed = waiting, false, false
+    for tab in pairs(loaded) do
+        if tab ~= t and rec.tabs[tab] then
+            local any, sig = Look(tab)
+            if sig ~= sigs[tab] then
+                explained = true
+                if any or not next(rec.tabs[tab].items) or retried[tab] then
+                    Store(tab, sig)
+                    retried[tab], changed = nil, true
+                else
+                    retried[tab] = true
+                    AskAgain(tab)
+                end
+            end
+        end
+    end
+    if t and rec.tabs[t] then
+        local any, sig = Look(t)
+        if any or not next(rec.tabs[t].items) then
+            Store(t, sig)
+            waiting, retried[t], changed = nil, nil, true
+        elseif not explained then
+            if retried[t] then
+                Store(t, sig)
+                waiting, retried[t], changed = nil, nil, true
+            else
+                retried[t], waiting = true, nil
+                AskAgain(t)
+            end
+        end
+        -- else: the burst was another tab's; still waiting for this one
+    end
+    if changed then Changed() end
+    Pace()
+end
+
 local function SlotsChanged()
-    if not (open and rec) or ns.db.guildBankOff then return end
-    if waiting then answered, waiting = waiting, nil end
-    if settling then return end
+    if not (open and rec) or ns.db.guildBankOff or settling then return end
     settling = true
     local my = tick
     C_Timer.After(SETTLE, function()
+        if my ~= tick then return end
         settling = false
-        if my ~= tick or not (open and rec) then return end
-        local t = answered
-        answered = nil
-        if t then
-            if Read(t, retried[t]) then
-                loaded[t] = true
-            else
-                retried[t] = true
-                table.insert(queue, 1, t)
-            end
-            Changed()
-            C_Timer.After(PACE, function()
-                if my == tick then Next() end
-            end)
-        else
-            for tab in pairs(loaded) do Read(tab, false) end
-            Changed()
-        end
+        if open and rec and not ns.db.guildBankOff then Settled() end
     end)
 end
 
 local function MoneyChanged()
-    if not (open and rec) or ns.db.guildBankOff then return end
-    local money = Num(GetGuildBankMoney())
+    if not open or ns.db.guildBankOff then return end
+    moneySeen = true
+    local money = rec and Num(GetGuildBankMoney())
     if money then
         rec.money = money
         Changed()

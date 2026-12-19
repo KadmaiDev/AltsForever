@@ -698,9 +698,13 @@ end
 -- sized to its text. The row must fit the window at its narrowest in every language: if
 -- it wouldn't, "By bag" loses its words (the tick box and its tooltip stay), then the
 -- character button gives up width, down to WHO_MIN (its name cut short), and if that's
--- still too wide the counts go (the character menu still has them).
+-- still too wide the counts go (the character menu still has them). With the Guild bank
+-- button too that can still be too wide (peer review 2026-12-19): then it says only "Guild"
+-- and every button keeps less room round its word (`tight`).
 local WORDS = { bags = L["Bags"], bank = L["Bank"], mail = L["Mail"], guild = L["Guild bank"] }
-local function ViewButtons(c, counts)
+local TIGHT_WORDS = { guild = L["Guild"] }
+local TIGHT_MIN, TIGHT_PAD = 36, 12
+local function ViewButtons(c, counts, tight)
     local need, last = 0, frame.mail
     for _, v in ipairs(VIEWS) do
         local b = frame[v]
@@ -709,9 +713,10 @@ local function ViewButtons(c, counts)
         b:SetShown(on)
         if on then
             local n = counts and LitIn(Held(shownKey, c, v)) or 0
-            local word = WORDS[v]
+            local word = tight and TIGHT_WORDS[v] or WORDS[v]
             b:SetText(n > 0 and (word .. " (" .. n .. ")") or word)
-            local w = max(BUTTON_MIN, floor(TextWidth(b.GetFontString and b:GetFontString(), 36) + 20))
+            local w = TextWidth(b.GetFontString and b:GetFontString(), 36)
+            w = tight and max(TIGHT_MIN, floor(w + TIGHT_PAD)) or max(BUTTON_MIN, floor(w + 20))
             b:SetWidth(w)
             need = need + 4 + w
             last = b
@@ -751,6 +756,7 @@ local function Tabs(c)
     if not twoRows then room = room - find end
     local need = ViewButtons(c, true)
     if WHO_MIN + need > room then need = ViewButtons(c, false) end
+    if WHO_MIN + need > room then need = ViewButtons(c, false, true) end
     local words = WHO_WIDTH + need + wordsWidth <= room
     label:SetShown(words)
     local whoWidth = words and WHO_WIDTH or max(WHO_MIN, min(WHO_WIDTH, room - need))
