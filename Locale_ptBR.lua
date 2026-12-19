@@ -674,3 +674,10 @@ L["Right-click to take all of it at once."] = "Clique com o botão direito para 
 L["Filter your bags: type in the bags window's new box to light up every matching item. The search button moved to the end of that row and takes your text with it."] = "Filtre suas bolsas: digite na nova caixa da janela de bolsas para destacar cada item correspondente. O botão de busca foi para o fim dessa linha e leva o seu texto."
 L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "Numa caixa de correio, clique com o botão direito num item da sua vista de correio para pegar tudo de uma vez, ou uma parte."
 L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."] = "Caixas extraviadas: cada material agora aparece com seu ícone e o que seus personagens têm no cliente de qualquer idioma, encontrado pelo ID do item em vez do nome."
+-- Cooldowns to show (2026-12-19)
+L["Not shown: %s. Right-click a Cooldowns cell in the overview to choose."] = "Não mostradas: %s. Clique com o botão direito numa célula de Recargas da visão geral para escolher."
+L["Right-click to choose which cooldowns to show"] = "Clique com o botão direito para escolher quais recargas mostrar"
+L["Cooldowns to show"] = "Recargas mostradas"
+L["None seen yet"] = "Nenhuma vista ainda"
+L["Cooldowns to show..."] = "Recargas mostradas..."
+L["Untick a cooldown to leave it out of the overview, its tooltips, /af cooldowns and the reminders; cooldowns shorter than 2 hours are always left out. The overview's Cooldowns cells have the same choice on a right-click."] = "Desmarque uma recarga para tirá-la da visão geral, das dicas, do /af cooldowns e dos lembretes; recargas de menos de 2 horas nunca aparecem. As células de Recargas da visão geral têm a mesma escolha com o botão direito."

@@ -261,7 +261,7 @@ local DB_FIELDS = {
     cratesOff = "boolean", totalOff = "boolean", tipShift = "table", goldTipOff = "boolean", barsOff = "boolean", recipeCategories = "table", profArt = "table",
     inspectAnvilsOff = "boolean", sheetLevelsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean", overviewExtra = "number",
     windows = "table", pinned = "table", hiddenColumns = "table",
-    cooldownsSeen = "number", cooldownNoticeOff = "boolean", versionSeen = "string", whatsNewOff = "boolean",
+    cooldownsSeen = "number", cooldownNoticeOff = "boolean", cooldownsHidden = "table", versionSeen = "string", whatsNewOff = "boolean",
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", mailClassesOn = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
@@ -427,6 +427,7 @@ local function Repair(saved)
     if saved.syncWith then KeepOnly(saved.syncWith, "string", "boolean") end
     if saved.forgotten then KeepOnly(saved.forgotten, "string", "number") end
     if saved.hiddenChars then KeepOnly(saved.hiddenChars, "string", "boolean") end
+    if saved.cooldownsHidden then KeepOnly(saved.cooldownsHidden, "string", "boolean") end
     if saved.specArt then
         KeepOnly(saved.specArt, "string", "table")
         for _, known in pairs(saved.specArt) do KeepOnly(known, "number", "string") end
@@ -1318,7 +1319,10 @@ function commands.cooldowns(arg)
             Print("  " .. ns.ColoredName(key, ns.db.chars[key]) .. ": " .. table.concat(parts, ", "))
         end
     end
-    if not any then
+    local hidden = ns.HiddenCooldowns()
+    if hidden then
+        Print(L["Not shown: %s. Right-click a Cooldowns cell in the overview to choose."]:format(hidden))
+    elseif not any then
         Print(L["No profession cooldowns seen yet. One shows once a character has crafted something with a cooldown (Mooncloth, a transmute...) with their profession window open."])
     end
 end

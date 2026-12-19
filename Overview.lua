@@ -827,13 +827,34 @@ local function CooldownTooltip(self)
         tt:AddDoubleLine(ns.CooldownName(r), ns.CooldownText(r[2], now), 1, 0.82, 0, 1, 1, 1)
     end
     tt:AddLine("|cff66ccff" .. L["Click to open their professions"] .. "|r")
+    tt:AddLine("|cff66ccff" .. L["Right-click to choose which cooldowns to show"] .. "|r")
     tt:Show()
+end
+
+-- A tick per cooldown `names` holds (ns.CooldownNames): ticked = shown. Also the Options
+-- page's Extras button (every character's).
+function ns.FillCooldownsMenu(menu, names)
+    menu:CreateTitle(L["Cooldowns to show"])
+    if not names[1] then
+        menu:CreateButton(L["None seen yet"], function() end):SetEnabled(false)
+        return
+    end
+    for _, name in ipairs(names) do
+        menu:CreateCheckbox(name, function() return ns.CooldownShown(name) end,
+            function() ns.SetCooldownShown(name, not ns.CooldownShown(name)) end)
+    end
 end
 
 local function CooldownClick(self, button)
     local key = self.row.key
     if not key then return end
-    if button == "RightButton" then return ns.ShowCharacterMenu(self.row, key) end
+    if button == "RightButton" then
+        local c = ns.db.chars[key]
+        local names = c and ns.CooldownNames(c)
+        if not (names and names[1]) then return ns.ShowCharacterMenu(self.row, key) end
+        GameTooltip:Hide()
+        return ns.OpenMenu(self, function(_, root) ns.FillCooldownsMenu(root, names) end)
+    end
     GameTooltip:Hide()
     local c = ns.db.chars[key]
     local rows = c and ns.CooldownRows(c, time())

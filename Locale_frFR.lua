@@ -674,3 +674,10 @@ L["Right-click to take all of it at once."] = "Clic droit pour tout prendre d'un
 L["Filter your bags: type in the bags window's new box to light up every matching item. The search button moved to the end of that row and takes your text with it."] = "Filtrer vos sacs : tapez dans la nouvelle case de la fenêtre des sacs pour mettre en évidence chaque objet correspondant. Le bouton de recherche est passé au bout de cette ligne et emporte votre texte."
 L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "À une boîte aux lettres, faites un clic droit sur un objet de votre vue Courrier pour tout prendre d'un coup, ou une partie."
 L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."] = "Caisses égarées : chaque composant s'affiche maintenant avec son icône et ce qu'ont vos personnages, quelle que soit la langue du client, trouvé par son identifiant d'objet et non plus par son nom."
+-- Cooldowns to show (2026-12-19)
+L["Not shown: %s. Right-click a Cooldowns cell in the overview to choose."] = "Non affichées : %s. Faites un clic droit sur une case Recharges de la vue d'ensemble pour choisir."
+L["Right-click to choose which cooldowns to show"] = "Clic droit pour choisir les recharges affichées"
+L["Cooldowns to show"] = "Recharges affichées"
+L["None seen yet"] = "Aucune vue pour l'instant"
+L["Cooldowns to show..."] = "Recharges affichées..."
+L["Untick a cooldown to leave it out of the overview, its tooltips, /af cooldowns and the reminders; cooldowns shorter than 2 hours are always left out. The overview's Cooldowns cells have the same choice on a right-click."] = "Décochez une recharge pour la retirer de la vue d'ensemble, de ses infobulles, de /af cooldowns et des rappels ; les recharges de moins de 2 heures ne sont jamais affichées. Les cases Recharges de la vue d'ensemble offrent le même choix par clic droit."

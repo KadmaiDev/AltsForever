@@ -674,3 +674,10 @@ L["Right-click to take all of it at once."] = "Clic derecho para cogerlo todo de
 L["Filter your bags: type in the bags window's new box to light up every matching item. The search button moved to the end of that row and takes your text with it."] = "Filtra tus bolsas: escribe en el nuevo cuadro de la ventana de bolsas para resaltar cada objeto que coincida. El botón de búsqueda pasó al final de esa fila y se lleva tu texto."
 L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "En un buzón, haz clic derecho en un objeto de tu vista de correo para cogerlo todo de una vez, o una parte."
 L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."] = "Cajas extraviadas: cada material se muestra ahora con su icono y lo que tienen tus personajes en el cliente de cualquier idioma, encontrado por su ID de objeto en lugar de por su nombre."
+-- Cooldowns to show (2026-12-19)
+L["Not shown: %s. Right-click a Cooldowns cell in the overview to choose."] = "No se muestran: %s. Haz clic derecho en una celda de Reutilización del resumen para elegir."
+L["Right-click to choose which cooldowns to show"] = "Clic derecho para elegir qué reutilizaciones mostrar"
+L["Cooldowns to show"] = "Reutilizaciones que mostrar"
+L["None seen yet"] = "Ninguna vista aún"
+L["Cooldowns to show..."] = "Reutilizaciones que mostrar..."
+L["Untick a cooldown to leave it out of the overview, its tooltips, /af cooldowns and the reminders; cooldowns shorter than 2 hours are always left out. The overview's Cooldowns cells have the same choice on a right-click."] = "Desmarca una reutilización para quitarla del resumen, sus descripciones, /af cooldowns y los recordatorios; las de menos de 2 horas nunca se muestran. Las celdas de Reutilización del resumen ofrecen lo mismo con clic derecho."

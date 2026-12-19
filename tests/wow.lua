@@ -260,10 +260,11 @@ function M.load(files)
             return r and { recipeID = id, name = r.name, learned = r.learned, maxTrivialLevel = r.grey,
                 categoryID = r.cat, icon = r.icon, relativeDifficulty = r.diff }
         end,
-        -- Seconds left on a recipe's cooldown (r.cd), nil when none.
+        -- Seconds left on a recipe's cooldown (r.cd), nil when none; then whether it's a day
+        -- cooldown (r.day).
         GetRecipeCooldown = function(id)
             local r = ts().recipes[id]
-            return r and r.cd
+            if r then return r.cd, r.day end
         end,
         GetProfessionInfoByRecipeID = function(id)
             local r = ts().recipes[id]
@@ -640,6 +641,9 @@ function M.load(files)
         end,
     }
     IsPlayerSpell = function(id) return M.playerSpells[id] == true end
+    -- A spell's own cooldown in ms (M.baseCooldowns[id]), 0 when it has none or isn't known.
+    M.baseCooldowns = {}
+    GetSpellBaseCooldown = function(id) return M.baseCooldowns[id] or 0, 0 end
     C_Container = {
         GetItemCooldown = function(id)
             local cd = M.cooldowns[id]

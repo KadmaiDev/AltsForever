@@ -674,3 +674,10 @@ L["Right-click to take all of it at once."] = "右鍵點擊一次拿取全部。
 L["Filter your bags: type in the bags window's new box to light up every matching item. The search button moved to the end of that row and takes your text with it."] = "篩選背包：在背包視窗的新輸入框中輸入，即可高亮所有符合的物品。搜尋按鈕移到了這一行的末尾，並會帶上你輸入的文字。"
 L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "在郵箱處，右鍵點擊郵件視圖中的物品，可一次拿取全部或拿取部分。"
 L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."] = "失落的箱子：現在在任何語言的用戶端上，每種材料都會顯示圖示和你的角色持有的數量，依物品ID而非名稱查找。"
+-- Cooldowns to show (2026-12-19)
+L["Not shown: %s. Right-click a Cooldowns cell in the overview to choose."] = "未顯示：%s。右鍵點擊總覽中的冷卻格以選擇。"
+L["Right-click to choose which cooldowns to show"] = "右鍵點擊以選擇顯示哪些冷卻"
+L["Cooldowns to show"] = "顯示的冷卻"
+L["None seen yet"] = "尚未見到"
+L["Cooldowns to show..."] = "顯示的冷卻..."
+L["Untick a cooldown to leave it out of the overview, its tooltips, /af cooldowns and the reminders; cooldowns shorter than 2 hours are always left out. The overview's Cooldowns cells have the same choice on a right-click."] = "取消勾選某個冷卻即可將其從總覽、其滑鼠提示、/af cooldowns 和提醒中移除；短於 2 小時的冷卻一律不顯示。總覽中的冷卻格右鍵點擊也有同樣的選擇。"

@@ -734,3 +734,119 @@ test("cooldowns read across GetTime's roll-over: taken back, and saved ones put 
     wow.login(saved)
     eq(alt.cooldowns.Tailoring.Mooncloth, NOW + 12 * HOUR, "no time saved")
 end)
+
+test("short cooldowns are left out; a long one near its end, a day cooldown or a long spell are kept", function()
+    local ns, c = cooldownStart()
+    tailoring(HOUR)
+    eq(c.cooldowns, nil, "a 1-hour cooldown: never kept")
+    -- One kept by an earlier version goes when it's read again.
+    c.cooldowns = { Tailoring = { Mooncloth = NOW - 10 } }
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns, nil, "read again as short: dropped")
+    -- A long one read in its last hour is the countdown already kept.
+    wow.tradeskill.recipes[2001].cd = 3 * DAY
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 3 * DAY)
+    wow.now = NOW + 3 * DAY - HOUR
+    wow.tradeskill.recipes[2001].cd = HOUR
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 3 * DAY, "near its end: kept")
+    -- First seen with little left, but the game calls it a day cooldown: kept.
+    wow.now = NOW
+    c.cooldowns = nil
+    wow.tradeskill.recipes[2001].cd, wow.tradeskill.recipes[2001].day = 30 * 60, true
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 30 * 60, "a day cooldown")
+    -- The recipe's spell says how long it is.
+    c.cooldowns = nil
+    wow.tradeskill.recipes[2001].day = nil
+    wow.baseCooldowns[2001] = 4 * DAY * 1000
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 30 * 60, "a 4-day spell read near its end")
+    -- A short spell kept as ready goes at the next reading, on cooldown or not.
+    wow.baseCooldowns[2001] = HOUR * 1000
+    c.cooldowns.Tailoring.Mooncloth = NOW - 5
+    wow.tradeskill.recipes[2001].cd = nil
+    wow.fire("TRADE_SKILL_SHOW")
+    eq(c.cooldowns, nil, "a 1-hour spell, not on cooldown: dropped")
+end)
+
+test("cooldowns to show: unticked ones leave the column, tooltips, /af cooldowns and reminders", function()
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login(cooldownSaved())
+    SlashCmdList.ALTSFOREVER("")
+    local READY = "|cff20ff20"
+    eq(cell(rowOf("High"), 20), READY .. "Ready|r")
+    -- Right-click a cell: a tick per cooldown that character has.
+    local b = cooldownButton(rowOf("High"))
+    b.scripts.OnEnter(b)
+    assert(tipText():find("Right-click to choose which cooldowns to show", 1, true), tipText())
+    b.scripts.OnClick(b, "RightButton")
+    eq(wow.menu.items[1].text, "Cooldowns to show")
+    local names = {}
+    for i = 2, #wow.menu.items do names[#names + 1] = wow.menu.items[i].text end
+    eq(table.concat(names, ", "), "Mooncloth, Transmute: Arcanite, Transmute: Iron to Gold")
+    local moon = wow.menuItem("Mooncloth")
+    eq(moon.isSelected(), true)
+    moon.setSelected()
+    eq(moon.isSelected(), false)
+    eq(AltsForeverDB.cooldownsHidden.Mooncloth, true)
+    -- Gone from the cells (the open overview follows), tooltips and /af cooldowns.
+    eq(cell(rowOf("High"), 20), "3h 0m")
+    eq(cell(rowOf("Low"), 20), READY .. "Ready|r", "Low's transmute still ready")
+    b.scripts.OnEnter(b)
+    assert(not tipText():find("Mooncloth", 1, true), tipText())
+    wow.printed = {}
+    SlashCmdList.ALTSFOREVER("cooldowns")
+    local chat = table.concat(wow.printed, "\n")
+    assert(not chat:find("Mooncloth ready", 1, true), chat)
+    assert(chat:find("Not shown: Mooncloth.", 1, true), chat)
+    -- Not said as come ready.
+    local said = ns.CameReady(NOW - 100, NOW)
+    for _, e in ipairs(said) do assert(not e[2]:find("Mooncloth", 1, true), e[2]) end
+    -- Every one hidden: the column goes, as with none.
+    ns.SetCooldownShown("Transmute: Arcanite", false)
+    ns.SetCooldownShown("Transmute: Iron to Gold", false)
+    eq(ns.AnyCooldowns(), false)
+    eq(ns.ColumnShown("cooldowns"), false)
+    -- Back from the Options page's Extras: every character's, shown again.
+    local page = AltsForeverOptionsPanel
+    page:Show()
+    page.scripts.OnShow(page)
+    local button = page.cooldownsButton
+    eq(button:GetParent(), ns.OptionsPage("extras"))
+    button.scripts.OnClick(button)
+    eq(wow.menu.items[1].text, "Cooldowns to show")
+    wow.menuItem("Transmute: Arcanite").setSelected()
+    eq(ns.AnyCooldowns(), true)
+    eq(ns.CooldownShown("Transmute: Arcanite"), true)
+    -- Shown again, it isn't announced as just come ready.
+    eq(AltsForeverDB.cooldownsSeen, NOW)
+    wow.menuItem("Mooncloth").setSelected()
+    wow.menuItem("Transmute: Iron to Gold").setSelected()
+    eq(AltsForeverDB.cooldownsHidden, nil, "all shown: nothing kept")
+    -- A character with none: the right-click is the character menu.
+    SlashCmdList.ALTSFOREVER("")
+    SlashCmdList.ALTSFOREVER("")
+    b = cooldownButton(rowOf("Aldric"))
+    b.scripts.OnClick(b, "RightButton")
+    eq(wow.menuItem("Cooldowns to show"), nil)
+end)
+
+test("cooldowns to show: nothing seen yet; a damaged list is repaired at load", function()
+    local saved = overviewAlts()
+    saved.cooldownsHidden = { Mooncloth = "yes", [5] = true, ["Transmute: Arcanite"] = true }
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login(saved)
+    eq(AltsForeverDB.cooldownsHidden.Mooncloth, nil)
+    eq(AltsForeverDB.cooldownsHidden[5], nil)
+    eq(AltsForeverDB.cooldownsHidden["Transmute: Arcanite"], true)
+    eq(ns.HiddenCooldowns(), nil, "nobody has it")
+    local page = AltsForeverOptionsPanel
+    page:Show()
+    page.scripts.OnShow(page)
+    page.cooldownsButton.scripts.OnClick(page.cooldownsButton)
+    eq(wow.menuItem("None seen yet").enabled, false)
+end)

@@ -804,8 +804,14 @@ end
 
 -- Extras: the reminders and the rest, then automatic sync (Sync.lua).
 local function BuildExtras(f, p)
-    local above = Checks(f, p, "extras", Heading(p, L["Extras"], "TOPLEFT", p, "TOPLEFT", 18, TOP))
-    Checks(f, p, "sync", Heading(p, L["Sync"], "TOPLEFT", above, "BOTTOMLEFT", 2, -GAP))
+    local above, indent = Checks(f, p, "extras", Heading(p, L["Extras"], "TOPLEFT", p, "TOPLEFT", 18, TOP))
+    -- Which cooldowns show (Professions.lua): a tick menu of every one seen on any character.
+    local b = WindowButton(p, 150, L["Cooldowns to show..."], function(self)
+        ns.OpenMenu(self, function(_, root) ns.FillCooldownsMenu(root, ns.CooldownNames()) end)
+    end, L["Cooldowns to show"], L["Untick a cooldown to leave it out of the overview, its tooltips, /af cooldowns and the reminders; cooldowns shorter than 2 hours are always left out. The overview's Cooldowns cells have the same choice on a right-click."])
+    b:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 4 - (indent or 0), -6)
+    f.cooldownsButton = b
+    Checks(f, p, "sync", Heading(p, L["Sync"], "TOPLEFT", b, "BOTTOMLEFT", -2, -GAP))
 end
 
 local BUILD = { tooltips = BuildTooltips, upgrades = BuildUpgrades, mail = BuildMail, extras = BuildExtras }

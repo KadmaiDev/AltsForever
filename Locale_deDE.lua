@@ -674,3 +674,10 @@ L["Right-click to take all of it at once."] = "Rechtsklick, um alles auf einmal 
 L["Filter your bags: type in the bags window's new box to light up every matching item. The search button moved to the end of that row and takes your text with it."] = "Taschen filtern: Tippe in das neue Feld des Taschenfensters, um jeden passenden Gegenstand hervorzuheben. Die Suchschaltfläche ist ans Ende dieser Zeile gewandert und nimmt deinen Text mit."
 L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "Am Briefkasten: Rechtsklick auf einen Gegenstand in deiner Postansicht, um alles auf einmal oder einen Teil zu nehmen."
 L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."] = "Verschollene Kisten: Jedes Material wird jetzt in jeder Spielsprache mit Symbol und euren Beständen angezeigt, gefunden über die Gegenstands-ID statt über den Namen."
+-- Cooldowns to show (2026-12-19)
+L["Not shown: %s. Right-click a Cooldowns cell in the overview to choose."] = "Nicht angezeigt: %s. Rechtsklick auf eine Abklingzeiten-Zelle in der Übersicht, um auszuwählen."
+L["Right-click to choose which cooldowns to show"] = "Rechtsklick, um die angezeigten Abklingzeiten auszuwählen"
+L["Cooldowns to show"] = "Angezeigte Abklingzeiten"
+L["None seen yet"] = "Noch keine gesehen"
+L["Cooldowns to show..."] = "Angezeigte Abklingzeiten..."
+L["Untick a cooldown to leave it out of the overview, its tooltips, /af cooldowns and the reminders; cooldowns shorter than 2 hours are always left out. The overview's Cooldowns cells have the same choice on a right-click."] = "Entferne den Haken bei einer Abklingzeit, um sie aus der Übersicht, ihren Tooltips, /af cooldowns und den Erinnerungen herauszunehmen; Abklingzeiten unter 2 Stunden werden nie angezeigt. Die Abklingzeiten-Zellen der Übersicht bieten dieselbe Auswahl per Rechtsklick."

@@ -129,7 +129,7 @@ Everything below can also be done by clicking: **click the Alts Forever minimap 
 | `/af sync [Full Name]` | Open the sync window, or swap characters with your character on another game account, e.g. `/af sync Thessa Oakenbrook` |
 | `/af sync auto` | Turn syncing by itself on or off |
 | `/af prof [name]` | Open a character's professions (yours without a name) |
-| `/af cooldowns` | List each character's profession cooldowns (Mooncloth, transmutes...) and when each is ready again |
+| `/af cooldowns` | List each character's profession cooldowns (Mooncloth, transmutes...) and when each is ready again (cooldowns under 2 hours are left out; right-click a Cooldowns cell in the overview to choose which others show) |
 | `/af lockouts` | Open or close the Lockouts window: the instances each game account has entered this hour, and each character's raid lockouts |
 | `/af icons` | Choose the icons item tooltips use for bags, bank, mail and worn items |
 | `/af bags [name]`, `/af bank [name]` | Show your bags or bank slot by slot, or another character's, e.g. `/af bank Tarnia` |
