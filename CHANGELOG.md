@@ -1,3 +1,7 @@
+## Alts Forever 1.20.0 (not yet released)
+
+- **World buffs:** a World buffs column in the overview shows which of your characters carries Rallying Cry of the Dragonslayer, Warchief's Blessing, Spirit of Zandalar, Songflower Serenade, the Dire Maul buffs or a Darkmoon Faire fortune. Point at one to see how long each has left; a character's time stops while they're logged out, as the buffs do. The column appears once any character has one. Thanks to the player who asked with Onyxia now live.
+
 ## Alts Forever 1.19.1
 
 - **Waylaid Crates in every language:** Alts Forever now knows all 30 Waylaid Crates and their materials by item ID, so the materials grid shows every material's icon and your characters' counts on French and other clients too, where the crate's list names the materials differently from the items. If Blizzard changes a crate's amounts, its own text is read instead, as before. Thanks to the French player who kept reporting it.

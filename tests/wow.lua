@@ -24,7 +24,7 @@ local KNOWN_EVENTS = {
     ACTIVE_TALENT_GROUP_CHANGED = true, ACTIVE_COMBAT_CONFIG_CHANGED = true, PLAYER_TALENT_UPDATE = true,
     TRAIT_CONFIG_UPDATED = true, TRAIT_TREE_CURRENCY_INFO_UPDATED = true, GET_ITEM_INFO_RECEIVED = true,
     UPDATE_INSTANCE_INFO = true, ENCOUNTER_END = true, BOSS_KILL = true, CHAT_MSG_ADDON = true, CHAT_MSG_SYSTEM = true,
-    PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, MODIFIER_STATE_CHANGED = true, UNIT_SPELLCAST_SUCCEEDED = true,
+    PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, MODIFIER_STATE_CHANGED = true, UNIT_SPELLCAST_SUCCEEDED = true, UNIT_AURA = true,
 }
 
 -- Resets every global and loads the addon files fresh. Returns the addon namespace.
@@ -640,6 +640,17 @@ function M.load(files)
         end,
     }
     IsPlayerSpell = function(id) return M.playerSpells[id] == true end
+    -- The player's buffs: M.auras = { { spellId, name, expirationTime (game seconds), icon } }
+    -- in order; M.aurasFail = true makes the call throw (secret auras).
+    M.auras = {}
+    C_UnitAuras = {
+        GetAuraDataByIndex = function(unit, i, filter)
+            if M.aurasFail then error("Auras cannot be accessed when secret") end
+            if unit ~= "player" or filter ~= "HELPFUL" then return nil end
+            local a = M.auras[i]
+            return a and { spellId = a[1], name = a[2], expirationTime = a[3], icon = a[4] }
+        end,
+    }
     C_Container = {
         GetItemCooldown = function(id)
             local cd = M.cooldowns[id]

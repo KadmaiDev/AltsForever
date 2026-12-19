@@ -674,3 +674,6 @@ L["Right-click to take all of it at once."] = "右键点击一次拿取全部。
 L["Filter your bags: type in the bags window's new box to light up every matching item. The search button moved to the end of that row and takes your text with it."] = "筛选背包：在背包窗口的新输入框中输入，即可高亮所有匹配的物品。搜索按钮移到了这一行的末尾，并会带上你输入的文字。"
 L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "在邮箱处，右键点击邮件视图中的物品，可一次拿取全部或拿取部分。"
 L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."] = "失落的箱子：现在在任何语言的客户端上，每种材料都会显示图标和你的角色持有的数量，按物品ID而不是名称查找。"
+L["World buffs"] = "世界增益"
+L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] = "每个角色的世界增益（屠龙者的咆哮、酋长的祝福、赞达拉之魂、风歌夜曲、厄运之槌、暗月马戏团）。指向其中一个查看各自剩余时间；角色离线时计时暂停。"
+L["World buffs stop counting down while logged out."] = "世界增益在离线时不会减少。"

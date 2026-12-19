@@ -246,7 +246,7 @@ local CHAR_FIELDS = {
     bags = "table", bank = "table", mail = "table", equip = "table", gear = "table",
     layout = "table", profs = "table", profMax = "table", recipes = "table", crafts = "table",
     reps = "table", duraSlots = "table", saves = "table", saveKills = "table",
-    account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table",
+    account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table", wbuffs = "table",
     skills = "table", notLevelling = "table", notLevellingAt = "number", currencies = "table",
     spec1 = "number", spec2 = "number", specGroup = "number", talents = "table", respecs = "table",
 }
@@ -369,6 +369,10 @@ local function RepairChar(c)
     local ref = math.max(c.seen or 0, c.updated or 0)
     if ref == 0 then ref = time() end
     if c.hearthReady then c.hearthReady = Unwrapped(c.hearthReady, ref) end
+    if c.wbuffs then
+        KeepOnly(c.wbuffs, "number", "number")
+        if next(c.wbuffs) == nil then c.wbuffs = nil end
+    end
     if c.cooldowns then
         KeepOnly(c.cooldowns, "string", "table")
         for prof, t in pairs(c.cooldowns) do
@@ -893,6 +897,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.StartMailTake()
     ns.StartMoney()
     ns.StartProfessions()
+    ns.StartWorldBuffs()
     ns.StartCharacter()
     ns.StartTalents()
     ns.StartOverview()
