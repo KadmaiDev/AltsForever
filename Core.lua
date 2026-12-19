@@ -261,7 +261,7 @@ local CHAR_FIELDS = {
     bags = "table", bank = "table", mail = "table", equip = "table", gear = "table",
     layout = "table", profs = "table", profMax = "table", recipes = "table", crafts = "table",
     reps = "table", duraSlots = "table", saves = "table", saveKills = "table",
-    account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table",
+    account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table", wbuffs = "table",
     skills = "table", notLevelling = "table", notLevellingAt = "number", currencies = "table",
     spec1 = "number", spec2 = "number", specGroup = "number", talents = "table", respecs = "table",
 }
@@ -385,6 +385,10 @@ local function RepairChar(c)
     local ref = math.max(c.seen or 0, c.updated or 0)
     if ref == 0 then ref = time() end
     if c.hearthReady then c.hearthReady = Unwrapped(c.hearthReady, ref) end
+    if c.wbuffs then
+        KeepOnly(c.wbuffs, "number", "number")
+        if next(c.wbuffs) == nil then c.wbuffs = nil end
+    end
     if c.cooldowns then
         KeepOnly(c.cooldowns, "string", "table")
         for prof, t in pairs(c.cooldowns) do
@@ -944,6 +948,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.StartMailTake()
     ns.StartMoney()
     ns.StartProfessions()
+    ns.StartWorldBuffs()
     ns.StartCharacter()
     ns.StartTalents()
     ns.StartOverview()
@@ -1258,7 +1263,7 @@ function commands.columns(arg)
     end
     local id, title = ns.ColumnId(word)
     if not id then
-        return Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, zone, played or lastseen hides or shows that column."])
+        return Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, zone, played or lastseen hides or shows that column."])
     end
     local on = not ns.ColumnShown(id)
     ns.SetColumnShown(id, on)
@@ -1475,7 +1480,7 @@ function commands.help()
     Print(L["/af scale 150 makes Alts Forever's windows one and a half times their size (any size from 50 to 300), on top of the game's UI scale."])
     Print(L["/af pin and a character's name pins them to the top of the overview, or unpins them."])
     Print(L["/af hide and a character's name hides them; /af unhide and the name shows them again."])
-    Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, zone, played or lastseen hides or shows that column."])
+    Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, zone, played or lastseen hides or shows that column."])
     Print(L["/af atlogin opens the overview by itself when you start playing, or stops it."])
     Print(L["/af largetext uses the game's normal text size in Alts Forever's windows instead of the small one, or goes back."])
     Print(L["/af resetwindows puts Alts Forever's windows back where they open by default."])

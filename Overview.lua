@@ -71,6 +71,11 @@ local COLUMNS = {
     { title = L["Cooldowns"], width = 70, center = true, sort = "cooldowns", id = "cooldowns", hover = "cooldowns",
         auto = function() return ns.AnyCooldowns() end,
         tip = L["When each character's profession cooldowns (Mooncloth, transmutes...) are ready. Point at one to see each; click it to open their professions."] },
+    -- World buffs (WorldBuffs.lua; a player's request, 2026-12-19): an icon per buff,
+    -- pointing at one lists each with its time left; shown only once someone has one.
+    { title = L["World buffs"], width = 70, center = true, sort = "worldbuffs", id = "worldbuffs", hover = "worldbuffs",
+        auto = function() return ns.AnyWorldBuffs() end,
+        tip = L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] },
     { title = L["Zone"], width = 140, sort = "zone", id = "zone" },
     { title = L["Played"], width = 70, right = true, sort = "played", id = "played" },
     { title = L["Last seen"], width = 80, right = true, sort = "seen", id = "lastseen" },
@@ -338,6 +343,8 @@ local SORTS = {
     bank = { up = true, value = function(_, c) return ns.BagSizeSort(c, "bank") end },
     -- The most cooldowns ready first, then the soonest ready.
     cooldowns = { up = true, value = function(_, c, now) return ns.CooldownSortValue(c, now) end },
+    -- The most world buffs first.
+    worldbuffs = { up = true, value = function(key, c, now) return ns.WorldBuffSortValue(key, c, now) end },
     zone = { up = true, value = function(_, c) return c.zone end },
     played = { value = function(_, c, now) return ns.PlayedNow(c, now) end },
     seen = { value = function(key, c, now) return key == ns.charKey and now or c.updated or c.seen end },
@@ -624,6 +631,12 @@ local function RowTooltip(row)
             tt:AddDoubleLine(ns.CooldownName(r), ns.CooldownText(r[2], now), 1, 0.82, 0, 1, 1, 1)
         end
     end
+    local buffs, paused = ns.WorldBuffLines(key, c, now)
+    if buffs then
+        tt:AddLine(" ")
+        for _, l in ipairs(buffs) do tt:AddDoubleLine(l[1], l[2], 1, 0.82, 0, 1, 1, 1) end
+        if paused then tt:AddLine(GREY .. L["World buffs stop counting down while logged out."] .. "|r") end
+    end
     ns.AddLockoutLines(tt, c, now)
     tt:AddLine(" ")
     local free, total = ns.BagSpace(c, "bags")
@@ -901,8 +914,34 @@ local function SpecClick(self, button)
     ns.ShowCharacter(key, "talents")
 end
 
-local HOVER_TIPS = { cooldowns = CooldownTooltip, spec = SpecTooltip }
-local HOVER_CLICKS = { cooldowns = CooldownClick, spec = SpecClick }
+-- The World buffs cell: each buff with its time left. A character with none gets the row's
+-- tooltip; the click is the row's.
+local function WorldBuffTooltip(self)
+    local row = self.row
+    local key = row.key
+    local c = key and ns.db.chars[key]
+    if not c then return end
+    local lines, paused = ns.WorldBuffLines(key, c, time())
+    if not lines then return RowTooltip(row) end
+    row:LockHighlight()
+    local tt = GameTooltip
+    tt:SetOwner(self, "ANCHOR_RIGHT")
+    tt:AddDoubleLine(ns.ColoredName(key, c), L["World buffs"], 1, 1, 1, 1, 0.82, 0)
+    for _, l in ipairs(lines) do tt:AddDoubleLine(l[1], l[2], 1, 0.82, 0, 1, 1, 1) end
+    if paused then tt:AddLine(GREY .. L["World buffs stop counting down while logged out."] .. "|r") end
+    tt:Show()
+end
+
+local function WorldBuffClick(self, button)
+    local key = self.row.key
+    if not key then return end
+    if button == "RightButton" then return ns.ShowCharacterMenu(self.row, key) end
+    GameTooltip:Hide()
+    ns.ShowGear(key)
+end
+
+local HOVER_TIPS = { cooldowns = CooldownTooltip, spec = SpecTooltip, worldbuffs = WorldBuffTooltip }
+local HOVER_CLICKS = { cooldowns = CooldownClick, spec = SpecClick, worldbuffs = WorldBuffClick }
 
 local function CreateSpaceButtons(row)
     row.spaces = {}
@@ -1046,6 +1085,8 @@ local function Due(now)
     local wait = ns.InstancesChangeIn(now)
     local cool = ns.ColumnShown("cooldowns") and ns.CooldownsChangeIn(now)
     if cool and (not wait or cool < wait) then wait = cool end
+    local buffs = ns.ColumnShown("worldbuffs") and ns.WorldBuffsChangeIn(now)
+    if buffs and (not wait or buffs < wait) then wait = buffs end
     if not wait or (dueAt and now + wait >= dueAt) then return end
     dueTick, dueAt = dueTick + 1, now + wait
     local mine = dueTick
@@ -1431,9 +1472,10 @@ function Refresh()
         cells[18]:SetText(ns.SpaceText(c, "bank"))
         cells[19]:SetText(ns.LockoutText(c, now))
         cells[20]:SetText(ns.CooldownCell(c, now))
-        cells[21]:SetText(c.zone or (GREY .. "?|r"))
-        cells[22]:SetText(ns.PlayedText(c, now))
-        cells[23]:SetText(ns.SeenText(key, c, now))
+        cells[21]:SetText(ns.WorldBuffCell(key, c, now))
+        cells[22]:SetText(c.zone or (GREY .. "?|r"))
+        cells[23]:SetText(ns.PlayedText(c, now))
+        cells[24]:SetText(ns.SeenText(key, c, now))
         played = played + (ns.PlayedNow(c, now) or 0)
         row:SetShown(not hidden)
     end

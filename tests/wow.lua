@@ -26,7 +26,7 @@ local KNOWN_EVENTS = {
     GUILDBANKFRAME_OPENED = true, GUILDBANKFRAME_CLOSED = true, GUILDBANKBAGSLOTS_CHANGED = true,
     GUILDBANK_UPDATE_TABS = true, GUILDBANK_UPDATE_MONEY = true, PLAYER_GUILD_UPDATE = true,
     UPDATE_INSTANCE_INFO = true, ENCOUNTER_END = true, BOSS_KILL = true, CHAT_MSG_ADDON = true, CHAT_MSG_SYSTEM = true,
-    PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, MODIFIER_STATE_CHANGED = true, UNIT_SPELLCAST_SUCCEEDED = true,
+    PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, MODIFIER_STATE_CHANGED = true, UNIT_SPELLCAST_SUCCEEDED = true, UNIT_AURA = true,
 }
 
 -- Resets every global and loads the addon files fresh. Returns the addon namespace.
@@ -646,6 +646,17 @@ function M.load(files)
     -- A spell's own cooldown in ms (M.baseCooldowns[id]), 0 when it has none or isn't known.
     M.baseCooldowns = {}
     GetSpellBaseCooldown = function(id) return M.baseCooldowns[id] or 0, 0 end
+    -- The player's buffs: M.auras = { { spellId, name, expirationTime (game seconds), icon } }
+    -- in order; M.aurasFail = true makes the call throw (secret auras).
+    M.auras = {}
+    C_UnitAuras = {
+        GetAuraDataByIndex = function(unit, i, filter)
+            if M.aurasFail then error("Auras cannot be accessed when secret") end
+            if unit ~= "player" or filter ~= "HELPFUL" then return nil end
+            local a = M.auras[i]
+            return a and { spellId = a[1], name = a[2], expirationTime = a[3], icon = a[4] }
+        end,
+    }
     C_Container = {
         GetItemCooldown = function(id)
             local cd = M.cooldowns[id]
