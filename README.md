@@ -184,6 +184,10 @@ Since `API_VERSION` 2:
 
 All three return nil before the player has logged in, and a new table each call.
 
+Since `API_VERSION` 3:
+
+- `AltsForever.Items()` returns everything `Count` would count in one go: `[itemID] = { count, bags, bank, mail, equip }`, totals over the characters the player can mail. It returns nil before the player has logged in, and a new table each call.
+
 ## Tests
 
 The tests run the addon outside the game against a small fake of the WoW API (`tests/wow.lua`). They need Lua 5.1 (the version WoW uses):
