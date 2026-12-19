@@ -31,7 +31,7 @@ local NOTE = 30 -- the Mail view's note above its slots (two lines of small text
 local ROW2, BOX_MIN, BOX_GAP, FIND = 28, 80, 10, 22
 local twoRows = false
 local function Top() return twoRows and TOP + ROW2 or TOP end
-local VIEWS = { "bags", "bank", "mail" }
+local VIEWS = { "bags", "bank", "mail", "guild" }
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 local BORDER = "Interface\\Common\\WhiteIconFrame"
 local BagIndex = Enum.BagIndex
@@ -66,6 +66,14 @@ local function LitIn(t)
     end
     return n
 end
+-- What a character holds in a view: their bags, bank or mail, or for "guild" everything in
+-- the bank of the guild they were last seen in (GuildBank.lua); nil if none.
+local function Held(key, c, v)
+    if v ~= "guild" then return c[v] end
+    local rec = ns.GuildBankOf(key)
+    return rec and ns.GuildBankItems(rec) or nil
+end
+
 local loadRetry = false
 -- Fills in a row from that timer: an item that never loads (one removed from the game)
 -- stops it after a few, rather than refilling every second while the window is open.
@@ -100,7 +108,7 @@ end
 -- One slot per item, with its total: for bags or a bank seen before slots were recorded,
 -- and for mail.
 local byId = {}
-local function AddCounts(totals)
+local function AddCounts(totals, bag)
     local n = 0
     for id in pairs(totals) do
         n = n + 1
@@ -108,7 +116,7 @@ local function AddCounts(totals)
     end
     for i = #byId, n + 1, -1 do byId[i] = nil end
     sort(byId)
-    local section = NewSection(false)
+    local section = NewSection(bag or false)
     for i = 1, n do Add(section, byId[i], totals[byId[i]]) end
 end
 
@@ -123,11 +131,31 @@ local function Trim()
     for i = #ids, shown + 1, -1 do ids[i], counts[i], links[i] = nil, nil, nil end
 end
 
+-- A guild bank's tabs read so far, in order (reused).
+local guildTabs = {}
+
 -- Fills the slots for a character's bags, bank or mail, one section per bag if split, else
 -- one for all; returns how it was recorded: "slots", "counts" (no layout yet), "mail" or nil
--- (nothing: never seen, or an empty mailbox).
-function ns.BagsContents(c, which, split)
+-- (nothing: never seen, or an empty mailbox). "guild": the bank of the character's guild,
+-- one slot per item with its count (only counts are kept), a section per tab if split;
+-- "guild" once any tab has been read, and the guild's record.
+function ns.BagsContents(c, which, split, key)
     shown, nSections, keys = 0, 0, 0
+    if which == "guild" then
+        local rec = ns.GuildBankOf(key or c.name)
+        wipe(guildTabs)
+        for t, tab in pairs(rec and rec.tabs or guildTabs) do
+            if tab.at then guildTabs[#guildTabs + 1] = t end
+        end
+        sort(guildTabs)
+        if split then
+            for _, t in ipairs(guildTabs) do AddCounts(rec.tabs[t].items, t) end
+        elseif guildTabs[1] then
+            AddCounts(ns.GuildBankItems(rec))
+        end
+        Trim()
+        return guildTabs[1] and "guild" or nil, rec
+    end
     if which == "mail" then
         local how = c.mail and next(c.mail) and "mail" or nil
         if how then AddCounts(c.mail) end
@@ -173,6 +201,11 @@ local RetryLater
 
 -- A section's title: the bag's name (or bank tab), or the whole place's.
 local function SectionName(c, bag)
+    if view == "guild" then
+        local rec = ns.GuildBankOf(shownKey)
+        if not rec then return L["Guild bank"] end
+        return bag and ns.GuildTabName(rec, bag) or rec.name
+    end
     if not bag then return view == "bank" and L["Bank"] or view == "mail" and L["Mail"] or L["Bags"] end
     if bag == BagIndex.Backpack then return BACKPACK_TOOLTIP or L["Backpack"] end
     if bag == BagIndex.Keyring then return KEYRING or L["Keyring"] end
@@ -549,6 +582,7 @@ end
 -- Where the lit item (or any lit item) is: each character's bags, bank and mail holding it,
 -- the character with most first. What the arrows beside "Showing: ..." step through.
 local stops = {}
+local banks = {} -- reused: the guild banks within reach
 
 local function ByMost(a, b)
     if a.n ~= b.n then return a.n > b.n end
@@ -571,6 +605,20 @@ local function Stops()
         if h.bags > 0 then stops[#stops + 1] = { key = h.key, view = "bags" } end
         if h.bank > 0 then stops[#stops + 1] = { key = h.key, view = "bank" } end
         if h.mail > 0 then stops[#stops + 1] = { key = h.key, view = "mail" } end
+    end
+    -- Then each guild bank with it, shown on the character you're looking at if they're in
+    -- that guild, else on its first member tooltips show.
+    for _, rec in ipairs(ns.GuildBanksHere(banks)) do
+        if rec.members and LitIn(ns.GuildBankItems(rec)) > 0 then
+            local who = rec.members[shownKey] and shownKey
+            if not who then
+                for key in pairs(rec.members) do
+                    local c = ns.db.chars[key]
+                    if c and not ns.Hidden(c) and (not who or key < who) then who = key end
+                end
+            end
+            if who then stops[#stops + 1] = { key = who, view = "guild" } end
+        end
     end
     return stops
 end
@@ -613,6 +661,12 @@ local function Seen(c, now)
         local ago = ns.FormatAgo(now - c.bankAt)
         return L["Bank last visited: %s"]:format(ago), ago
     end
+    if view == "guild" then
+        local rec = ns.GuildBankOf(shownKey)
+        if not (rec and rec.at) then return "", "" end
+        local ago = ns.FormatAgo(now - rec.at)
+        return L["Guild bank last visited: %s"]:format(ago), ago
+    end
     if view == "mail" then
         if not c.mailAt then return "", "" end
         local ago = ns.FormatAgo(now - c.mailAt)
@@ -645,17 +699,26 @@ end
 -- it wouldn't, "By bag" loses its words (the tick box and its tooltip stay), then the
 -- character button gives up width, down to WHO_MIN (its name cut short), and if that's
 -- still too wide the counts go (the character menu still has them).
+local WORDS = { bags = L["Bags"], bank = L["Bank"], mail = L["Mail"], guild = L["Guild bank"] }
 local function ViewButtons(c, counts)
-    local need = 0
+    local need, last = 0, frame.mail
     for _, v in ipairs(VIEWS) do
         local b = frame[v]
-        local n = counts and LitIn(c[v]) or 0
-        local word = v == "bank" and L["Bank"] or v == "mail" and L["Mail"] or L["Bags"]
-        b:SetText(n > 0 and (word .. " (" .. n .. ")") or word)
-        local w = max(BUTTON_MIN, floor(TextWidth(b.GetFontString and b:GetFontString(), 36) + 20))
-        b:SetWidth(w)
-        need = need + 4 + w
+        -- Guild bank: only for a character in a guild whose bank is recorded.
+        local on = v ~= "guild" or ns.GuildBankOf(shownKey) ~= nil
+        b:SetShown(on)
+        if on then
+            local n = counts and LitIn(Held(shownKey, c, v)) or 0
+            local word = WORDS[v]
+            b:SetText(n > 0 and (word .. " (" .. n .. ")") or word)
+            local w = max(BUTTON_MIN, floor(TextWidth(b.GetFontString and b:GetFontString(), 36) + 20))
+            b:SetWidth(w)
+            need = need + 4 + w
+            last = b
+        end
     end
+    frame.split:ClearAllPoints()
+    frame.split:SetPoint("LEFT", last, "RIGHT", 4, 0)
     return need + 4 + TICK
 end
 
@@ -740,9 +803,9 @@ end
 
 -- The slot area's height for a character's bags or bank (fills the shared lists, so only
 -- before Fill reads them).
-local function ContentHeight(c, which, split)
-    local how = ns.BagsContents(c, which, split)
-    local y = how == "mail" and NOTE or 0
+local function ContentHeight(c, which, split, key)
+    local how = ns.BagsContents(c, which, split, key)
+    local y = (how == "mail" or how == "guild") and NOTE or 0
     for n = 1, nSections do
         local s = sections[n]
         y = y + HEADER + ceil((s.to - s.from + 1) / cols) * (SIZE + GAP) + SECTION_GAP
@@ -786,31 +849,35 @@ function Fill()
         if Lighting() then
             for _, s in ipairs(Stops()) do
                 local sc = ns.db.chars[s.key]
-                if sc then h = max(h, ContentHeight(sc, s.view, split)) end
+                if sc then h = max(h, ContentHeight(sc, s.view, split, s.key)) end
             end
         end
-        if searchDocked then h = max(h, ContentHeight(c, "bags", split), ContentHeight(c, "bank", split)) end
+        if searchDocked then h = max(h, ContentHeight(c, "bags", split, shownKey), ContentHeight(c, "bank", split, shownKey)) end
         steady = h
     else
         steady = nil
     end
-    local how = ns.BagsContents(c, view, split)
+    -- Another character, not in a recorded guild: their bags in its place.
+    if view == "guild" and not ns.GuildBankOf(shownKey) then view = "bags" end
+    local how, guild = ns.BagsContents(c, view, split, shownKey)
     frame.who:SetText(ns.ColoredName(shownKey, c))
     Tabs(c)
     for _, v in ipairs(VIEWS) do
         if v == view then frame[v]:LockHighlight() else frame[v]:UnlockHighlight() end
     end
     frame.split:SetChecked(split)
-    -- Mail is a list, not slots: one grid whatever "By bag" says.
+    -- Mail is a list, not slots: one grid whatever "By bag" says. A guild bank splits by tab.
     frame.split:SetEnabled(view ~= "mail")
 
-    -- Mail: say plainly that this is the mailbox as it was, not what's there now.
+    -- Mail and the guild bank: say plainly that this is how it was, not what's there now.
     local y, free = 0, 0
-    local mailNote = how == "mail"
+    local mailNote = how == "mail" or how == "guild"
     frame.note:SetShown(mailNote)
     if mailNote then
         frame.note:SetWidth(cols * (SIZE + GAP) - GAP)
-        if shownKey == ns.charKey and ns.MailboxOpen and ns.MailboxOpen() then
+        if how == "guild" then
+            frame.note:SetText(GREY .. L["What the guild bank held when one of your characters last opened it, in the tabs their rank could see. Newer changes aren't shown."] .. "|r")
+        elseif shownKey == ns.charKey and ns.MailboxOpen and ns.MailboxOpen() then
             -- At the mailbox: say what a click does (MailTake.lua).
             frame.note:SetText("|cff99ccff" .. L["Click an item to see every stack of it in your mail and take it."] .. "|r")
         else
@@ -825,7 +892,7 @@ function Fill()
         if how == "slots" then
             local size = s.bag == BagIndex.Keyring and "" or (" / " .. (s.to - s.from + 1))
             h:SetText(title .. GREY .. "  (" .. s.used .. size .. ")|r")
-        elseif how == "mail" then
+        elseif how == "mail" or how == "guild" then
             h:SetText(title .. GREY .. "  (" .. s.used .. ")|r")
         else
             -- Totals only: say so beside the heading (too long for the bottom row).
@@ -835,7 +902,7 @@ function Fill()
         h:ClearAllPoints()
         h:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 0, -y)
         h:Show()
-        h.line:SetShown(how == "slots" or how == "mail")
+        h.line:SetShown(how == "slots" or how == "mail" or how == "guild")
         y = y + HEADER
         for i = s.from, s.to do
             local k = i - s.from
@@ -861,6 +928,8 @@ function Fill()
         local text
         if view == "bank" then
             text = L["Bank not seen yet.\nVisit the bank on this character once."]
+        elseif view == "guild" then
+            text = L["Nothing read from this guild bank yet.\nOpen it on a character in the guild once."]
         elseif view == "mail" then
             text = c.mail and L["The mailbox was empty when this character last opened it.\nNewer mail isn't shown."]
                 or L["Mailbox not seen yet.\nOpen the mailbox on this character once."]
@@ -898,7 +967,9 @@ function Fill()
     frame.stop:SetShown(lighting)
     local seen, ago = "", ""
     if how or (view == "mail" and c.mail) then seen, ago = Seen(c, time()) end
-    frame.money:SetText(c.money and GetCoinTextureString(c.money) or "")
+    local money = c.money
+    if view == "guild" then money = guild and guild.money end
+    frame.money:SetText(money and GetCoinTextureString(money) or "")
     Footer(lighting, seen, ago)
     if ns.MarkMail then ns.MarkMail() end -- the lit item's mails glow in the open inbox
 end
@@ -920,7 +991,7 @@ local function Matching(words)
     for key, c in pairs(ns.db.chars) do
         if key == shownKey or not ns.Hidden(c) then
             for _, v in ipairs(VIEWS) do
-                local t = c[v]
+                local t = Held(key, c, v)
                 if t then
                     for id in pairs(t) do
                         if not seen[id] then
@@ -1083,6 +1154,15 @@ local function CreateWindow()
         GameTooltip:Show()
     end)
     f.mail:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ViewButton("guild", L["Guild bank"], f.mail)
+    f.guild:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(L["Guild bank"])
+        GameTooltip:AddLine(L["What this character's guild bank held when one of your characters last opened it."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    f.guild:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.guild:Hide()
 
     -- All in one grid, or a section per bag (the choice is kept for every character).
     local split = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
@@ -1332,9 +1412,9 @@ function ns.BagsLighting() return frame ~= nil and Lighting() end
 -- The view on the shown character holding what's lit: the one shown if it does, else the
 -- first that does, else nil.
 local function ViewWithLit(c)
-    if LitIn(c[view]) > 0 then return view end
+    if LitIn(Held(shownKey, c, view)) > 0 then return view end
     for _, v in ipairs(VIEWS) do
-        if LitIn(c[v]) > 0 then return v end
+        if LitIn(Held(shownKey, c, v)) > 0 then return v end
     end
 end
 
@@ -1345,11 +1425,13 @@ end
 function ns.BagsPreview(id)
     local c = frame and frame:IsShown() and ns.db.chars[shownKey]
     if not c then return false end
-    local here = c[view] and c[view][id]
+    local held = Held(shownKey, c, view)
+    local here = held and held[id]
     local there
     if not here then
         for _, v in ipairs(VIEWS) do
-            if c[v] and c[v][id] then
+            local t = Held(shownKey, c, v)
+            if t and t[id] then
                 there = v
                 break
             end
@@ -1399,6 +1481,14 @@ function ns.BagsHold(on)
     if searchDocked == on then return end
     searchDocked = on
     if frame and frame:IsShown() then Fill() end
+end
+
+-- A guild bank read, forgotten or turned on or off (GuildBank.lua): its view, or its button,
+-- may be showing on anyone, and the box may match what's in it.
+function ns.BagsGuildChanged()
+    if not (frame and frame:IsShown()) then return end
+    if filterSet and litSet == filterSet then return Relight(false) end
+    Fill()
 end
 
 -- The scanner calls this after each bags or bank scan; money changes too.

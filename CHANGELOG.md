@@ -1,3 +1,7 @@
+## Alts Forever 1.20.0 (not yet released)
+
+- **Guild banks:** open your guild's bank and Alts Forever reads every tab your rank can see. Item tooltips show how many it held under your characters, as "Guild bank: Name" (not in their Total), the bags window has a Guild bank view for every character in that guild (every tab together, or tab by tab with By bag, with the guild's gold), and the search lists it among who has an item. It's what the bank held when one of your characters last opened it. Set Guild bank to Never on the Tooltips page (or `/af guildbank`) and it isn't read at all; `/af guildbank forget Name` forgets one.
+
 ## Alts Forever 1.19.1
 
 - **Waylaid Crates in every language:** Alts Forever now knows all 30 Waylaid Crates and their materials by item ID, so the materials grid shows every material's icon and your characters' counts on French and other clients too, where the crate's list names the materials differently from the items. If Blizzard changes a crate's amounts, its own text is read instead, as before. Thanks to the French player who kept reporting it.

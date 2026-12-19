@@ -23,6 +23,8 @@ local KNOWN_EVENTS = {
     TIME_PLAYED_MSG = true, UNIT_NAME_UPDATE = true, UPDATE_FACTION = true, CURRENCY_DISPLAY_UPDATE = true,
     ACTIVE_TALENT_GROUP_CHANGED = true, ACTIVE_COMBAT_CONFIG_CHANGED = true, PLAYER_TALENT_UPDATE = true,
     TRAIT_CONFIG_UPDATED = true, TRAIT_TREE_CURRENCY_INFO_UPDATED = true, GET_ITEM_INFO_RECEIVED = true,
+    GUILDBANKFRAME_OPENED = true, GUILDBANKFRAME_CLOSED = true, GUILDBANKBAGSLOTS_CHANGED = true,
+    GUILDBANK_UPDATE_TABS = true, GUILDBANK_UPDATE_MONEY = true, PLAYER_GUILD_UPDATE = true,
     UPDATE_INSTANCE_INFO = true, ENCOUNTER_END = true, BOSS_KILL = true, CHAT_MSG_ADDON = true, CHAT_MSG_SYSTEM = true,
     PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, MODIFIER_STATE_CHANGED = true, UNIT_SPELLCAST_SUCCEEDED = true,
 }
@@ -895,6 +897,40 @@ function M.load(files)
         return false
     end
     GetMoney = function() return M.money end
+    -- The player's guild and its bank: M.guild = { name, money, tabs = { { name, viewable,
+    -- slots = { [slot] = { itemID, count } } } } } or nil (not in a guild). A tab's slots read
+    -- empty until the server has sent it: QueryGuildBankTab only records the question
+    -- (M.guildQueries); M.answerGuildTab(t) sends it, as the server would, firing the event.
+    M.guild, M.guildQueries, M.guildCurrent = nil, {}, 1
+    M.guildSent = {} -- [tab] = true once sent
+    GetGuildInfo = function(unit)
+        if unit == "player" and M.guild then return M.guild.name, "Member", 3 end
+    end
+    IsInGuild = function() return M.guild ~= nil end
+    GetNumGuildBankTabs = function() return M.guild and #M.guild.tabs or 0 end
+    GetCurrentGuildBankTab = function() return M.guildCurrent end
+    GetGuildBankTabInfo = function(t)
+        local tab = M.guild and M.guild.tabs[t]
+        if tab then return tab.name, "icon", tab.viewable ~= false, true, 0, 0 end
+    end
+    QueryGuildBankTab = function(t) M.guildQueries[#M.guildQueries + 1] = t end
+    local function GuildSlot(t, slot)
+        local tab = M.guild and M.guildSent[t] and M.guild.tabs[t]
+        return tab and tab.slots[slot]
+    end
+    GetGuildBankItemLink = function(t, slot)
+        local item = GuildSlot(t, slot)
+        if item then return "|cffffffff|Hitem:" .. item[1] .. "::::::::|h[x]|h|r" end
+    end
+    GetGuildBankItemInfo = function(t, slot)
+        local item = GuildSlot(t, slot)
+        if item then return "icon:" .. item[1], item[2], false, false, 1 end
+    end
+    GetGuildBankMoney = function() return M.guild and M.guild.money or 0 end
+    function M.answerGuildTab(t)
+        M.guildSent[t] = true
+        M.fire("GUILDBANKBAGSLOTS_CHANGED")
+    end
     -- The trainer's reset box accepted (the gold goes later, by PLAYER_MONEY).
     M.wipes = 0
     ConfirmTalentWipe = function() M.wipes = M.wipes + 1 end

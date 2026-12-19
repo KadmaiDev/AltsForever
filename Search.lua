@@ -57,6 +57,29 @@ local function Counted(key, c)
     return not ns.Hidden(c)
 end
 
+-- A guild bank the search counts (GuildBank.lua), and on whom its Guild bank view opens: with
+-- characters ticked, one of theirs that's ticked; else one within reach, on you if you're a
+-- member, else its first member (nil if none is known: listed, but there's nothing to open).
+local function GuildCounted(rec)
+    if ns.db.guildBankOff then return false end
+    local members = rec.members or {}
+    if only then
+        local who
+        for key in pairs(members) do
+            if only[key] and (not who or key < who) then who = key end
+        end
+        return who ~= nil, who
+    end
+    if ns.Elsewhere(rec) then return false end
+    if members[ns.charKey] then return true, ns.charKey end
+    local who
+    for key in pairs(members) do
+        local c = ns.db.chars[key]
+        if c and not ns.Hidden(c) and (not who or key < who) then who = key end
+    end
+    return true, who
+end
+
 local function ItemName(id)
     local name = C_Item.GetItemNameByID(id)
     if not issecretvalue(name) and type(name) == "string" and name ~= "" then return name end
@@ -84,6 +107,12 @@ local function Build()
             end
         end
     end
+    for _, key in ipairs(ns.GuildBankKeys()) do
+        local rec = ns.db.guildBanks[key]
+        if GuildCounted(rec) then
+            for id in pairs(ns.GuildBankItems(rec)) do seen[id] = true end
+        end
+    end
     for id in pairs(seen) do
         local name = ItemName(id)
         if name then
@@ -99,7 +128,7 @@ end
 
 local function ByCount(a, b)
     if a.n ~= b.n then return a.n > b.n end
-    return a.key < b.key
+    return (a.key or "") < (b.key or "")
 end
 
 local function YouFirst(a, b)
@@ -121,6 +150,16 @@ local function Holders(id)
                 list[#list + 1] = { key = key, c = c, n = n }
                 total = total + n
             end
+        end
+    end
+    -- Guild banks too (`guild` = its record; `key` = whose Guild bank view shows it).
+    for _, gkey in ipairs(ns.GuildBankKeys()) do
+        local rec = ns.db.guildBanks[gkey]
+        local counted, who = GuildCounted(rec)
+        local n = counted and ns.GuildBankItems(rec)[id] or 0
+        if n > 0 then
+            list[#list + 1] = { key = who, guild = rec, n = n }
+            total = total + n
         end
     end
     sort(list, ByCount)
@@ -239,7 +278,7 @@ function ns.SearchDetail(e)
         local who = {}
         for i = 1, min(#e.holders, SHOWN_HOLDERS) do
             local h = e.holders[i]
-            who[i] = ns.ListShortName(h.key, h.c) .. " " .. h.n
+            who[i] = (h.guild and ns.GuildBankLabel(h.guild) or ns.ListShortName(h.key, h.c)) .. " " .. h.n
         end
         if #e.holders > SHOWN_HOLDERS then who[#who + 1] = L["+%d more"]:format(#e.holders - SHOWN_HOLDERS) end
         parts[#parts + 1] = table.concat(who, ", ")
@@ -310,17 +349,18 @@ local function Pick(e, link)
     if link then return Link(e) end
     -- The bags window open on someone who has it: lit up there, where you're looking.
     if ns.BagsShownKey() and ns.BagsPreview(e.id) then return Kept() end
-    local h = e.holders[1]
+    -- You first, then the character with most, then a guild bank.
+    local h
     for _, x in ipairs(e.holders) do
-        if x.key == ns.charKey then
-            h = x
-            break
-        end
+        if not x.guild and (x.key == ns.charKey or not h) then h = x end
+        if h and h.key == ns.charKey then break end
     end
-    if not h then
+    h = h or e.holders[1]
+    if not (h and h.key) then
         if ns.BagsShownKey() then Kept() end
         return
     end
+    if h.guild then return Open(h.key, "guild", e.id) end
     local c = h.c
     if c.bags and c.bags[e.id] then
         Open(h.key, "bags", e.id)
@@ -390,20 +430,26 @@ local function HolderMenu(row)
         root:CreateTitle(name)
         for _, h in ipairs(e.holders) do
             local key, c = h.key, h.c
-            local who = ns.ListName(key, c)
-            local inBags, inBank = c.bags and c.bags[id] or 0, c.bank and c.bank[id] or 0
-            local inMail, worn = c.mail and c.mail[id] or 0, c.equip and c.equip[id] or 0
-            if inBags > 0 then
-                root:CreateButton(L["%s: %d in bags"]:format(who, inBags), Chosen(function() Open(key, "bags", id) end))
-            end
-            if inBank > 0 then
-                root:CreateButton(L["%s: %d in the bank"]:format(who, inBank), Chosen(function() Open(key, "bank", id) end))
-            end
-            if worn > 0 then
-                root:CreateButton(L["%s: wearing it"]:format(who), Chosen(function() Gear(key) end))
-            end
-            if inMail > 0 then
-                root:CreateButton(L["%s: %d in the mail"]:format(who, inMail), Chosen(function() Open(key, "mail", id) end))
+            if h.guild then
+                local b = root:CreateButton(L["%s: %d in the guild bank"]:format(ns.GuildBankLabel(h.guild), h.n),
+                    Chosen(function() Open(key, "guild", id) end))
+                if not key then b:SetEnabled(false) end
+            else
+                local who = ns.ListName(key, c)
+                local inBags, inBank = c.bags and c.bags[id] or 0, c.bank and c.bank[id] or 0
+                local inMail, worn = c.mail and c.mail[id] or 0, c.equip and c.equip[id] or 0
+                if inBags > 0 then
+                    root:CreateButton(L["%s: %d in bags"]:format(who, inBags), Chosen(function() Open(key, "bags", id) end))
+                end
+                if inBank > 0 then
+                    root:CreateButton(L["%s: %d in the bank"]:format(who, inBank), Chosen(function() Open(key, "bank", id) end))
+                end
+                if worn > 0 then
+                    root:CreateButton(L["%s: wearing it"]:format(who), Chosen(function() Gear(key) end))
+                end
+                if inMail > 0 then
+                    root:CreateButton(L["%s: %d in the mail"]:format(who, inMail), Chosen(function() Open(key, "mail", id) end))
+                end
             end
         end
         root:CreateButton(L["Link in chat"], function() Link(e) end)
