@@ -90,11 +90,11 @@ end)
 
 -- The parts of item tooltips as a grid on the page, each Always, Shift or Never (the
 -- owner's idea, 2026-11-26, from a player's request for Skill-ups and the Total on Shift).
-local PARTS = "Item counts | Total line | Can craft | Skill-ups | Recipe status | Upgrades | Waylaid Crate materials | Other rulesets and factions"
+local PARTS = "Item counts | Total line | Guild bank | Can craft | Skill-ups | Recipe status | Upgrades | Waylaid Crate materials | Other rulesets and factions"
 
 function gridState(f)
     local out = {}
-    for _, part in ipairs(f.modes and AltsForeverOptionsPanel and { "counts", "total", "crafting", "skillups", "recipes", "upgrades", "crates", "rulesets" } or {}) do
+    for _, part in ipairs(f.modes and AltsForeverOptionsPanel and { "counts", "total", "guildbank", "crafting", "skillups", "recipes", "upgrades", "crates", "rulesets" } or {}) do
         local row, pick = f.modes[part], "-"
         for _, mode in ipairs({ "always", "shift", "never" }) do
             if row[mode]:GetChecked() then pick = pick == "-" and mode or pick .. "+" .. mode end
@@ -114,7 +114,7 @@ test("Options page: the tooltip parts are a grid under Show Alts Forever in tool
     for _, part in ipairs(ns.TIP_PARTS) do names[#names + 1] = f.modes[part].label.text end
     eq(table.concat(names, " | "), PARTS)
     eq(f.modeHeads[1].text .. " " .. f.modeHeads[2].text .. " " .. f.modeHeads[3].text, "Always Shift Never")
-    eq(gridState(f), "always always always always always always always never", "one choice each; other rulesets Never by default")
+    eq(gridState(f), "always always always always always always always always never", "one choice each; other rulesets Never by default")
     local gold = f.checks[2]
     eq(gold.label.text, "Show alts' gold on bag money")
     -- Hovering a choice says what the part is and what the choices mean.
@@ -127,7 +127,7 @@ test("Options page: the tooltip parts are a grid under Show Alts Forever in tool
     eq(AltsForeverDB.tipShift.total, true)
     pickMode("counts", "never")
     eq(AltsForeverDB.countsOff, true)
-    eq(gridState(f), "never shift always always always always always never")
+    eq(gridState(f), "never shift always always always always always always never")
     -- Tooltips off: the grid and the boxes under it grey out, keeping their choices.
     master:SetChecked(false)
     master.scripts.OnClick(master)
@@ -136,7 +136,7 @@ test("Options page: the tooltip parts are a grid under Show Alts Forever in tool
         for _, mode in ipairs({ "always", "shift", "never" }) do eq(f.modes[part][mode]:IsEnabled(), false, part) end
     end
     eq(gold:IsEnabled(), false)
-    eq(gridState(f), "never shift always always always always always never")
+    eq(gridState(f), "never shift always always always always always always never")
     master:SetChecked(true)
     master.scripts.OnClick(master)
     eq(f.modes.counts.always:IsEnabled(), true)

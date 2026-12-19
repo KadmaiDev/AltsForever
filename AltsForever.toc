@@ -30,6 +30,7 @@ Locale_zhCN.lua
 Locale_zhTW.lua
 Core.lua
 Scanner.lua
+GuildBank.lua
 Mail.lua
 MailRules.lua
 MailTake.lua

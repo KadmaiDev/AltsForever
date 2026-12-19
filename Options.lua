@@ -261,6 +261,7 @@ function ns.ForgetCharacter(key)
         if next(ns.db.hiddenChars) == nil then ns.db.hiddenChars = nil end
     end
     if ns.ForgetMailRules then ns.ForgetMailRules(key) end
+    if ns.GuildBanksForget then ns.GuildBanksForget(key) end
     ns.PruneRecipeInfo()
     ns.InvalidateCache()
     if ns.LockoutsChanged then ns.LockoutsChanged() end -- an open Lockouts window may list them
@@ -422,6 +423,7 @@ local TIP_HELP = {
     recipes = L["Recipe tooltips say whether each of your characters knows the recipe, can learn it or needs more skill. /af recipes turns it on or off."],
     upgrades = L["Item tooltips name which of your characters an item would be an upgrade for, judged by their talents. Right-click a character in the overview to change their role; Upgrade weights..., on the Upgrades page, changes what each stat is worth. /af upgrades turns it on or off."],
     crates = L["A Waylaid Crate's tooltip shows how much of each material it asks for your characters have. /af crates turns it on or off."],
+    guildbank = L["Item tooltips list how many your guild's bank held when one of your characters last opened it, under your characters and not in their Total. The Guild bank view in the bags window shows it tab by tab. Never also stops reading the guild bank. /af guildbank turns it on or off."],
     rulesets = L["Tooltips also list your characters on other rulesets (Normal, PvP...) and the other faction, under their own heading. They can't trade or mail with this one, so they're Never by default; the overview has its own settings for them. /af rulesets turns it on or off."],
 }
 
@@ -433,6 +435,7 @@ function ns.TipPartName(part)
     elseif part == "recipes" then return L["Recipe status"]
     elseif part == "upgrades" then return L["Upgrades"]
     elseif part == "crates" then return L["Waylaid Crate materials"]
+    elseif part == "guildbank" then return L["Guild bank"]
     elseif part == "rulesets" then return L["Other rulesets and factions"] end
     return part
 end

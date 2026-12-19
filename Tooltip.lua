@@ -345,9 +345,9 @@ function ns.SetRecipeTips(on) ns.db.recipeTipsOff = not on or nil end
 -- Skill-ups and the Total on Shift, 2026-11-26, after Profession Master's "Extend on Shift";
 -- the owner made it a choice per part). Never is each part's own off switch, so the slash
 -- commands and saves from before keep working; Shift is `db.tipShift[part] = true`.
-ns.TIP_PARTS = { "counts", "total", "crafting", "skillups", "recipes", "upgrades", "crates", "rulesets" }
+ns.TIP_PARTS = { "counts", "total", "guildbank", "crafting", "skillups", "recipes", "upgrades", "crates", "rulesets" }
 local OFF = { counts = "countsOff", total = "totalOff", crafting = "canCraftOff", skillups = "skillupsOff",
-    recipes = "recipeTipsOff", upgrades = "upgradesOff", crates = "cratesOff" }
+    recipes = "recipeTipsOff", upgrades = "upgradesOff", crates = "cratesOff", guildbank = "guildBankOff" }
 
 function ns.TipMode(part)
     local db = ns.db
@@ -368,6 +368,7 @@ function ns.SetTipMode(part, mode)
     elseif part == "recipes" then ns.SetRecipeTips(on)
     elseif part == "upgrades" then ns.SetUpgrades(on)
     elseif part == "crates" then ns.SetCrates(on)
+    elseif part == "guildbank" then ns.SetGuildBank(on)
     elseif part == "rulesets" then ns.SetOtherRulesets(on)
     else return end
     local shift = ns.db.tipShift or {}
@@ -450,7 +451,7 @@ function ns.AddLines(tt, id)
     end
 
     local rows = e.n + (curCount > 0 and 1 or 0)
-    if rows == 0 and not e.groups then return end
+    if rows == 0 and not e.groups then return false end
 
     tt:AddLine(" ")
     local first = tt.NumLines and tt:NumLines() + 1
@@ -475,7 +476,7 @@ function ns.AddLines(tt, id)
 
     -- Columns only when others have it too (on your own there's nothing to line up),
     -- and only in tooltips with named lines (the game's).
-    if e == EMPTY or not first then return end
+    if e == EMPTY or not first then return true end
     local st = states[tt]
     if not st then
         st = {}
@@ -488,6 +489,7 @@ function ns.AddLines(tt, id)
     st.e, st.id, st.cur = e, id, curCount > 0
     st.row = first + (total and 1 or 0)
     Apply(tt)
+    return true
 end
 
 
@@ -508,7 +510,9 @@ local function OnItem(tt, data)
         if Shows(db, "crafting", held) then ns.AddCraftLines(tt, id) end
         if Shows(db, "skillups", held) then ns.AddSkillupLines(tt, id) end
         if Shows(db, "crates", held) then ns.AddCrateLines(tt, id, data) end
-        if Shows(db, "counts", held) then ns.AddLines(tt, id) end
+        local counted = Shows(db, "counts", held) and ns.AddLines(tt, id)
+        -- Guild banks under your characters, not in their Total (GuildBank.lua).
+        if Shows(db, "guildbank", held) then ns.AddGuildBankLines(tt, id, counted) end
     end
 end
 

@@ -266,6 +266,7 @@ local DB_FIELDS = {
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
     currencyGroups = "table", currencyHeadings = "table", hiddenChars = "table", hideHintSeen = "boolean", openAtLogin = "boolean", specArt = "table", talentTrees = "table",
+    guildBanks = "table", guildBankOff = "boolean",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -438,6 +439,39 @@ local function Repair(saved)
     if saved.setSteps then KeepOnly(saved.setSteps, "string", "string") end -- Upgrades.lua
     if saved.currencyGroups then KeepOnly(saved.currencyGroups, "number", "string") end -- Currency.lua
     if saved.currencyHeadings then KeepOnly(saved.currencyHeadings, "string", "number") end
+    -- Guild banks (GuildBank.lua): a record per guild, its tabs' item counts and members.
+    if saved.guildBanks then
+        KeepOnly(saved.guildBanks, "string", "table")
+        for key, rec in pairs(saved.guildBanks) do
+            if type(rec.name) ~= "string" then
+                saved.guildBanks[key] = nil
+            else
+                for _, f in ipairs({ "realm", "faction", "by" }) do
+                    if rec[f] ~= nil and type(rec[f]) ~= "string" then rec[f] = nil end
+                end
+                for _, f in ipairs({ "at", "money" }) do
+                    if rec[f] ~= nil and type(rec[f]) ~= "number" then rec[f] = nil end
+                end
+                if rec.members ~= nil and type(rec.members) ~= "table" then rec.members = nil end
+                if rec.members then
+                    KeepOnly(rec.members, "string", "boolean")
+                    if next(rec.members) == nil then rec.members = nil end
+                end
+                if type(rec.tabs) ~= "table" then rec.tabs = {} end
+                KeepOnly(rec.tabs, "number", "table")
+                for i, tab in pairs(rec.tabs) do
+                    if type(tab.items) ~= "table" then
+                        rec.tabs[i] = nil
+                    else
+                        KeepOnly(tab.items, "number", "number")
+                        if tab.name ~= nil and type(tab.name) ~= "string" then tab.name = nil end
+                        if tab.at ~= nil and type(tab.at) ~= "number" then tab.at = nil end
+                    end
+                end
+            end
+        end
+        if next(saved.guildBanks) == nil then saved.guildBanks = nil end
+    end
     if saved.goldDaysBy then
         KeepOnly(saved.goldDaysBy, "string", "table")
         for _, days in pairs(saved.goldDaysBy) do KeepOnly(days, "number", "number") end
@@ -889,6 +923,7 @@ ns.On("PLAYER_LOGIN", function()
     local newChar = ns.db.chars[name] == nil
     ns.charKey, ns.char = ns.InitChar(ns.db, name, class, UnitFactionGroup("player"), ns.PlayerRealm())
     ns.StartScanner()
+    ns.StartGuildBank()
     ns.StartMail()
     ns.StartMailRules()
     ns.StartMailTake()
@@ -1052,10 +1087,50 @@ function commands.crates()
     TipPrint(ns.CratesOn() and L["Waylaid Crate materials in tooltips on."] or L["Waylaid Crate materials in tooltips off."])
 end
 
+-- /af guildbank turns guild banks on or off (GuildBank.lua; off = Never: nothing read or
+-- shown); /af guildbank forget Name forgets that guild's bank, /af guildbank forget lists them.
+function commands.guildbank(arg)
+    local word, rest = (arg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    if word:lower() ~= "forget" then
+        ns.SetTipMode("guildbank", ns.GuildBankOn() and "never" or "always")
+        return TipPrint(ns.GuildBankOn() and L["Guild banks on."] or L["Guild banks off: not read or shown."])
+    end
+    local keys = ns.GuildBankKeys()
+    local want = rest:lower()
+    if want ~= "" then
+        -- Guild names are only unique within a world: with several of that name, the one
+        -- on this character's ruleset and faction, else none (peer review 2026-12-19).
+        local found, here, nHere
+        for _, key in ipairs(keys) do
+            local rec = ns.db.guildBanks[key]
+            if rec.name:lower() == want then
+                found = found or {}
+                found[#found + 1] = key
+                if not ns.Elsewhere(rec) then here, nHere = key, (nHere or 0) + 1 end
+            end
+        end
+        -- (With this character's realm unknown, every same-faction one counts as here.)
+        local pick = found and (#found == 1 and found[1] or nHere == 1 and here or nil)
+        if pick then return Print(L["Forgot %s's guild bank."]:format(ns.ForgetGuildBank(pick))) end
+        if found then
+            Print(L["Several guild banks are named %s: log in on a character on the ruleset and faction of the one to forget, then try again."]:format(rest))
+        else
+            Print(L["No guild bank named '%s'."]:format(rest))
+        end
+    end
+    if #keys == 0 then return Print(L["No guild banks recorded yet."]) end
+    Print(L["Guild banks recorded (/af guildbank forget and a name forgets one):"])
+    for _, key in ipairs(keys) do
+        local rec = ns.db.guildBanks[key]
+        Print("  " .. rec.name .. " (" .. ns.GroupLabel(rec, true, true) .. ")")
+    end
+end
+
 -- /af shift lists each part of item tooltips with its choice (Always, Shift, Never);
 -- /af shift <part> puts that part on Shift, or back to Always.
 local SHIFT_WORDS = { counts = "counts", total = "total", crafting = "crafting", craft = "crafting",
-    skillups = "skillups", recipes = "recipes", upgrades = "upgrades", crates = "crates", rulesets = "rulesets" }
+    skillups = "skillups", recipes = "recipes", upgrades = "upgrades", crates = "crates", rulesets = "rulesets",
+    guildbank = "guildbank", guild = "guildbank" }
 function commands.shift(arg)
     local part = SHIFT_WORDS[(arg or ""):lower():match("^%s*(%a*)") or ""]
     if part then
@@ -1066,7 +1141,7 @@ function commands.shift(arg)
     for _, p in ipairs(ns.TIP_PARTS) do
         Print("  " .. L["%s: %s"]:format(ns.TipPartName(p), ns.TipModeName(ns.TipMode(p))))
     end
-    Print(L["/af shift <part> puts a part on Shift, or back to Always: counts, total, crafting, skillups, recipes, upgrades, crates, rulesets."])
+    Print(L["/af shift <part> puts a part on Shift, or back to Always: counts, total, guildbank, crafting, skillups, recipes, upgrades, crates, rulesets."])
 end
 
 function commands.gold()
@@ -1364,7 +1439,8 @@ function commands.help()
     Print(L["/af search (or /afs), with or without a name, finds an item on any of your characters, or who can craft it."])
     Print(L["/af tooltips turns everything Alts Forever adds to tooltips on or off. /af crafting, recipes, crates, gold and bars turn one part on or off."])
     Print(L["/af counts turns the item counts in tooltips on or off (if another addon, such as Baganator, already shows them)."])
-    Print(L["/af shift <part> puts a part on Shift, or back to Always: counts, total, crafting, skillups, recipes, upgrades, crates, rulesets."])
+    Print(L["/af guildbank turns guild banks on or off: their line in item tooltips, the Guild bank view in the bags window, and reading them at all. /af guildbank forget and a guild's name forgets its bank."])
+    Print(L["/af shift <part> puts a part on Shift, or back to Always: counts, total, guildbank, crafting, skillups, recipes, upgrades, crates, rulesets."])
     Print(L["/af bags or /af bank, with a name for another character, shows their bags or bank slot by slot."])
     Print(L["/af prof, with a name for another character, shows their professions and recipes."])
     Print(L["/af icons picks the icons item tooltips use for bags, bank, mail and worn items."])

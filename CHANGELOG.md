@@ -1,5 +1,7 @@
 ## Alts Forever 1.20.0 (not yet released)
 
+- **Guild banks:** open your guild's bank and Alts Forever reads every tab your rank can see. Item tooltips show how many it held under your characters, as "Guild bank: Name" (not in their Total), the bags window has a Guild bank view for every character in that guild (every tab together, or tab by tab with By bag, with the guild's gold), and the search lists it among who has an item. It's what the bank held when one of your characters last opened it. Set Guild bank to Never on the Tooltips page (or `/af guildbank`) and it isn't read at all; `/af guildbank forget Name` forgets one.
+
 - **Choose which cooldowns show:** right-click a character's Cooldowns cell in the overview, or use Cooldowns to show... on the Extras page of the options, and untick any cooldown you don't want to see. It then stays out of the overview, its tooltips, `/af cooldowns` and the chat reminders, but is still kept track of, so ticking it again shows the right time. Cooldowns shorter than 2 hours are left out by themselves, so they no longer sit at "Ready" beside Mooncloth and the transmutes. Thanks to the player who asked.
 
 ## Alts Forever 1.19.1
