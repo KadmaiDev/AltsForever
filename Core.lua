@@ -985,6 +985,7 @@ local function WorldKnown()
     ns.InitChar(ns.db, ns.charKey, c.class, faction, realm)
     if ns.InvalidateCache then ns.InvalidateCache() end
     if ns.MoneyWorldKnown then ns.MoneyWorldKnown() end
+    if ns.GuildWorldKnown then ns.GuildWorldKnown() end
     if ns.UpgradesChanged then ns.UpgradesChanged() end
     if ns.RefreshOverview then ns.RefreshOverview() end
     return c.realm and c.faction and true or false

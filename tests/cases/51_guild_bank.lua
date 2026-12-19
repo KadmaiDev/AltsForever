@@ -562,3 +562,78 @@ test("guild bank: a damaged record is repaired at load", function()
     eq(AltsForeverDB.guildBanks.Broken, nil, "no name: dropped")
     eq(AltsForeverDB.guildBanks[7], nil)
 end)
+
+-- Codex review (release 1.20.0): two slot events before a tab's retry is asked, and no reply.
+test("guild bank: slots that came before a retry was asked never answer it", function()
+    gbStart()
+    gbVisit()
+    local rec = gbRecord()
+    eq(rec.tabs[1].items[2589], 35)
+    -- Next visit: tab 1 is asked and doesn't answer; an unrelated burst reads it empty.
+    gbOpen()
+    eq(wow.guildQueries[1], 1)
+    wow.fire("GUILDBANKBAGSLOTS_CHANGED")
+    gbRun(0.4) -- settled at 0.2: read empty once, asked again after a pause
+    wow.fire("GUILDBANKBAGSLOTS_CHANGED") -- settles at 0.6, after the retry would go at 0.5
+    gbRun(0.3)
+    eq(rec.tabs[1].items[2589], 35, "a burst from before the retry isn't its answer")
+    gbRun(10) -- the retry is asked and never answered
+    eq(rec.tabs[1].items[2589], 35, "no answer: kept")
+    local again = 0
+    for _, t in ipairs(wow.guildQueries) do
+        if t == 1 then again = again + 1 end
+    end
+    eq(again >= 2, true, "it was asked again")
+end)
+
+test("guild bank: an alt of another world ticked in an open search finds their guild's items", function()
+    local ns = gbStart({ v = 2, otherRulesets = true, chars = {
+        ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { realm = "Realm", faction = "Alliance" }),
+        ["Far Away"] = alt("Far Away", "ROGUE", { realm = "PvP", faction = "Horde" }),
+    }, guildBanks = {
+        ["Far|pvp|Horde"] = { name = "Far", realm = "PvP", faction = "Horde", members = { ["Far Away"] = true },
+            tabs = { [1] = { at = 1, items = { [4306] = 9 } } } },
+    } })
+    wow.ns = ns
+    ns.ToggleSearch()
+    eq(#ns.SearchMatches("silk"), 0, "all characters: another world's guild isn't counted")
+    searchTick("Far Away")
+    local found = ns.SearchMatches("silk")
+    eq(#found, 1, "ticked: found without opening the search again")
+    eq(found[1].holders[1].guild.name, "Far")
+end)
+
+test("guild bank: while the world is still unknown, no record is made or left; read once it's known", function()
+    local ns = wow.load(FILES)
+    wow.player.faction = "" -- not readable at login (Core.lua asks again)
+    wow.item(2589, "Linen Cloth", {})
+    wow.guild = { name = "Noctis", money = 0, tabs = {
+        { name = "Cloth", slots = { [1] = { 2589, 20 } } },
+    } }
+    wow.login({ v = 2, chars = { ["Aldric"] = alt("Aldric", "MAGE", { faction = "" }) } })
+    eq(ns.char.faction, nil, "not known yet")
+    local key = ns.GuildBankKey("Noctis", { realm = ns.char.realm, faction = "Alliance" })
+    AltsForeverDB.guildBanks = { [key] = { name = "Noctis", realm = ns.char.realm, faction = "Alliance",
+        members = { Aldric = true }, tabs = { [1] = { at = 1, items = { [2589] = 3 } } } } }
+    gbTimers(1) -- the guild check after 5 s
+    wow.timers, gbNow, gbPending = {}, 0, {}
+    wow.fire("PLAYER_GUILD_UPDATE")
+    eq(AltsForeverDB.guildBanks[key].members.Aldric, true, "membership kept")
+    gbOpen()
+    eq(#wow.guildQueries, 0, "nothing read under a part key")
+    local n = 0
+    for _ in pairs(AltsForeverDB.guildBanks) do n = n + 1 end
+    eq(n, 1, "no second record")
+    -- The faction comes: the open bank is read into its record.
+    wow.player.faction = "Alliance"
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    eq(ns.char.faction, "Alliance")
+    eq(wow.guildQueries[1], 1, "asked now")
+    wow.answerGuildTab(1)
+    gbRun(1)
+    eq(AltsForeverDB.guildBanks[key].tabs[1].items[2589], 20)
+    n = 0
+    for _ in pairs(AltsForeverDB.guildBanks) do n = n + 1 end
+    eq(n, 1)
+    wow.player.faction = nil
+end)

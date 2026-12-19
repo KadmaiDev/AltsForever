@@ -80,6 +80,15 @@ local function GuildCounted(rec)
     return true, who
 end
 
+-- Whether one of the guild's members is a character the search's picker offers.
+local function Pickable(rec)
+    for key in pairs(rec.members or {}) do
+        local c = ns.db.chars[key]
+        if c and not ns.Hidden(c) then return true end
+    end
+    return false
+end
+
 local function ItemName(id)
     local name = C_Item.GetItemNameByID(id)
     if not issecretvalue(name) and type(name) == "string" and name ~= "" then return name end
@@ -107,11 +116,13 @@ local function Build()
             end
         end
     end
-    -- Guild banks: every one within reach, ticked characters' or not, as for characters
-    -- above, so ticking more characters finds theirs without building again.
+    -- Guild banks: every one within reach, and every one a character the picker offers
+    -- belongs to (another world's, with other rulesets shown), ticked or not, as for
+    -- characters above, so ticking more characters finds theirs without building again
+    -- (Codex review).
     for _, key in ipairs(ns.GuildBankKeys()) do
         local rec = ns.db.guildBanks[key]
-        if GuildCounted(rec) or not (ns.db.guildBankOff or ns.Elsewhere(rec)) then
+        if GuildCounted(rec) or not ns.db.guildBankOff and (not ns.Elsewhere(rec) or Pickable(rec)) then
             for id in pairs(ns.GuildBankItems(rec)) do seen[id] = true end
         end
     end

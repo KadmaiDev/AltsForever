@@ -132,8 +132,16 @@ end
 
 -- Which guild this character is in, at login and when it changes. A guild with no record
 -- (its bank never opened) is left unrecorded; one the game hasn't named yet waits.
+-- The character's world: both its realm (ruleset) and faction, or nil while one is still
+-- unknown (Core.lua asks again after login): a guild's key needs both, or a second record
+-- and a wrong membership would be made under a part key (Codex review).
+local function WorldReady()
+    local c = ns.char
+    return c and Str(c.realm) and Str(c.faction) and true or false
+end
+
 local function CheckGuild()
-    if not (ns.char and ns.db.guildBanks) then return end
+    if not (ns.char and ns.db.guildBanks) or not WorldReady() then return end
     local name = Str((GetGuildInfo("player")))
     if name then
         local key = ns.GuildBankKey(name, ns.char)
@@ -240,6 +248,9 @@ end
 
 function Next()
     if waiting or not (open and rec) or ns.db.guildBankOff then return end
+    -- Never while a burst settles: it began before this question, so it can't be its
+    -- answer, yet Settled would take it as one (Codex review). Settled paces it after.
+    if settling then return end
     local t = tremove(queue, 1)
     if not t then return end
     if not rec.tabs[t] then return Next() end
@@ -261,7 +272,7 @@ end
 
 -- The tabs this character's rank can see, then each asked for in turn.
 local function Plan()
-    if rec or not open or ns.db.guildBankOff or not ns.char then return end
+    if rec or not open or ns.db.guildBankOff or not WorldReady() then return end
     local name = Str((GetGuildInfo("player")))
     local n = Num(GetNumGuildBankTabs())
     -- No tabs yet: the list hasn't come (GUILDBANK_UPDATE_TABS tries again), or the guild
@@ -432,6 +443,13 @@ end
 
 -- The guild's name in its colour, for lists (the search).
 function ns.GuildBankLabel(r) return GUILD_COLOR .. r.name .. "|r" end
+
+-- Core.lua's WorldKnown: the realm or faction came after login, so the guild check and an
+-- open bank's reading, held back until then, go ahead.
+function ns.GuildWorldKnown()
+    CheckGuild()
+    if open and not rec then Plan() end
+end
 
 function ns.StartGuildBank()
     ns.On("GUILDBANKFRAME_OPENED", Opened)

@@ -370,6 +370,8 @@ function M.load(files)
         if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v, true) end
     end
     function frameMethods:SetScrollChild(child) self.scrollChild = child end
+    function frameMethods:SetVerticalScroll(v) self.verticalScroll = v end
+    function frameMethods:GetVerticalScroll() return self.verticalScroll or 0 end
     function frameMethods:SetHeight(h) self.height = h end
     function frameMethods:SetSize(w, h) self.width, self.height = w, h end
     function frameMethods:SetWidth(w) self.width = w end
