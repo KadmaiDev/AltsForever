@@ -14,6 +14,12 @@ local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
 -- Newest first. Each release adds its highlights here: three to five short lines, each
 -- translated like any other text. Older entries can go once a few newer ones are listed.
 ns.WHATS_NEW = {
+    { "1.20.0", {
+        L["Guild banks: open your guild's bank once and its items show in tooltips, the bags window and the search, for every character in the guild. Turn it off with the Guild bank row on the Tooltips settings page."],
+        L["World buffs: a new overview column shows which characters carry Rallying Cry, Warchief's Blessing, Zandalar, Songflower, Dire Maul or Darkmoon Faire buffs, and how long each has left."],
+        L["Choose which profession cooldowns show: right-click a Cooldowns cell, or Cooldowns to show... on the Extras settings page. Cooldowns of an hour or so are left out."],
+        L["Larger text in Alts Forever's windows: a new setting on the Options page."],
+    } },
     { "1.19.1", {
         L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."],
     } },

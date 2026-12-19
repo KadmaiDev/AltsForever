@@ -674,3 +674,8 @@ L["Right-click to take all of it at once."] = "右键点击一次拿取全部。
 L["Filter your bags: type in the bags window's new box to light up every matching item. The search button moved to the end of that row and takes your text with it."] = "筛选背包：在背包窗口的新输入框中输入，即可高亮所有匹配的物品。搜索按钮移到了这一行的末尾，并会带上你输入的文字。"
 L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "在邮箱处，右键点击邮件视图中的物品，可一次拿取全部或拿取部分。"
 L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."] = "失落的箱子：现在在任何语言的客户端上，每种材料都会显示图标和你的角色持有的数量，按物品ID而不是名称查找。"
+-- What's new in 1.20.0
+L["Guild banks: open your guild's bank once and its items show in tooltips, the bags window and the search, for every character in the guild. Turn it off with the Guild bank row on the Tooltips settings page."] = "公会银行：打开一次公会银行，其中的物品就会显示在提示、背包窗口和搜索中，适用于公会中的每个角色。可在“提示”设置页的“公会银行”一行关闭。"
+L["World buffs: a new overview column shows which characters carry Rallying Cry, Warchief's Blessing, Zandalar, Songflower, Dire Maul or Darkmoon Faire buffs, and how long each has left."] = "世界增益：总览中新增一列，显示哪些角色带有屠龙者的咆哮、酋长的祝福、赞达拉之魂、风歌夜曲、厄运之槌或暗月马戏团增益，以及各自的剩余时间。"
+L["Choose which profession cooldowns show: right-click a Cooldowns cell, or Cooldowns to show... on the Extras settings page. Cooldowns of an hour or so are left out."] = "选择显示哪些专业冷却：右键点击冷却单元格，或在“其他功能”设置页使用“显示的冷却...”。约一小时的冷却会被略去。"
+L["Larger text in Alts Forever's windows: a new setting on the Options page."] = "Alts Forever 窗口中的更大文字：选项页上的新设置。"
