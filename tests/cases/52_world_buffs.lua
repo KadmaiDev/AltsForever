@@ -5,8 +5,9 @@
 local HOUR, MIN = 3600, 60
 local RALLY, WCB, ZG, SONG = 22888, 16609, 24425, 15366
 
-local function buffStart(saved)
+local function buffStart(saved, auras)
     local ns = wow.load(FILES)
+    wow.auras = auras or {}
     wow.now = NOW
     wow.spellNames[RALLY] = "Rallying Cry of the Dragonslayer"
     wow.spellNames[WCB] = "Warchief's Blessing"
@@ -134,9 +135,72 @@ test("world buffs: more than four show as +n more; nobody with any = no column",
     eq(ns.ColumnShown("worldbuffs"), false, "nobody has one")
     buffs({ { RALLY, HOUR }, { WCB, HOUR }, { ZG, HOUR }, { SONG, HOUR }, { 22817, HOUR, "Fengus' Ferocity" }, { 22818, HOUR, "Mol'dar's Moxie" } })
     local cell = ns.WorldBuffCell(ns.charKey, c, NOW)
-    eq(select(2, cell:gsub("|T", "")), 4)
-    assert(cell:find("+2 more", 1, true), cell)
+    eq(select(2, cell:gsub("|T", "")), 3, "three icons and the count fit the column")
+    assert(cell:sub(-2) == "+3", cell)
     eq(ns.AnyWorldBuffs(), true)
+    buffs({ { RALLY, HOUR }, { WCB, HOUR }, { ZG, HOUR }, { SONG, HOUR } })
+    cell = ns.WorldBuffCell(ns.charKey, c, NOW)
+    eq(select(2, cell:gsub("|T", "")), 4, "four: all shown")
+    assert(not cell:find("+", 1, true), cell)
+end)
+
+test("world buffs: a buff taken just before logging out is kept; a burst is read again after it", function()
+    local ns, c = buffStart()
+    wow.auras = { { RALLY, "Rallying Cry of the Dragonslayer", wow.gameTime + 2 * HOUR } }
+    wow.fire("UNIT_AURA", "player")
+    wow.fire("PLAYER_LOGOUT")
+    eq(AltsForeverDB.chars[ns.charKey].wbuffs[RALLY], NOW + 2 * HOUR, "read at once, no timer needed")
+    -- More changes in the same second: read once more when it settles.
+    wow.auras[2] = { WCB, "Warchief's Blessing", wow.gameTime + HOUR }
+    wow.fire("UNIT_AURA", "player")
+    eq(c.wbuffs[WCB], nil, "not yet")
+    runTimers()
+    eq(c.wbuffs[WCB], NOW + HOUR, "the burst's last change read")
+    runTimers()
+    wow.auras[2] = nil
+    wow.fire("UNIT_AURA", "player")
+    eq(c.wbuffs[WCB], nil, "a removal is read at once too")
+end)
+
+test("world buffs: a short relog keeps a paused buff, though its end time moved under a minute", function()
+    local saved = overviewAlts()
+    saved.chars.Aldric = alt("Aldric", "MAGE", {})
+    local me = saved.chars.Aldric
+    -- Logged out 30 s ago with 20 s left: the saved end is already past.
+    me.seen = NOW - 30
+    me.wbuffs = { [RALLY] = NOW - 10 }
+    local ns, c = buffStart(saved, { { RALLY, "Rallying Cry of the Dragonslayer", 1000 + 20 } })
+    eq(c.wbuffs[RALLY], NOW + 20, "the first reading takes the end time as read")
+    eq(#ns.WorldBuffRows(ns.charKey, c, NOW), 1)
+    -- Later readings ignore drift again.
+    wow.auras[1][3] = 1000 + 50
+    wow.fire("UNIT_AURA", "player")
+    eq(c.wbuffs[RALLY], NOW + 20)
+end)
+
+test("world buffs: a reading with a secret field changes nothing", function()
+    local ns, c = buffStart()
+    buffs({ { RALLY, 2 * HOUR } })
+    runTimers()
+    wow.auras = { { RALLY, "Rallying Cry of the Dragonslayer", wow.SECRET } }
+    wow.fire("UNIT_AURA", "player")
+    runTimers()
+    eq(c.wbuffs[RALLY], NOW + 2 * HOUR, "can't tell whether it's still there: kept")
+    wow.auras = { { wow.SECRET, "Rallying Cry of the Dragonslayer", wow.gameTime + HOUR } }
+    wow.fire("UNIT_AURA", "player")
+    runTimers()
+    eq(c.wbuffs[RALLY], NOW + 2 * HOUR)
+end)
+
+test("world buffs: an ID the addon doesn't list (a damaged or newer record) shows and counts nothing", function()
+    local saved = overviewAlts()
+    saved.chars.High.wbuffs = { [99999] = NOW + HOUR }
+    local ns = buffStart(saved)
+    local high = ns.db.chars.High
+    eq(ns.WorldBuffCell("High", high, NOW), "")
+    eq(ns.WorldBuffSortValue("High", high, NOW), nil)
+    eq(ns.AnyWorldBuffs(), false)
+    eq(ns.WorldBuffRows("High", high, NOW), nil)
 end)
 
 test("world buffs: a damaged save keeps only number -> number", function()

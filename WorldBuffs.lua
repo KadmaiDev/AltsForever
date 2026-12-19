@@ -71,8 +71,12 @@ end
 local found = {} -- reused: the reading's ID -> end time
 
 -- Reads the player's world buffs into `c`; true if anything changed. Nothing changes when
--- the buffs can't be read (in combat, secret, a failed call).
-function ns.ScanWorldBuffs(c)
+-- the buffs can't be read (in combat, a failed call, or any field secret: then a buff
+-- missing from the reading may only be unreadable, so it isn't taken as gone). `exact`
+-- (the first reading of a session) takes every end time as read: a buff paused while
+-- logged out comes back with a new end time, however little it moved (a short relog).
+-- The second value is true when the buffs were read.
+function ns.ScanWorldBuffs(c, exact)
     local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
     if not (c and get and GetTime) or not Readable() then return false end
     Names()
@@ -84,12 +88,11 @@ function ns.ScanWorldBuffs(c)
         if a == nil then break end
         if type(a) == "table" then
             local id, name, ends = a.spellId, a.name, a.expirationTime
-            if not (issecretvalue(id) or issecretvalue(name) or issecretvalue(ends)) then
-                local key = (type(id) == "number" and ORDER[id] and id) or (type(name) == "string" and byName[name])
-                if key and type(ends) == "number" and ends > 0 then
-                    local at = floor(now + ns.CooldownLeft(ends - game) + 0.5)
-                    if at > now and (not found[key] or at > found[key]) then found[key] = at end
-                end
+            if issecretvalue(id) or issecretvalue(name) or issecretvalue(ends) then return false end
+            local key = (type(id) == "number" and ORDER[id] and id) or (type(name) == "string" and byName[name])
+            if key and type(ends) == "number" and ends > 0 then
+                local at = floor(now + ns.CooldownLeft(ends - game) + 0.5)
+                if at > now and (not found[key] or at > found[key]) then found[key] = at end
             end
         end
     end
@@ -103,9 +106,9 @@ function ns.ScanWorldBuffs(c)
     for id, at in pairs(found) do
         local had = type(t) == "table" and t[id]
         -- A steady reading drifts by a second or so: only a real change is recorded.
-        if not had or had < at - 60 or had > at + 60 then changed = true end
+        if not had or (exact and had ~= at) or had < at - 60 or had > at + 60 then changed = true end
     end
-    if not changed then return false end
+    if not changed then return false, true end
     if next(found) == nil then
         c.wbuffs = nil
     else
@@ -113,7 +116,7 @@ function ns.ScanWorldBuffs(c)
         wipe(t)
         for id, at in pairs(found) do t[id] = at end
     end
-    return true
+    return true, true
 end
 
 -- When an offline character's buffs stopped counting down: when they logged out (seen), or
@@ -156,7 +159,8 @@ local function Count(key, c, now)
     local t = c.wbuffs
     if type(t) ~= "table" then return 0 end
     local n = 0
-    for _, ends in pairs(t) do
+    for _, id in ipairs(BUFFS) do
+        local ends = t[id]
         if type(ends) == "number" and Left(key, c, ends, now) > 0 then n = n + 1 end
     end
     return n
@@ -191,19 +195,23 @@ function ns.WorldBuffIcon(id, size)
     return ("|T%s:%d:%d:0:0:64:64:5:59:5:59|t"):format(tostring(Icon(id)), size or 14, size or 14)
 end
 
--- The overview's cell: an icon per buff (the first four, then "+n"); blank with none.
+-- The overview's cell: an icon per buff, up to four; with more, three and "+n" (the
+-- column's 62 units hold four icons, or three and the count); blank with none.
 function ns.WorldBuffCell(key, c, now)
     local t = c.wbuffs
     if type(t) ~= "table" then return "" end
-    local text, n = "", 0
+    local n = Count(key, c, now)
+    if n == 0 then return "" end
+    local shown = n > CELL_ICONS and CELL_ICONS - 1 or n
+    local text, i = "", 0
     for _, id in ipairs(BUFFS) do
         local ends = t[id]
-        if type(ends) == "number" and Left(key, c, ends, now) > 0 then
-            n = n + 1
-            if n <= CELL_ICONS then text = text .. ns.WorldBuffIcon(id) end
+        if i < shown and type(ends) == "number" and Left(key, c, ends, now) > 0 then
+            i = i + 1
+            text = text .. ns.WorldBuffIcon(id)
         end
     end
-    if n > CELL_ICONS then text = text .. " " .. L["+%d more"]:format(n - CELL_ICONS) end
+    if n > shown then text = text .. ("+%d"):format(n - shown) end
     return text
 end
 
@@ -221,8 +229,8 @@ function ns.WorldBuffsChangeIn(now)
     local t = c and c.wbuffs
     if type(t) ~= "table" then return nil end
     local wait
-    for _, ends in pairs(t) do
-        if type(ends) == "number" and ends > now and (not wait or ends - now < wait) then wait = ends - now end
+    for id, ends in pairs(t) do
+        if ORDER[id] and type(ends) == "number" and ends > now and (not wait or ends - now < wait) then wait = ends - now end
     end
     return wait and (wait < 60 and wait or 60) or nil
 end
@@ -249,21 +257,37 @@ end
 
 function ns.StartWorldBuffs()
     local char = ns.char
-    local waiting, pending = false, false
+    local waiting, again, pending, first = false, false, false, true
     local function Read()
-        waiting = false
         if InCombatLockdown and InCombatLockdown() then
             pending = true -- read when the fight ends
             return
         end
         pending = false
-        if ns.ScanWorldBuffs(char) and ns.RefreshOverview then ns.RefreshOverview() end
+        local changed, read = ns.ScanWorldBuffs(char, first)
+        if read then first = false end
+        if changed and ns.RefreshOverview then ns.RefreshOverview() end
+    end
+    -- Read at once (a player who takes a buff and logs out straight away keeps it: auras
+    -- can't be trusted at logout), then once more a second later if more changes came in
+    -- that burst, so a burst costs two readings at most.
+    local function Settled()
+        waiting = false
+        if again then
+            again = false
+            Read()
+        end
     end
     local function Soon()
-        if waiting then return end
-        if not (C_Timer and C_Timer.After) then return Read() end
-        waiting = true
-        C_Timer.After(SETTLE, Read)
+        if waiting then
+            again = true
+            return
+        end
+        Read()
+        if C_Timer and C_Timer.After then
+            waiting = true
+            C_Timer.After(SETTLE, Settled)
+        end
     end
     -- The player's own buffs only: a frame of its own, as UNIT_AURA fires for every unit.
     local f = CreateFrame("Frame")
