@@ -179,7 +179,9 @@ end
 local open, tick = false, 0  -- tick: one per visit, so a visit's timers stop when it ends
 local query = 0              -- one per question, so an old question's wait can't end a newer one
 local rec                    -- the record being read this visit
-local queue, loaded, retried, sigs = {}, {}, {}, {}
+local queue, loaded, retried, sigs, seen = {}, {}, {}, {}, {}
+-- sigs[t] = the signature of what's kept for the tab; seen[t] = of its last reading, kept or
+-- not, so a tab already seen emptied (waiting to be confirmed) explains no later burst
 local waiting                -- the tab asked for and not yet answered
 local settling, pacing = false, false
 local expired                -- the question whose wait ran out while a burst was settling
@@ -215,7 +217,7 @@ local function Store(t, sig)
     for id, n in pairs(scratch) do tab.items[id] = n end
     tab.at = time()
     rec.at, rec.by = tab.at, ns.charKey
-    loaded[t], sigs[t] = true, sig
+    loaded[t], sigs[t], seen[t] = true, sig, sig
 end
 
 local function AskAgain(t)
@@ -310,6 +312,7 @@ local function Stop()
     wipe(loaded)
     wipe(retried)
     wipe(sigs)
+    wipe(seen)
 end
 ns.GuildBankStop = Stop
 
@@ -336,13 +339,18 @@ local function Settled()
     for tab in pairs(loaded) do
         if tab ~= t and rec.tabs[tab] then
             local any, sig = Look(tab)
+            -- Only a change since its last reading explains this burst: one seen emptied
+            -- before and still waiting to be confirmed doesn't (two emptied tabs would
+            -- otherwise keep each other from ever being confirmed; peer review 2026-12-19).
+            local now = sig ~= seen[tab]
+            seen[tab] = sig
+            if now then explained = true end
             if sig ~= sigs[tab] then
-                explained = true
                 -- Emptied: confirmed only by its own question's answer (below).
                 if any or not next(rec.tabs[tab].items) then
                     Store(tab, sig)
                     retried[tab], changed = nil, true
-                else
+                elseif now then
                     retried[tab] = true
                     AskAgain(tab)
                 end
@@ -351,6 +359,7 @@ local function Settled()
     end
     if t and rec.tabs[t] then
         local any, sig = Look(t)
+        seen[t] = sig
         if any or not next(rec.tabs[t].items) then
             Store(t, sig)
             waiting, retried[t], changed = nil, nil, true

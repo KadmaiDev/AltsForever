@@ -165,6 +165,31 @@ test("guild bank: a tab that doesn't answer, or reads empty once, keeps what it 
     eq(rec.tabs[3].items[4306], 1, "and after it goes unanswered")
 end)
 
+test("guild bank: two tabs emptied together are both confirmed, and the asking stops", function()
+    gbStart()
+    gbVisit()
+    local rec = gbRecord()
+    -- Tabs 1 and 3 both lose everything while the bank is open; every question answers.
+    wow.guild.tabs[1].slots, wow.guild.tabs[3].slots = {}, {}
+    local before = #wow.guildQueries
+    wow.fire("GUILDBANKBAGSLOTS_CHANGED")
+    local answered = before
+    for _ = 1, 40 do
+        gbRun(0.25)
+        if #wow.guildQueries > answered then
+            answered = #wow.guildQueries
+            wow.answerGuildTab(wow.guildQueries[answered])
+        end
+    end
+    eq(next(rec.tabs[1].items), nil, "tab 1 confirmed empty")
+    eq(next(rec.tabs[3].items), nil, "tab 3 confirmed empty")
+    local asked = { unpack(wow.guildQueries, before + 1) }
+    table.sort(asked)
+    eq(table.concat(asked, ","), "1,3", "each asked once")
+    gbRun(30)
+    eq(#wow.guildQueries, before + 2, "then no more questions")
+end)
+
 test("guild bank: an answer in a question's last moments is still its answer", function()
     gbStart()
     gbVisit()
