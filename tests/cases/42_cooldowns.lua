@@ -895,3 +895,24 @@ test("short recipe cooldowns saved earlier or synced go at login, by the recipe'
     ns.PruneShortCooldowns()
     eq(t.Tailoring["Quick Stitch"], nil)
 end)
+
+test("a sync bringing in only a short recipe cooldown never shows it in the open overview (Codex review)", function()
+    local saved = overviewAlts()
+    saved.recipeInfo = { Tailoring = { ["quick stitch"] = "50;Quick Stitch;,2589:1;2005" } }
+    local ns = wow.load(FILES)
+    wow.baseCooldowns[2005] = HOUR * 1000
+    wow.now = NOW
+    wow.login(saved)
+    runTimers()
+    SlashCmdList.ALTSFOREVER("")
+    eq(overviewRows()[1].cells[20].shown, false, "nobody has a cooldown: no column")
+    wow.printed, wow.sent = {}, {}
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["Tarn Moon"] = NOW } })
+    syncPump()
+    syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon",
+        c = alt("Tarn Moon", "DRUID", { level = 30, updated = NOW, cooldowns = { Tailoring = { ["Quick Stitch"] = NOW - 5 } } }) })
+    eq(ns.db.chars["Tarn Moon"].level, 30, "merged")
+    eq(ns.db.chars["Tarn Moon"].cooldowns, nil, "its 1-hour recipe dropped")
+    eq(overviewRows()[1].cells[20].shown, false, "and never shown")
+end)
