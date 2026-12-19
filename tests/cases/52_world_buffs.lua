@@ -144,22 +144,39 @@ test("world buffs: more than four show as +n more; nobody with any = no column",
     assert(not cell:find("+", 1, true), cell)
 end)
 
-test("world buffs: a buff taken just before logging out is kept; a burst is read again after it", function()
+test("world buffs: a buff taken just before logging out is kept, even inside another change's second", function()
     local ns, c = buffStart()
-    wow.auras = { { RALLY, "Rallying Cry of the Dragonslayer", wow.gameTime + 2 * HOUR } }
-    wow.fire("UNIT_AURA", "player")
+    local function added(id, name) return { isFullUpdate = false, addedAuras = { { spellId = id, name = name } } } end
+    -- A mage's buff first: read at once, and the next second is a burst.
+    wow.auras = { { 1459, "Arcane Intellect", wow.gameTime + HOUR } }
+    wow.fire("UNIT_AURA", "player", added(1459, "Arcane Intellect"))
+    -- Rallying Cry inside that second, then straight to logout: no timer runs.
+    wow.auras[2] = { RALLY, "Rallying Cry of the Dragonslayer", wow.gameTime + 2 * HOUR }
+    wow.fire("UNIT_AURA", "player", added(RALLY, "Rallying Cry of the Dragonslayer"))
     wow.fire("PLAYER_LOGOUT")
-    eq(AltsForeverDB.chars[ns.charKey].wbuffs[RALLY], NOW + 2 * HOUR, "read at once, no timer needed")
-    -- More changes in the same second: read once more when it settles.
-    wow.auras[2] = { WCB, "Warchief's Blessing", wow.gameTime + HOUR }
-    wow.fire("UNIT_AURA", "player")
-    eq(c.wbuffs[WCB], nil, "not yet")
-    runTimers()
-    eq(c.wbuffs[WCB], NOW + HOUR, "the burst's last change read")
-    runTimers()
+    eq(AltsForeverDB.chars[ns.charKey].wbuffs[RALLY], NOW + 2 * HOUR, "a world buff is read at once")
+    -- Forever's own ID, known by name, too.
+    wow.auras[3] = { 990002, "Warchief's Blessing", wow.gameTime + HOUR }
+    wow.fire("UNIT_AURA", "player", added(990002, "Warchief's Blessing"))
+    eq(c.wbuffs[WCB], NOW + HOUR)
+    -- Its removal while one is kept, and an event with no list, are read at once too.
+    wow.auras[3] = nil
+    wow.fire("UNIT_AURA", "player", { isFullUpdate = false, removedAuraInstanceIDs = { 7 } })
+    eq(c.wbuffs[WCB], nil, "a removal")
     wow.auras[2] = nil
     wow.fire("UNIT_AURA", "player")
-    eq(c.wbuffs[WCB], nil, "a removal is read at once too")
+    eq(c.wbuffs, nil, "no list")
+    -- Another buff inside the second waits for the trailing reading.
+    runTimers()
+    wow.auras[2] = { SONG, "Songflower Serenade", wow.gameTime + HOUR }
+    wow.fire("UNIT_AURA", "player", added(1459, "Arcane Intellect")) -- opens a burst, read at once
+    eq(c.wbuffs[SONG], NOW + HOUR)
+    wow.auras[3] = { 1460, "Something Else", wow.gameTime + HOUR }
+    wow.auras[2] = nil
+    wow.fire("UNIT_AURA", "player", added(1460, "Something Else"))
+    eq(c.wbuffs[SONG], NOW + HOUR, "an unrelated change in the burst: not read yet")
+    runTimers()
+    eq(c.wbuffs, nil, "read when it settles")
 end)
 
 test("world buffs: a short relog keeps a paused buff, though its end time moved under a minute", function()

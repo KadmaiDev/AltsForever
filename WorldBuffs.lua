@@ -289,11 +289,38 @@ function ns.StartWorldBuffs()
             C_Timer.After(SETTLE, Settled)
         end
     end
+    -- Whether a buff change may touch a world buff: then it's read at once, even inside
+    -- another change's second, so a player who takes one and logs out straight away keeps
+    -- it (Codex review). UNIT_AURA's second value lists what changed; a full update, no
+    -- list, a removal or refresh while a world buff is kept, an added world buff, or
+    -- anything unreadable = yes. Other changes (Well Fed, a mage's buff) wait as above.
+    local function Touches(info)
+        if type(info) ~= "table" or issecretvalue(info) then return true end
+        local full = info.isFullUpdate
+        if issecretvalue(full) or full then return true end
+        if char.wbuffs and (next(info.removedAuraInstanceIDs or {}) or next(info.updatedAuraInstanceIDs or {})) then
+            return true
+        end
+        Names()
+        for _, a in ipairs(info.addedAuras or {}) do
+            if type(a) ~= "table" then return true end
+            local id, name = a.spellId, a.name
+            if issecretvalue(id) or issecretvalue(name) then return true end
+            if (type(id) == "number" and ORDER[id]) or (type(name) == "string" and byName[name]) then return true end
+        end
+        return false
+    end
     -- The player's own buffs only: a frame of its own, as UNIT_AURA fires for every unit.
     local f = CreateFrame("Frame")
     if pcall(f.RegisterUnitEvent, f, "UNIT_AURA", "player") then
-        f:SetScript("OnEvent", function(_, _, unit)
-            if unit == nil or unit == "player" then Soon() end
+        f:SetScript("OnEvent", function(_, _, unit, info)
+            if unit ~= nil and unit ~= "player" then return end
+            local ok, now = pcall(Touches, info)
+            if (not ok or now) and waiting then
+                Read() -- inside a burst: read this one now, the trailing reading still comes
+            else
+                Soon()
+            end
         end)
     end
     ns.On("PLAYER_ENTERING_WORLD", Soon)
