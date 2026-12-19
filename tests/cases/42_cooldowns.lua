@@ -751,6 +751,11 @@ test("short cooldowns are left out; a long one near its end, a day cooldown or a
     wow.tradeskill.recipes[2001].cd = HOUR
     wow.fire("BAG_UPDATE_DELAYED")
     eq(c.cooldowns.Tailoring.Mooncloth, NOW + 3 * DAY, "near its end: kept")
+    -- Its last second, read a moment late: still the same countdown (Codex review).
+    wow.now = NOW + 3 * DAY + 1
+    wow.tradeskill.recipes[2001].cd = 1
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 3 * DAY, "read across its end: kept")
     -- First seen with little left, but the game calls it a day cooldown: kept.
     wow.now = NOW
     c.cooldowns = nil
@@ -801,7 +806,7 @@ test("cooldowns to show: unticked ones leave the column, tooltips, /af cooldowns
     SlashCmdList.ALTSFOREVER("cooldowns")
     local chat = table.concat(wow.printed, "\n")
     assert(not chat:find("Mooncloth ready", 1, true), chat)
-    assert(chat:find("Not shown: Mooncloth.", 1, true), chat)
+    assert(chat:find("Not shown: Mooncloth. Choose which show with Cooldowns to show... on the options' Extras page", 1, true), chat)
     -- Not said as come ready.
     local said = ns.CameReady(NOW - 100, NOW)
     for _, e in ipairs(said) do assert(not e[2]:find("Mooncloth", 1, true), e[2]) end
@@ -849,4 +854,44 @@ test("cooldowns to show: nothing seen yet; a damaged list is repaired at load", 
     page.scripts.OnShow(page)
     page.cooldownsButton.scripts.OnClick(page.cooldownsButton)
     eq(wow.menuItem("None seen yet").enabled, false)
+end)
+
+test("cooldowns to show: ticking one again still says the others' reminders, once (Codex review)", function()
+    local saved = overviewAlts()
+    saved.chars.Low.cooldowns = { Tailoring = { Mooncloth = NOW - 50 }, Alchemy = { ["Transmute: Arcanite"] = NOW - 40 } }
+    saved.cooldownsHidden = { ["Transmute: Arcanite"] = true }
+    saved.cooldownsSeen = NOW - 100
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login(saved)
+    wow.printed = {}
+    -- Ticked again before the login check: Mooncloth, ready while away, is said; Arcanite isn't.
+    ns.SetCooldownShown("Transmute: Arcanite", true)
+    local said = readyLines()
+    assert(said:find("Mooncloth", 1, true) and not said:find("Arcanite", 1, true), said)
+    runTimers()
+    runTimers()
+    local _, n = readyLines():gsub("Ready on", "")
+    eq(n, 1, "said exactly once")
+end)
+
+test("short recipe cooldowns saved earlier or synced go at login, by the recipe's spell", function()
+    local saved = overviewAlts()
+    saved.recipeInfo = { Tailoring = { mooncloth = "250;Mooncloth;,14047:2;2001", ["quick stitch"] = "50;Quick Stitch;,2589:1;2005" } }
+    saved.chars.Low.cooldowns = { Tailoring = { Mooncloth = NOW + 2 * DAY, ["Quick Stitch"] = NOW - 5, Unknown = NOW - 5 },
+        Leatherworking = { ["Salt Shaker"] = NOW - 5 } }
+    local ns = wow.load(FILES)
+    wow.baseCooldowns[2001] = 4 * DAY * 1000
+    wow.baseCooldowns[2005] = HOUR * 1000
+    wow.now = NOW
+    wow.login(saved)
+    local t = AltsForeverDB.chars.Low.cooldowns
+    eq(t.Tailoring["Quick Stitch"], nil, "a 1-hour recipe: gone before any window opens")
+    eq(t.Tailoring.Mooncloth, NOW + 2 * DAY)
+    eq(t.Tailoring.Unknown, NOW - 5, "no recipe on record: kept")
+    eq(t.Leatherworking["Salt Shaker"], NOW - 5, "an item cooldown: kept")
+    -- The same after a sync brings one in.
+    t.Tailoring["Quick Stitch"] = NOW - 5
+    ns.PruneShortCooldowns()
+    eq(t.Tailoring["Quick Stitch"], nil)
 end)

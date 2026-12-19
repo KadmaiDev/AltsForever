@@ -1321,7 +1321,7 @@ function commands.cooldowns(arg)
     end
     local hidden = ns.HiddenCooldowns()
     if hidden then
-        Print(L["Not shown: %s. Right-click a Cooldowns cell in the overview to choose."]:format(hidden))
+        Print(L["Not shown: %s. Choose which show with Cooldowns to show... on the options' Extras page, or by right-clicking a Cooldowns cell in the overview."]:format(hidden))
     elseif not any then
         Print(L["No profession cooldowns seen yet. One shows once a character has crafted something with a cooldown (Mooncloth, a transmute...) with their profession window open."])
     end

@@ -572,6 +572,7 @@ local function Changed()
     if ns.LockoutsChanged then ns.LockoutsChanged() end -- their saves and visits this hour
     if ns.ReputationChanged then ns.ReputationChanged() end -- their standings
     if ns.RecipesChanged then ns.RecipesChanged() end -- their professions
+    if ns.PruneShortCooldowns then ns.PruneShortCooldowns() end -- their short ones (Professions.lua)
     if ns.WatchReady then ns.WatchReady() end -- their cooldowns
 end
 

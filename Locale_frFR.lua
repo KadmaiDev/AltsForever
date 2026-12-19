@@ -675,7 +675,7 @@ L["Filter your bags: type in the bags window's new box to light up every matchin
 L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "À une boîte aux lettres, faites un clic droit sur un objet de votre vue Courrier pour tout prendre d'un coup, ou une partie."
 L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."] = "Caisses égarées : chaque composant s'affiche maintenant avec son icône et ce qu'ont vos personnages, quelle que soit la langue du client, trouvé par son identifiant d'objet et non plus par son nom."
 -- Cooldowns to show (2026-12-19)
-L["Not shown: %s. Right-click a Cooldowns cell in the overview to choose."] = "Non affichées : %s. Faites un clic droit sur une case Recharges de la vue d'ensemble pour choisir."
+L["Not shown: %s. Choose which show with Cooldowns to show... on the options' Extras page, or by right-clicking a Cooldowns cell in the overview."] = "Non affichées : %s. Choisissez celles à afficher avec Recharges affichées... sur la page Extras des options, ou par un clic droit sur une case Recharges de la vue d'ensemble."
 L["Right-click to choose which cooldowns to show"] = "Clic droit pour choisir les recharges affichées"
 L["Cooldowns to show"] = "Recharges affichées"
 L["None seen yet"] = "Aucune vue pour l'instant"

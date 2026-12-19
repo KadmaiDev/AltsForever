@@ -833,8 +833,8 @@ end
 
 -- A tick per cooldown `names` holds (ns.CooldownNames): ticked = shown. Also the Options
 -- page's Extras button (every character's).
-function ns.FillCooldownsMenu(menu, names)
-    menu:CreateTitle(L["Cooldowns to show"])
+function ns.FillCooldownsMenu(menu, names, noTitle)
+    if not noTitle then menu:CreateTitle(L["Cooldowns to show"]) end
     if not names[1] then
         menu:CreateButton(L["None seen yet"], function() end):SetEnabled(false)
         return

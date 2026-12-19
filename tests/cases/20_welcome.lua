@@ -258,4 +258,5 @@ test("without sub-pages in the settings API there's no page, and the menu has ev
     eq(wow.menuItem("Settings..."), nil)
     eq(wow.menuItem("Fill in the To box from these rules").kind, "checkbox")
     eq(wow.menuItem("Sync by itself when both are online").kind, "checkbox")
+    eq(wow.menuItem("Cooldowns to show", "None seen yet").enabled, false, "the cooldowns chooser too (Codex review)")
 end)

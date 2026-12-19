@@ -608,8 +608,38 @@ local function ShortCooldown(id, ready, isDay, had, now)
     local base = BaseCooldown(id)
     if base then return base < SHORT end
     if not ready then return false end
-    if had and had > now and had >= ready - 60 and had <= ready + 60 then return false end
+    -- Within the steady readings' drift, on either side of its end (Codex review: one second
+    -- left on a kept 3-day cooldown read as short and deleted it).
+    if had and had >= ready - 60 and had <= ready + 60 then return false end
     return ready - now < SHORT
+end
+
+-- Recipe cooldowns kept before short ones were left out (an earlier version, or a synced
+-- character's), dropped when the recipe's spell says it's short; at login and after a sync
+-- (Codex review: an alt's stayed "Ready" until that alt opened the profession). Entries with
+-- no recipe ID on record or no length from the game, and item cooldowns, stay.
+function ns.PruneShortCooldowns()
+    local info = ns.db.recipeInfo
+    if type(info) ~= "table" then return false end
+    local changed = false
+    for _, c in pairs(ns.db.chars) do
+        local cds = c.cooldowns
+        if type(cds) == "table" then
+            for prof, t in pairs(cds) do
+                local recipes = info[prof]
+                if type(recipes) == "table" then
+                    for name in pairs(t) do
+                        local id = select(4, ParseInfo(recipes[name:lower()]))
+                        local base = id and BaseCooldown(id)
+                        if base and base < SHORT then t[name], changed = nil, true end
+                    end
+                    if next(t) == nil then cds[prof] = nil end
+                end
+            end
+            if next(cds) == nil then c.cooldowns = nil end
+        end
+    end
+    return changed
 end
 
 -- Reads the open window's cooldowns into the character's record; true if anything changed.
@@ -859,10 +889,13 @@ function ns.CooldownShown(name) return not Hidden(name) end
 
 function ns.SetCooldownShown(name, on)
     local db = ns.db
+    -- Shown again: what came ready while it was hidden isn't news. The others' reminders still
+    -- to come are said first, while it's left out, which moves the cutoff past it (Codex
+    -- review: moving the cutoff alone lost them).
+    if on and Hidden(name) then ns.CheckReady() end
     db.cooldownsHidden = db.cooldownsHidden or {}
     db.cooldownsHidden[name] = not on or nil
     if next(db.cooldownsHidden) == nil then db.cooldownsHidden = nil end
-    db.cooldownsSeen = time() -- shown again: not announced as if it had just come ready
     if ns.RefreshOverview then ns.RefreshOverview() end
     ns.WatchReady()
 end
@@ -1110,6 +1143,7 @@ function ns.StartProfessions()
         if ns.RecipesChanged then ns.RecipesChanged() end -- an open profession window showing this character
         ns.WatchReady() -- a cooldown may have started or moved
     end
+    ns.PruneShortCooldowns()
     -- Cooldowns that came ready while logged out, once the login chat has passed; then
     -- the wait for the next one.
     if C_Timer and C_Timer.After then C_Timer.After(6, ns.CheckReady) else ns.CheckReady() end

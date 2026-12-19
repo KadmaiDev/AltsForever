@@ -675,7 +675,7 @@ L["Filter your bags: type in the bags window's new box to light up every matchin
 L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "在邮箱处，右键点击邮件视图中的物品，可一次拿取全部或拿取部分。"
 L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."] = "失落的箱子：现在在任何语言的客户端上，每种材料都会显示图标和你的角色持有的数量，按物品ID而不是名称查找。"
 -- Cooldowns to show (2026-12-19)
-L["Not shown: %s. Right-click a Cooldowns cell in the overview to choose."] = "未显示：%s。右键点击总览中的冷却格以选择。"
+L["Not shown: %s. Choose which show with Cooldowns to show... on the options' Extras page, or by right-clicking a Cooldowns cell in the overview."] = "未显示：%s。可在选项的“其他功能”页面用“显示的冷却...”选择，或右键点击总览中的冷却格。"
 L["Right-click to choose which cooldowns to show"] = "右键点击以选择显示哪些冷却"
 L["Cooldowns to show"] = "显示的冷却"
 L["None seen yet"] = "尚未见到"

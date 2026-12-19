@@ -939,6 +939,7 @@ function ns.ShowOptionsMenu(owner, fromOverview)
             for _, entry in ipairs(SETTINGS) do
                 root:CreateCheckbox(entry[1], entry[2], function() entry[3](not entry[2]()) end)
             end
+            ns.FillCooldownsMenu(root:CreateButton(L["Cooldowns to show"]), ns.CooldownNames(), true)
             local parts = root:CreateButton(L["Item tooltips"])
             for _, part in ipairs(ns.TIP_PARTS) do
                 local sub = parts:CreateButton(ns.TipPartName(part))
