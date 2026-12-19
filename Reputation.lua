@@ -208,7 +208,7 @@ local function RowTooltip(row)
 end
 
 local function Cell(parent, x, width, justify)
-    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local fs = parent:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     ns.SkinText(fs)
     fs:SetPoint("LEFT", parent, "LEFT", x, 0)
     fs:SetWidth(width - 6)
@@ -304,7 +304,7 @@ local function CreatePanel()
     f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.empty:SetPoint("CENTER")
     f.empty:SetText(GREY .. L["No reputation recorded yet.\nLog in on each character once."] .. "|r")
-    f.footer = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.footer = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     f.footer:SetPoint("BOTTOM", f, "BOTTOM", 0, 10)
     -- Page buttons for long lists (the mouse wheel scrolls too).
     f.down = ns.PageButton(f, false, function()

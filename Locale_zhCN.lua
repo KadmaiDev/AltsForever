@@ -674,3 +674,10 @@ L["Right-click to take all of it at once."] = "右键点击一次拿取全部。
 L["Filter your bags: type in the bags window's new box to light up every matching item. The search button moved to the end of that row and takes your text with it."] = "筛选背包：在背包窗口的新输入框中输入，即可高亮所有匹配的物品。搜索按钮移到了这一行的末尾，并会带上你输入的文字。"
 L["At a mailbox, right-click an item in your Mail view to take all of it at once, or some."] = "在邮箱处，右键点击邮件视图中的物品，可一次拿取全部或拿取部分。"
 L["Waylaid Crates: every material now shows with its icon and your counts on every language's client, found by item ID instead of by name."] = "失落的箱子：现在在任何语言的客户端上，每种材料都会显示图标和你的角色持有的数量，按物品ID而不是名称查找。"
+-- Larger text (2026-12-19)
+L["Larger text on. Type /reload to see it in windows already opened."] = "已开启较大文字。输入 /reload 以在已打开的窗口中看到效果。"
+L["Larger text off. Type /reload to see it in windows already opened."] = "已关闭较大文字。输入 /reload 以在已打开的窗口中看到效果。"
+L["/af largetext uses the game's normal text size in Alts Forever's windows instead of the small one, or goes back."] = "/af largetext 让 Alts Forever 的窗口使用游戏的正常文字大小而非小号文字，或改回小号。"
+L["Larger text in Alts Forever's windows"] = "Alts Forever 窗口中使用较大文字"
+L["Type /reload to see the change in windows already opened."] = "输入 /reload 以在已打开的窗口中看到更改。"
+L["Uses the game's normal text size instead of the small one in Alts Forever's windows, for easier reading; the overview's columns widen to fit. Windows already opened change after /reload. Same as /af largetext."] = "在 Alts Forever 的窗口中使用游戏的正常文字大小而非小号文字，便于阅读；总览的各列会相应加宽。已打开的窗口在 /reload 后改变。与 /af largetext 相同。"

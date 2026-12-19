@@ -490,7 +490,7 @@ local function LineTooltip(row)
 end
 
 local function Text(row)
-    local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local fs = row:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     ns.SkinText(fs)
     fs:SetWordWrap(false)
     return fs
@@ -703,7 +703,7 @@ local function CreatePanel()
     local title = f.TitleText or f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     if not f.TitleText then title:SetPoint("TOP", 0, -6) end
     title:SetText(L["Lockouts"])
-    f.footer = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.footer = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     f.footer:SetPoint("BOTTOM", f, "BOTTOM", 0, 10)
     ns.SkinText(f.footer)
     -- Page buttons when it doesn't all fit (a controller has no mouse wheel).
