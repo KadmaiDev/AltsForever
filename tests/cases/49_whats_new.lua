@@ -106,3 +106,19 @@ test("what's new: 1.20.0's notes, told to a player coming from 1.19.1, listed fi
     assert(text:find("Guild banks:", 1, true), text)
     assert(text:find("Version 1.19.1", 1, true) > text:find("Version 1.20.0", 1, true), "older notes follow")
 end)
+
+test("what's new: the window stops growing; longer notes scroll", function()
+    local ns = wnLogin({ v = 2, chars = { ["Brak Stone"] = alt("Brak Stone", "WARRIOR", {}) }, versionSeen = "1.19.1" }, "1.20.0")
+    ns.ShowWhatsNew()
+    local f = AltsForeverWhatsNewFrame
+    f.body.stringHeight = 150
+    ns.ShowWhatsNew()
+    eq(f.height, 92 + 150 + 46, "short notes: the window fits them")
+    eq(f.scroll.height, 150)
+    f.body.stringHeight = 900.4
+    ns.ShowWhatsNew()
+    eq(f.height, 92 + 420 + 46, "long notes: no taller than the cap")
+    eq(f.scroll.height, 420)
+    eq(f.content.height, 901, "the notes' own height, to scroll through")
+    eq(f.scroll.scrollChild, f.content)
+end)

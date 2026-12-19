@@ -54,6 +54,9 @@ ns.WHATS_NEW = {
 
 local LINK_TAG = "addon:AltsForever:whatsnew"
 local WIDTH, PAD, TOP, BOTTOM = 420, 20, 92, 46
+-- The notes' tallest before they scroll: every release adds some, and the window grew with
+-- them (owner's screenshot 2026-12-19). BAR = room for the scroll bar on the right.
+local MAX_BODY, BAR = 420, 24
 local LOGO = 52 -- the badge beside the heading (owner 2026-12-09: say whose window it is)
 
 -- "1.16.1" -> a number that sorts by version; nil if it isn't one.
@@ -134,7 +137,12 @@ local function Fill()
     win.check:SetChecked(ns.WhatsNewOn())
     local h = win.body:GetStringHeight()
     if type(h) ~= "number" or issecretvalue(h) or h <= 0 then h = 200 end
-    win:SetHeight(floor(TOP + h + BOTTOM + 0.5))
+    h = math.ceil(h)
+    win.content:SetHeight(h)
+    local shown = h < MAX_BODY and h or MAX_BODY
+    win.scroll:SetHeight(shown)
+    if win.scroll.SetVerticalScroll then win.scroll:SetVerticalScroll(0) end -- newest first: start at the top
+    win:SetHeight(floor(TOP + shown + BOTTOM + 0.5))
 end
 
 local function CreateWindow()
@@ -168,9 +176,30 @@ local function CreateWindow()
     f.heading:SetPoint("LEFT", f.logo, "RIGHT", 10, 0)
     f.heading:SetText(L["What's new"])
     ns.SkinText(f.heading)
-    f.body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    f.body:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -TOP)
-    f.body:SetWidth(WIDTH - 2 * PAD)
+    -- The notes scroll past MAX_BODY (the game's scroll bar, which hides itself while they
+    -- fit; the mouse wheel scrolls too).
+    local okScroll, scroll = pcall(CreateFrame, "ScrollFrame", "AltsForeverWhatsNewScroll", f, "UIPanelScrollFrameTemplate")
+    if not okScroll then
+        scroll = CreateFrame("ScrollFrame", "AltsForeverWhatsNewScroll", f)
+        scroll:EnableMouseWheel(true)
+        scroll:SetScript("OnMouseWheel", function(self, delta)
+            local most = self.GetVerticalScrollRange and self:GetVerticalScrollRange() or 0
+            local at = (self:GetVerticalScroll() or 0) - delta * 40
+            self:SetVerticalScroll(at < 0 and 0 or at > most and most or at)
+        end)
+    end
+    scroll.scrollBarHideable = true
+    scroll:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -TOP)
+    scroll:SetWidth(WIDTH - 2 * PAD - BAR)
+    scroll:SetHeight(MAX_BODY)
+    f.scroll = scroll
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(WIDTH - 2 * PAD - BAR, MAX_BODY)
+    scroll:SetScrollChild(content)
+    f.content = content
+    f.body = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.body:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
+    f.body:SetWidth(WIDTH - 2 * PAD - BAR)
     f.body:SetJustifyH("LEFT")
     f.body:SetJustifyV("TOP")
     if f.body.SetWordWrap then f.body:SetWordWrap(true) end
