@@ -193,13 +193,13 @@ local function CreateWindow()
     end
 
     local bottom = -72 - PER_COL * ROW_H - 6
-    f.follows = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.follows = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     f.follows:SetPoint("TOPLEFT", f, "TOPLEFT", 18, bottom)
     f.follows:SetWidth(WIDTH - 36)
     f.follows:SetJustifyH("LEFT")
     f.follows:SetTextColor(0.75, 0.75, 0.75)
     ns.SkinText(f.follows)
-    f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.hint = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     f.hint:SetPoint("TOPLEFT", f, "TOPLEFT", 18, bottom - 16)
     f.hint:SetWidth(WIDTH - 36)
     f.hint:SetJustifyH("LEFT")

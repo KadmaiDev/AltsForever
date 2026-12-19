@@ -71,6 +71,11 @@ local COLUMNS = {
     { title = L["Cooldowns"], width = 70, center = true, sort = "cooldowns", id = "cooldowns", hover = "cooldowns",
         auto = function() return ns.AnyCooldowns() end,
         tip = L["When each character's profession cooldowns (Mooncloth, transmutes...) are ready. Point at one to see each; click it to open their professions."] },
+    -- World buffs (WorldBuffs.lua; a player's request, 2026-12-19): an icon per buff,
+    -- pointing at one lists each with its time left; shown only once someone has one.
+    { title = L["World buffs"], width = 70, center = true, sort = "worldbuffs", id = "worldbuffs", hover = "worldbuffs",
+        auto = function() return ns.AnyWorldBuffs() end,
+        tip = L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] },
     { title = L["Zone"], width = 140, sort = "zone", id = "zone" },
     { title = L["Played"], width = 70, right = true, sort = "played", id = "played" },
     { title = L["Last seen"], width = 80, right = true, sort = "seen", id = "lastseen" },
@@ -338,6 +343,8 @@ local SORTS = {
     bank = { up = true, value = function(_, c) return ns.BagSizeSort(c, "bank") end },
     -- The most cooldowns ready first, then the soonest ready.
     cooldowns = { up = true, value = function(_, c, now) return ns.CooldownSortValue(c, now) end },
+    -- The most world buffs first.
+    worldbuffs = { up = true, value = function(key, c, now) return ns.WorldBuffSortValue(key, c, now) end },
     zone = { up = true, value = function(_, c) return c.zone end },
     played = { value = function(_, c, now) return ns.PlayedNow(c, now) end },
     seen = { value = function(key, c, now) return key == ns.charKey and now or c.updated or c.seen end },
@@ -624,6 +631,12 @@ local function RowTooltip(row)
             tt:AddDoubleLine(ns.CooldownName(r), ns.CooldownText(r[2], now), 1, 0.82, 0, 1, 1, 1)
         end
     end
+    local buffs, paused = ns.WorldBuffLines(key, c, now)
+    if buffs then
+        tt:AddLine(" ")
+        for _, l in ipairs(buffs) do tt:AddDoubleLine(l[1], l[2], 1, 0.82, 0, 1, 1, 1) end
+        if paused then tt:AddLine(GREY .. L["World buffs stop counting down while logged out."] .. "|r") end
+    end
     ns.AddLockoutLines(tt, c, now)
     tt:AddLine(" ")
     local free, total = ns.BagSpace(c, "bags")
@@ -667,23 +680,32 @@ local function Extra(extra)
     return floor(math.min(extra, 4000))
 end
 
+-- With larger text (ns.Font) the text columns are a fifth wider, as the game's normal font
+-- is 12 to the small one's 10; the profession icon cells (`cell`) keep theirs.
+local LARGE_GROW = 1.2
+
+local function ColWidth(col)
+    if col.cell or not ns.LargeText() then return col.width end
+    return floor(col.width * LARGE_GROW + 0.5)
+end
+
 local function Measure(extra)
     local hidden = ns.db.hiddenColumns
     local grow = 0
     for i, col in ipairs(COLUMNS) do
         colShown[i] = Visible(col.id, hidden)
-        if colShown[i] and not col.cell then grow = grow + col.width end
+        if colShown[i] and not col.cell then grow = grow + ColWidth(col) end
     end
     extra = Extra(extra)
     local x, given, sofar = 12, 0, 0
     for i, col in ipairs(COLUMNS) do
-        local w = col.width
+        local w = ColWidth(col)
         if colShown[i] then
             x = x + (col.gap or 0)
             colX[i] = x
             if not col.cell and grow > 0 then
                 -- Shared out without rounding drift: the columns so far get their share of it.
-                sofar = sofar + col.width
+                sofar = sofar + w
                 local upto = floor(extra * sofar / grow)
                 w = w + upto - given
                 given = upto
@@ -714,7 +736,7 @@ local function CreateCells(parent, font)
     for i, col in ipairs(COLUMNS) do
         local fs = parent:CreateFontString(nil, "OVERLAY", font)
         ns.SkinText(fs)
-        fs:SetWidth(col.cell or col.width - 8)
+        fs:SetWidth(col.cell or ColWidth(col) - 8)
         fs:SetJustifyH(col.right and "RIGHT" or col.center and "CENTER" or "LEFT")
         fs:SetWordWrap(false)
         cells[i] = fs
@@ -827,13 +849,34 @@ local function CooldownTooltip(self)
         tt:AddDoubleLine(ns.CooldownName(r), ns.CooldownText(r[2], now), 1, 0.82, 0, 1, 1, 1)
     end
     tt:AddLine("|cff66ccff" .. L["Click to open their professions"] .. "|r")
+    tt:AddLine("|cff66ccff" .. L["Right-click to choose which cooldowns to show"] .. "|r")
     tt:Show()
+end
+
+-- A tick per cooldown `names` holds (ns.CooldownNames): ticked = shown. Also the Options
+-- page's Extras button (every character's).
+function ns.FillCooldownsMenu(menu, names, noTitle)
+    if not noTitle then menu:CreateTitle(L["Cooldowns to show"]) end
+    if not names[1] then
+        menu:CreateButton(L["None seen yet"], function() end):SetEnabled(false)
+        return
+    end
+    for _, name in ipairs(names) do
+        menu:CreateCheckbox(name, function() return ns.CooldownShown(name) end,
+            function() ns.SetCooldownShown(name, not ns.CooldownShown(name)) end)
+    end
 end
 
 local function CooldownClick(self, button)
     local key = self.row.key
     if not key then return end
-    if button == "RightButton" then return ns.ShowCharacterMenu(self.row, key) end
+    if button == "RightButton" then
+        local c = ns.db.chars[key]
+        local names = c and ns.CooldownNames(c)
+        if not (names and names[1]) then return ns.ShowCharacterMenu(self.row, key) end
+        GameTooltip:Hide()
+        return ns.OpenMenu(self, function(_, root) ns.FillCooldownsMenu(root, names) end)
+    end
     GameTooltip:Hide()
     local c = ns.db.chars[key]
     local rows = c and ns.CooldownRows(c, time())
@@ -871,8 +914,34 @@ local function SpecClick(self, button)
     ns.ShowCharacter(key, "talents")
 end
 
-local HOVER_TIPS = { cooldowns = CooldownTooltip, spec = SpecTooltip }
-local HOVER_CLICKS = { cooldowns = CooldownClick, spec = SpecClick }
+-- The World buffs cell: each buff with its time left. A character with none gets the row's
+-- tooltip; the click is the row's.
+local function WorldBuffTooltip(self)
+    local row = self.row
+    local key = row.key
+    local c = key and ns.db.chars[key]
+    if not c then return end
+    local lines, paused = ns.WorldBuffLines(key, c, time())
+    if not lines then return RowTooltip(row) end
+    row:LockHighlight()
+    local tt = GameTooltip
+    tt:SetOwner(self, "ANCHOR_RIGHT")
+    tt:AddDoubleLine(ns.ColoredName(key, c), L["World buffs"], 1, 1, 1, 1, 0.82, 0)
+    for _, l in ipairs(lines) do tt:AddDoubleLine(l[1], l[2], 1, 0.82, 0, 1, 1, 1) end
+    if paused then tt:AddLine(GREY .. L["World buffs stop counting down while logged out."] .. "|r") end
+    tt:Show()
+end
+
+local function WorldBuffClick(self, button)
+    local key = self.row.key
+    if not key then return end
+    if button == "RightButton" then return ns.ShowCharacterMenu(self.row, key) end
+    GameTooltip:Hide()
+    ns.ShowGear(key)
+end
+
+local HOVER_TIPS = { cooldowns = CooldownTooltip, spec = SpecTooltip, worldbuffs = WorldBuffTooltip }
+local HOVER_CLICKS = { cooldowns = CooldownClick, spec = SpecClick, worldbuffs = WorldBuffClick }
 
 local function CreateSpaceButtons(row)
     row.spaces = {}
@@ -912,12 +981,12 @@ local function CreateRow(i)
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.08)
-    row.cells = CreateCells(row, "GameFontHighlightSmall")
+    row.cells = CreateCells(row, ns.Font("GameFontHighlightSmall"))
     -- The Level column: the level right-aligned in a narrow cell, then how far into it,
     -- so the percentages line up whatever the level's width.
     local level = row.cells[2]
     level:SetJustifyH("RIGHT")
-    row.pct = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.pct = row:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     ns.SkinText(row.pct)
     row.pct:SetPoint("LEFT", level, "RIGHT", 6, 0)
     row.pct:SetJustifyH("LEFT")
@@ -980,7 +1049,7 @@ local function CreateHead(i)
     line:SetPoint("TOPLEFT", head, "TOPLEFT", 8, 0)
     line:SetPoint("TOPRIGHT", head, "TOPRIGHT", -8, 0)
     head.line = line
-    local texts = CreateCells(head, "GameFontNormalSmall")
+    local texts = CreateCells(head, ns.Font("GameFontNormalSmall"))
     head.texts, head.label, head.gold = texts, texts[1], texts[8]
     PlaceHead(head, frame:GetWidth())
     heads[i] = head
@@ -1016,6 +1085,8 @@ local function Due(now)
     local wait = ns.InstancesChangeIn(now)
     local cool = ns.ColumnShown("cooldowns") and ns.CooldownsChangeIn(now)
     if cool and (not wait or cool < wait) then wait = cool end
+    local buffs = ns.ColumnShown("worldbuffs") and ns.WorldBuffsChangeIn(now)
+    if buffs and (not wait or buffs < wait) then wait = buffs end
     if not wait or (dueAt and now + wait >= dueAt) then return end
     dueTick, dueAt = dueTick + 1, now + wait
     local mine = dueTick
@@ -1401,9 +1472,10 @@ function Refresh()
         cells[18]:SetText(ns.SpaceText(c, "bank"))
         cells[19]:SetText(ns.LockoutText(c, now))
         cells[20]:SetText(ns.CooldownCell(c, now))
-        cells[21]:SetText(c.zone or (GREY .. "?|r"))
-        cells[22]:SetText(ns.PlayedText(c, now))
-        cells[23]:SetText(ns.SeenText(key, c, now))
+        cells[21]:SetText(ns.WorldBuffCell(key, c, now))
+        cells[22]:SetText(c.zone or (GREY .. "?|r"))
+        cells[23]:SetText(ns.PlayedText(c, now))
+        cells[24]:SetText(ns.SeenText(key, c, now))
         played = played + (ns.PlayedNow(c, now) or 0)
         row:SetShown(not hidden)
     end
@@ -1778,7 +1850,7 @@ local function CreateWindow()
         if button == "RightButton" then ColumnsMenu(self) end
     end)
     f.header = header
-    f.titles = CreateCells(header, "GameFontNormalSmall")
+    f.titles = CreateCells(header, ns.Font("GameFontNormalSmall"))
     for i, fs in ipairs(f.titles) do
         local col = COLUMNS[i]
         fs:SetText(col.title)
@@ -1801,7 +1873,7 @@ local function CreateWindow()
         end
     end
 
-    footer = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    footer = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     f.footer = footer
     footer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -24, 12) -- clear of the grip
 
@@ -1977,7 +2049,7 @@ local function CreateWindow()
     sync:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.syncButton = sync
     ns.OverTitle(f, cog, rep, lockouts, profs, bags, search, export, sync)
-    f.credit = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.credit = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontDisableSmall"))
     f.credit:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 12)
     f.credit:SetText(L["Alts Forever by Kadmai"])
 

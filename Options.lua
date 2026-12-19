@@ -261,6 +261,7 @@ function ns.ForgetCharacter(key)
         if next(ns.db.hiddenChars) == nil then ns.db.hiddenChars = nil end
     end
     if ns.ForgetMailRules then ns.ForgetMailRules(key) end
+    if ns.GuildBanksForget then ns.GuildBanksForget(key) end
     ns.PruneRecipeInfo()
     ns.InvalidateCache()
     if ns.LockoutsChanged then ns.LockoutsChanged() end -- an open Lockouts window may list them
@@ -386,6 +387,11 @@ local SETTINGS = {
         L["Off by default. Only for reading Alts Forever's saved file (AltsForever.lua in your WTF folder) with other programs: it saves the name and quality of every item your characters have when you log out. It adds nothing in the game and uses a little more memory, so leave it off unless you need it. Same as /af itemnames."], section = "extras" },
     { L["Show minimap button"], MinimapSelected, function(on) ns.SetMinimapButton(on) end,
         L["Same as /af minimap. Alts Forever is also in the minimap's addon menu."], section = "windows" },
+    { L["Larger text in Alts Forever's windows"], function() return ns.LargeText() end, function(on)
+            ns.SetLargeText(on)
+            ns.Print(L["Type /reload to see the change in windows already opened."])
+        end,
+        L["Uses the game's normal text size instead of the small one in Alts Forever's windows, for easier reading; the overview's columns widen to fit. Windows already opened change after /reload. Same as /af largetext."], section = "windows" },
     { L["Open the overview when you start playing"], function() return ns.OpenAtLoginOn() end, function(on) ns.SetOpenAtLogin(on) end,
         L["Off by default. Opens the overview when you log in after the game was closed, or after at least 15 minutes logged out; not on /reload or when you switch to another character. Same as /af atlogin."], section = "windows" },
     { L["Overview: show other rulesets and factions"], OtherCharsSelected, function(on) ns.SetOtherChars(on) end,
@@ -422,6 +428,7 @@ local TIP_HELP = {
     recipes = L["Recipe tooltips say whether each of your characters knows the recipe, can learn it or needs more skill. /af recipes turns it on or off."],
     upgrades = L["Item tooltips name which of your characters an item would be an upgrade for, judged by their talents. Right-click a character in the overview to change their role; Upgrade weights..., on the Upgrades page, changes what each stat is worth. /af upgrades turns it on or off."],
     crates = L["A Waylaid Crate's tooltip shows how much of each material it asks for your characters have. /af crates turns it on or off."],
+    guildbank = L["Item tooltips list how many your guild's bank held when one of your characters last opened it, under your characters and not in their Total. The Guild bank view in the bags window shows it tab by tab. Never also stops reading the guild bank. /af guildbank turns it on or off."],
     rulesets = L["Tooltips also list your characters on other rulesets (Normal, PvP...) and the other faction, under their own heading. They can't trade or mail with this one, so they're Never by default; the overview has its own settings for them. /af rulesets turns it on or off."],
 }
 
@@ -433,6 +440,7 @@ function ns.TipPartName(part)
     elseif part == "recipes" then return L["Recipe status"]
     elseif part == "upgrades" then return L["Upgrades"]
     elseif part == "crates" then return L["Waylaid Crate materials"]
+    elseif part == "guildbank" then return L["Guild bank"]
     elseif part == "rulesets" then return L["Other rulesets and factions"] end
     return part
 end
@@ -536,7 +544,7 @@ local function TipGrid(f, p, above)
     head:SetSize(GRID_LABEL + 3 * GRID_COL, 16)
     head:SetPoint("TOPLEFT", above, "BOTTOMLEFT", INDENT, -4)
     for j, mode in ipairs(MODES) do
-        local fs = head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        local fs = head:CreateFontString(nil, "OVERLAY", ns.Font("GameFontNormalSmall"))
         fs:SetPoint("CENTER", head, "LEFT", GRID_LABEL + (j - 0.5) * GRID_COL, 0)
         fs:SetText(ns.TipModeName(mode))
         ns.SkinText(fs)
@@ -713,10 +721,10 @@ local function Header(p, current)
     local title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 10, -6)
     title:SetText("Alts Forever")
-    local by = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local by = p:CreateFontString(nil, "OVERLAY", ns.Font("GameFontDisableSmall"))
     by:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     by:SetText(L["All your alts at a glance, by Kadmai"])
-    local help = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local help = p:CreateFontString(nil, "OVERLAY", ns.Font("GameFontDisableSmall"))
     help:SetPoint("TOPLEFT", by, "BOTTOMLEFT", 0, -4)
     help:SetText(L["Type /af help for every command."])
     for _, fs in ipairs({ title, by, help }) do ns.SkinText(fs) end
@@ -804,8 +812,14 @@ end
 
 -- Extras: the reminders and the rest, then automatic sync (Sync.lua).
 local function BuildExtras(f, p)
-    local above = Checks(f, p, "extras", Heading(p, L["Extras"], "TOPLEFT", p, "TOPLEFT", 18, TOP))
-    Checks(f, p, "sync", Heading(p, L["Sync"], "TOPLEFT", above, "BOTTOMLEFT", 2, -GAP))
+    local above, indent = Checks(f, p, "extras", Heading(p, L["Extras"], "TOPLEFT", p, "TOPLEFT", 18, TOP))
+    -- Which cooldowns show (Professions.lua): a tick menu of every one seen on any character.
+    local b = WindowButton(p, 150, L["Cooldowns to show..."], function(self)
+        ns.OpenMenu(self, function(_, root) ns.FillCooldownsMenu(root, ns.CooldownNames()) end)
+    end, L["Cooldowns to show"], L["Untick a cooldown to leave it out of the overview, its tooltips, /af cooldowns and the reminders; cooldowns shorter than 2 hours are always left out. The overview's Cooldowns cells have the same choice on a right-click."])
+    b:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 4 - (indent or 0), -6)
+    f.cooldownsButton = b
+    Checks(f, p, "sync", Heading(p, L["Sync"], "TOPLEFT", b, "BOTTOMLEFT", -2, -GAP))
 end
 
 local BUILD = { tooltips = BuildTooltips, upgrades = BuildUpgrades, mail = BuildMail, extras = BuildExtras }
@@ -933,6 +947,7 @@ function ns.ShowOptionsMenu(owner, fromOverview)
             for _, entry in ipairs(SETTINGS) do
                 root:CreateCheckbox(entry[1], entry[2], function() entry[3](not entry[2]()) end)
             end
+            ns.FillCooldownsMenu(root:CreateButton(L["Cooldowns to show"]), ns.CooldownNames(), true)
             local parts = root:CreateButton(L["Item tooltips"])
             for _, part in ipairs(ns.TIP_PARTS) do
                 local sub = parts:CreateButton(ns.TipPartName(part))

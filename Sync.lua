@@ -566,6 +566,8 @@ local function Remember(name)
 end
 
 local function Changed()
+    -- First, so the redraws below never show what it drops (Codex review).
+    if ns.PruneShortCooldowns then ns.PruneShortCooldowns() end -- their short ones (Professions.lua)
     ns.InvalidateCache()
     if ns.UpgradesChanged then ns.UpgradesChanged() end -- and the character sheet's anvils
     if ns.RefreshOverview then ns.RefreshOverview() end
@@ -1216,7 +1218,7 @@ local function CreateWindow()
     if not f.TitleText then f.title:SetPoint("TOP", 0, -6) end
     f.title:SetText(L["Sync with another account"])
 
-    f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.hint = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     f.hint:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -36)
     f.hint:SetPoint("RIGHT", f, "RIGHT", -18, 0)
     f.hint:SetJustifyH("LEFT")
@@ -1269,10 +1271,10 @@ local function CreateWindow()
     back:SetAllPoints()
     back:SetColorTexture(0, 0, 0, 0.5)
     f.bar = bar
-    f.barText = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.barText = bar:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     f.barText:SetPoint("CENTER")
 
-    f.status = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.status = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontNormalSmall"))
     f.status:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -8)
     f.status:SetPoint("RIGHT", f, "RIGHT", -18, 0)
     f.status:SetJustifyH("LEFT")

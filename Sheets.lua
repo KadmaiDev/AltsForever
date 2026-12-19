@@ -443,7 +443,7 @@ local function MakeRow(list)
             t:SetPoint(edge[2])
             t:SetWidth(1)
         end
-        bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        bar.text = bar:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
         bar.text:SetPoint("CENTER")
     end
     row.bar = bar
@@ -712,7 +712,7 @@ local function MakeLevel(b, slot, side)
     if NO_LEVEL[slot] then return end
     local fs
     if Flat() then
-        fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs = b:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
         ns.SkinText(fs)
         local path = fs:GetFont()
         if type(path) == "string" then fs:SetFont(path, 11, "") end
@@ -968,12 +968,12 @@ local function BuildCharacter(page)
     page.facts = {}
     for i = 1, FACT_LINES do
         local y = factsTop - (i - 1) * 19
-        local label = page:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        local label = page:CreateFontString(nil, "OVERLAY", ns.Font("GameFontNormalSmall"))
         label:SetPoint("TOPLEFT", page, "TOPLEFT", left, y)
         label:SetWidth(LABEL_W)
         label:SetJustifyH("LEFT")
         label:SetWordWrap(false)
-        local value = page:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local value = page:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
         value:SetPoint("TOPRIGHT", page, "TOPLEFT", right, y)
         value:SetWidth(right - left - LABEL_W - 4)
         value:SetJustifyH("RIGHT")

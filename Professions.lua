@@ -10,6 +10,7 @@ local pairs, ipairs, next, wipe, tonumber, type, sort = pairs, ipairs, next, wip
 local pcall, floor = pcall, math.floor
 local issecretvalue = issecretvalue or function() return false end
 local GetProfessions, GetProfessionInfo = GetProfessions, GetProfessionInfo
+local GetSpellBaseCooldown = GetSpellBaseCooldown
 local GetItemInfoInstant, GetItemNameByID = C_Item.GetItemInfoInstant, C_Item.GetItemNameByID
 local TS = C_TradeSkillUI
 
@@ -584,6 +585,63 @@ local function ItemCooldownName(c, prof, name)
     return false
 end
 
+-- Short cooldowns are left out (a player, 2026-12-19: recipes with a 1-hour cooldown sat at
+-- "Ready" for good, beside the Mooncloth and transmutes they wanted to see). Under SHORT is
+-- short, judged by, in order: the game calling it a day cooldown (GetRecipeCooldown's second
+-- value, as Blizzard_Professions reads it) = long; the recipe spell's own cooldown
+-- (GetSpellBaseCooldown, in ms; a recipe ID is its spell's ID; 0 = it can't say); else the
+-- reading itself, unless it carries on a countdown already kept (a long one near its end).
+-- Neither call is checked on Forever yet. Item cooldowns and Dedicated Study aren't recipes:
+-- never judged.
+local SHORT = 2 * 3600
+
+local function BaseCooldown(id)
+    if not GetSpellBaseCooldown then return nil end
+    local ok, ms = pcall(GetSpellBaseCooldown, id)
+    if not ok or issecretvalue(ms) or type(ms) ~= "number" or ms <= 0 then return nil end
+    return ms / 1000
+end
+
+-- `ready` = when this reading says it's ready (nil when not on cooldown), `had` = what's kept.
+local function ShortCooldown(id, ready, isDay, had, now)
+    if not issecretvalue(isDay) and isDay == true then return false end
+    local base = BaseCooldown(id)
+    if base then return base < SHORT end
+    if not ready then return false end
+    -- Within the steady readings' drift, on either side of its end (Codex review: one second
+    -- left on a kept 3-day cooldown read as short and deleted it).
+    if had and had >= ready - 60 and had <= ready + 60 then return false end
+    return ready - now < SHORT
+end
+
+-- Recipe cooldowns kept before short ones were left out (an earlier version, or a synced
+-- character's), dropped when the recipe's spell says it's short; at login and after a sync
+-- (Codex review: an alt's stayed "Ready" until that alt opened the profession). Entries with
+-- no recipe ID on record or no length from the game, and item cooldowns, stay.
+function ns.PruneShortCooldowns()
+    local info = ns.db.recipeInfo
+    if type(info) ~= "table" then return false end
+    local changed = false
+    for _, c in pairs(ns.db.chars) do
+        local cds = c.cooldowns
+        if type(cds) == "table" then
+            for prof, t in pairs(cds) do
+                local recipes = info[prof]
+                if type(recipes) == "table" then
+                    for name in pairs(t) do
+                        local id = select(4, ParseInfo(recipes[name:lower()]))
+                        local base = id and BaseCooldown(id)
+                        if base and base < SHORT then t[name], changed = nil, true end
+                    end
+                    if next(t) == nil then cds[prof] = nil end
+                end
+            end
+            if next(cds) == nil then c.cooldowns = nil end
+        end
+    end
+    return changed
+end
+
 -- Reads the open window's cooldowns into the character's record; true if anything changed.
 local function ReadCooldowns()
     local get, c, prof = TS.GetRecipeCooldown, cdChar, cdProf
@@ -592,13 +650,15 @@ local function ReadCooldowns()
     local t = c.cooldowns and c.cooldowns[prof]
     local changed = false
     for id, name in pairs(cdIDs) do
-        local ok, left = pcall(get, id)
+        local ok, left, isDay = pcall(get, id)
         if ok and not issecretvalue(left) and type(left) == "number" then left = ns.CooldownLeft(left) end
         local had = t and t[name]
         -- A failed call, a secret or anything but a number or nil says nothing: what's
         -- stored stays.
         if not ok or issecretvalue(left) or (left ~= nil and type(left) ~= "number") then
             -- unreadable
+        elseif ShortCooldown(id, left and left > 0 and floor(now + left + 0.5) or nil, isDay, had, now) then
+            if had then t[name], changed = nil, true end -- kept by an earlier version, or judged again
         elseif left and left > 0 then
             local ready = floor(now + left + 0.5)
             -- Steady readings drift by a second or so: only a real change is recorded.
@@ -816,32 +876,87 @@ function ns.CooldownText(ready, now)
     return L["ready in %s (at %s)"]:format(TimeLeft(ready - now), Clock(ready, now))
 end
 
+-- Cooldowns the player chose not to see (db.cooldownsHidden = { [name] = true }, account-wide,
+-- by the name shown; a player's request 2026-12-19, set from a Cooldowns cell's right-click or
+-- the Options page's Extras). Still read and kept, so one shown again has its right time;
+-- left out of the column, tooltips, /af cooldowns and the reminders.
+local function Hidden(name)
+    local h = ns.db.cooldownsHidden
+    return h ~= nil and h[name] == true
+end
+
+function ns.CooldownShown(name) return not Hidden(name) end
+
+function ns.SetCooldownShown(name, on)
+    local db = ns.db
+    -- Shown again: what came ready while it was hidden isn't news. The others' reminders still
+    -- to come are said first, while it's left out, which moves the cutoff past it (Codex
+    -- review: moving the cutoff alone lost them).
+    if on and Hidden(name) then ns.CheckReady() end
+    db.cooldownsHidden = db.cooldownsHidden or {}
+    db.cooldownsHidden[name] = not on or nil
+    if next(db.cooldownsHidden) == nil then db.cooldownsHidden = nil end
+    if ns.RefreshOverview then ns.RefreshOverview() end
+    ns.WatchReady()
+end
+
+-- Every cooldown name kept for `c` (nil: for any character), hidden ones included, by name.
+function ns.CooldownNames(c)
+    local seen, list = {}, {}
+    local function Add(char)
+        if type(char.cooldowns) ~= "table" then return end
+        for _, t in pairs(char.cooldowns) do
+            for name in pairs(t) do
+                if not seen[name] then seen[name] = true list[#list + 1] = name end
+            end
+        end
+    end
+    if c then Add(c) else for _, char in pairs(ns.db.chars) do Add(char) end end
+    sort(list)
+    return list
+end
+
+-- The hidden ones that any character has, as "Name, Name"; nil when none.
+function ns.HiddenCooldowns()
+    if not ns.db.cooldownsHidden then return nil end
+    local out = {}
+    for _, name in ipairs(ns.CooldownNames()) do
+        if Hidden(name) then out[#out + 1] = name end
+    end
+    return out[1] and table.concat(out, ", ") or nil
+end
+
 -- For the overview's Cooldowns column, without building rows: how many cooldowns are
 -- ready (one per profession with any ready, as CooldownRows makes them one row), and when
 -- the soonest of the rest is. nil, nil when the character has none.
 local function Soonest(c, now)
     local t = c.cooldowns
     if type(t) ~= "table" or next(t) == nil then return nil, nil end
-    local ready, soon = 0, nil
+    local ready, soon, found = 0, nil, false
     for _, recipes in pairs(t) do
         local any = false
-        for _, at in pairs(recipes) do
-            if at <= now then
-                any = true
-            elseif not soon or at < soon then
-                soon = at
+        for name, at in pairs(recipes) do
+            if not Hidden(name) then
+                found = true
+                if at <= now then
+                    any = true
+                elseif not soon or at < soon then
+                    soon = at
+                end
             end
         end
         if any then ready = ready + 1 end
     end
+    if not found then return nil, nil end
     return ready, soon
 end
 
 -- Whether any character has a cooldown recorded: the overview's Cooldowns column shows
 -- itself only then (unless the player chose).
 function ns.AnyCooldowns()
+    local now = time()
     for _, c in pairs(ns.db.chars) do
-        if type(c.cooldowns) == "table" and next(c.cooldowns) ~= nil then return true end
+        if Soonest(c, now) then return true end
     end
     return false
 end
@@ -906,7 +1021,7 @@ function ns.CooldownRows(c, now)
     local all = {}
     for prof, t in pairs(c.cooldowns) do
         for name, ready in pairs(t) do
-            all[#all + 1] = { name, ready > now and ready or now, 0, prof }
+            if not Hidden(name) then all[#all + 1] = { name, ready > now and ready or now, 0, prof } end
         end
     end
     if not all[1] then return nil end
@@ -942,7 +1057,7 @@ function ns.CameReady(since, now)
             local all
             for prof, t in pairs(c.cooldowns) do
                 for name, at in pairs(t) do
-                    if at > since and at <= now then
+                    if at > since and at <= now and not Hidden(name) then
                         all = all or {}
                         all[#all + 1] = { name, at, 0, prof }
                     end
@@ -980,8 +1095,8 @@ end
 local function Unsaid(c, seen, now)
     if type(c.cooldowns) ~= "table" then return false end
     for _, t in pairs(c.cooldowns) do
-        for _, at in pairs(t) do
-            if at > seen and at <= now then return true end
+        for name, at in pairs(t) do
+            if at > seen and at <= now and not Hidden(name) then return true end
         end
     end
     return false
@@ -1028,6 +1143,7 @@ function ns.StartProfessions()
         if ns.RecipesChanged then ns.RecipesChanged() end -- an open profession window showing this character
         ns.WatchReady() -- a cooldown may have started or moved
     end
+    ns.PruneShortCooldowns()
     -- Cooldowns that came ready while logged out, once the login chat has passed; then
     -- the wait for the next one.
     if C_Timer and C_Timer.After then C_Timer.After(6, ns.CheckReady) else ns.CheckReady() end

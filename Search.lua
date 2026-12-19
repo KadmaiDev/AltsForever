@@ -57,6 +57,38 @@ local function Counted(key, c)
     return not ns.Hidden(c)
 end
 
+-- A guild bank the search counts (GuildBank.lua), and on whom its Guild bank view opens: with
+-- characters ticked, one of theirs that's ticked; else one within reach, on you if you're a
+-- member, else its first member (nil if none is known: listed, but there's nothing to open).
+local function GuildCounted(rec)
+    if ns.db.guildBankOff then return false end
+    local members = rec.members or {}
+    if only then
+        local who
+        for key in pairs(members) do
+            if only[key] and (not who or key < who) then who = key end
+        end
+        return who ~= nil, who
+    end
+    if ns.Elsewhere(rec) then return false end
+    if members[ns.charKey] then return true, ns.charKey end
+    local who
+    for key in pairs(members) do
+        local c = ns.db.chars[key]
+        if c and not ns.Hidden(c) and (not who or key < who) then who = key end
+    end
+    return true, who
+end
+
+-- Whether one of the guild's members is a character the search's picker offers.
+local function Pickable(rec)
+    for key in pairs(rec.members or {}) do
+        local c = ns.db.chars[key]
+        if c and not ns.Hidden(c) then return true end
+    end
+    return false
+end
+
 local function ItemName(id)
     local name = C_Item.GetItemNameByID(id)
     if not issecretvalue(name) and type(name) == "string" and name ~= "" then return name end
@@ -84,6 +116,16 @@ local function Build()
             end
         end
     end
+    -- Guild banks: every one within reach, and every one a character the picker offers
+    -- belongs to (another world's, with other rulesets shown), ticked or not, as for
+    -- characters above, so ticking more characters finds theirs without building again
+    -- (Codex review).
+    for _, key in ipairs(ns.GuildBankKeys()) do
+        local rec = ns.db.guildBanks[key]
+        if GuildCounted(rec) or not ns.db.guildBankOff and (not ns.Elsewhere(rec) or Pickable(rec)) then
+            for id in pairs(ns.GuildBankItems(rec)) do seen[id] = true end
+        end
+    end
     for id in pairs(seen) do
         local name = ItemName(id)
         if name then
@@ -97,9 +139,49 @@ local function Build()
     return loading
 end
 
+-- What there is to find, built again, and the same search again: the item selected and the
+-- scroll stay where the player left them, if it's still found (ns.SearchMatches starts at
+-- the top). Returns Build's answer.
+local Render, RetryNames
+local function Rebuild()
+    local e = matches[selected]
+    local id, top = e and e.id, offset
+    local missing = Build()
+    ns.SearchMatches(box:GetText())
+    for i = 1, #matches do
+        if matches[i].id == id then
+            selected, offset = i, top
+            break
+        end
+    end
+    Render()
+    return missing
+end
+
+-- Some names were still loading: again each second while open, a few times (one that
+-- never loads, such as an item removed from the game, stops it). One run at a time.
+local retries = 0
+function RetryNames()
+    if not (C_Timer and C_Timer.After) then return end
+    retries = retries + 1
+    local this, shown, tries = retries, opened, 0
+    local function Again()
+        if not frame:IsShown() or opened ~= shown or retries ~= this then return end
+        tries = tries + 1
+        if Rebuild() and tries < NAME_TRIES then C_Timer.After(1, Again) end
+    end
+    C_Timer.After(1, Again)
+end
+
+-- A guild bank read, forgotten or turned on or off (GuildBank.lua): an open search finds
+-- what's there now (names still loading tried again, as when it opens).
+function ns.SearchGuildChanged()
+    if frame and frame:IsShown() and Rebuild() then RetryNames() end
+end
+
 local function ByCount(a, b)
     if a.n ~= b.n then return a.n > b.n end
-    return a.key < b.key
+    return (a.key or "") < (b.key or "")
 end
 
 local function YouFirst(a, b)
@@ -121,6 +203,16 @@ local function Holders(id)
                 list[#list + 1] = { key = key, c = c, n = n }
                 total = total + n
             end
+        end
+    end
+    -- Guild banks too (`guild` = its record; `key` = whose Guild bank view shows it).
+    for _, gkey in ipairs(ns.GuildBankKeys()) do
+        local rec = ns.db.guildBanks[gkey]
+        local counted, who = GuildCounted(rec)
+        local n = counted and ns.GuildBankItems(rec)[id] or 0
+        if n > 0 then
+            list[#list + 1] = { key = who, guild = rec, n = n }
+            total = total + n
         end
     end
     sort(list, ByCount)
@@ -239,7 +331,7 @@ function ns.SearchDetail(e)
         local who = {}
         for i = 1, min(#e.holders, SHOWN_HOLDERS) do
             local h = e.holders[i]
-            who[i] = ns.ListShortName(h.key, h.c) .. " " .. h.n
+            who[i] = (h.guild and ns.GuildBankLabel(h.guild) or ns.ListShortName(h.key, h.c)) .. " " .. h.n
         end
         if #e.holders > SHOWN_HOLDERS then who[#who + 1] = L["+%d more"]:format(#e.holders - SHOWN_HOLDERS) end
         parts[#parts + 1] = table.concat(who, ", ")
@@ -310,17 +402,18 @@ local function Pick(e, link)
     if link then return Link(e) end
     -- The bags window open on someone who has it: lit up there, where you're looking.
     if ns.BagsShownKey() and ns.BagsPreview(e.id) then return Kept() end
-    local h = e.holders[1]
+    -- You first, then the character with most, then a guild bank.
+    local h
     for _, x in ipairs(e.holders) do
-        if x.key == ns.charKey then
-            h = x
-            break
-        end
+        if not x.guild and (x.key == ns.charKey or not h) then h = x end
+        if h and h.key == ns.charKey then break end
     end
-    if not h then
+    h = h or e.holders[1]
+    if not (h and h.key) then
         if ns.BagsShownKey() then Kept() end
         return
     end
+    if h.guild then return Open(h.key, "guild", e.id) end
     local c = h.c
     if c.bags and c.bags[e.id] then
         Open(h.key, "bags", e.id)
@@ -336,7 +429,6 @@ end
 ---------------------------------------------------------------------------
 -- The window
 ---------------------------------------------------------------------------
-local Render
 
 -- The item's own tooltip, with everything Alts Forever adds to it: who has it where,
 -- Can craft, upgrades.
@@ -390,20 +482,26 @@ local function HolderMenu(row)
         root:CreateTitle(name)
         for _, h in ipairs(e.holders) do
             local key, c = h.key, h.c
-            local who = ns.ListName(key, c)
-            local inBags, inBank = c.bags and c.bags[id] or 0, c.bank and c.bank[id] or 0
-            local inMail, worn = c.mail and c.mail[id] or 0, c.equip and c.equip[id] or 0
-            if inBags > 0 then
-                root:CreateButton(L["%s: %d in bags"]:format(who, inBags), Chosen(function() Open(key, "bags", id) end))
-            end
-            if inBank > 0 then
-                root:CreateButton(L["%s: %d in the bank"]:format(who, inBank), Chosen(function() Open(key, "bank", id) end))
-            end
-            if worn > 0 then
-                root:CreateButton(L["%s: wearing it"]:format(who), Chosen(function() Gear(key) end))
-            end
-            if inMail > 0 then
-                root:CreateButton(L["%s: %d in the mail"]:format(who, inMail), Chosen(function() Open(key, "mail", id) end))
+            if h.guild then
+                local b = root:CreateButton(L["%s: %d in the guild bank"]:format(ns.GuildBankLabel(h.guild), h.n),
+                    Chosen(function() Open(key, "guild", id) end))
+                if not key then b:SetEnabled(false) end
+            else
+                local who = ns.ListName(key, c)
+                local inBags, inBank = c.bags and c.bags[id] or 0, c.bank and c.bank[id] or 0
+                local inMail, worn = c.mail and c.mail[id] or 0, c.equip and c.equip[id] or 0
+                if inBags > 0 then
+                    root:CreateButton(L["%s: %d in bags"]:format(who, inBags), Chosen(function() Open(key, "bags", id) end))
+                end
+                if inBank > 0 then
+                    root:CreateButton(L["%s: %d in the bank"]:format(who, inBank), Chosen(function() Open(key, "bank", id) end))
+                end
+                if worn > 0 then
+                    root:CreateButton(L["%s: wearing it"]:format(who), Chosen(function() Gear(key) end))
+                end
+                if inMail > 0 then
+                    root:CreateButton(L["%s: %d in the mail"]:format(who, inMail), Chosen(function() Open(key, "mail", id) end))
+                end
             end
         end
         root:CreateButton(L["Link in chat"], function() Link(e) end)
@@ -457,7 +555,7 @@ local function Row(i)
     row.name:SetPoint("RIGHT", row.total, "LEFT", -8, 0)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
-    row.detail = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.detail = row:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     row.detail:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, 1)
     row.detail:SetPoint("RIGHT", row, "RIGHT", -4, 0)
     row.detail:SetJustifyH("LEFT")
@@ -660,7 +758,7 @@ local function CreateWindow()
         .. GREY .. L["For example: %s"]:format("@craft linen") .. "|r")
     ns.SkinText(f.hint)
 
-    f.status = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.status = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     f.status:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 12)
     f.status:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 12)
     f.status:SetJustifyH("LEFT")
@@ -670,30 +768,7 @@ local function CreateWindow()
     f:SetScript("OnShow", function(self)
         self:Raise()
         opened = opened + 1
-        if Build() and C_Timer and C_Timer.After then
-            -- Some names were still loading: again each second while open, a few times
-            -- (one that never loads, such as an item removed from the game, stops it).
-            local this, tries = opened, 0
-            local function Again()
-                if not frame:IsShown() or opened ~= this then return end
-                tries = tries + 1
-                -- The same search again: the item selected and the scroll stay where the
-                -- player left them, if it's still found (ns.SearchMatches starts at the top).
-                local e = matches[selected]
-                local id, top = e and e.id, offset
-                local missing = Build()
-                ns.SearchMatches(box:GetText())
-                for i = 1, #matches do
-                    if matches[i].id == id then
-                        selected, offset = i, top
-                        break
-                    end
-                end
-                Render()
-                if missing and tries < NAME_TRIES then C_Timer.After(1, Again) end
-            end
-            C_Timer.After(1, Again)
-        end
+        if Build() then RetryNames() end
         Update()
         -- A frame later: focused at once, the key that opened it (a binding) would be typed in.
         -- The last search is selected, so typing replaces it.

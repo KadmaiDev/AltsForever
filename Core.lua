@@ -32,6 +32,21 @@ ns.version = 0
 -- Bumped when anyone's craftable items may have changed, including /af delete.
 ns.craftVersion = 0
 
+-- Larger text (a player's request, 2026-12-19: Window size didn't make the small text big
+-- enough without the windows taking most of the screen; they swapped the fonts in the files
+-- and found it read well): with db.largeFont, our windows use the game's normal fonts where
+-- they'd use its small ones. Read as each window is built, so a change shows after /reload.
+local LARGER = {
+    GameFontNormalSmall = "GameFontNormal", GameFontHighlightSmall = "GameFontHighlight",
+    GameFontDisableSmall = "GameFontDisable", GameFontHighlightSmall2 = "GameFontHighlight",
+}
+function ns.LargeText() return ns.db ~= nil and ns.db.largeFont == true end
+function ns.Font(name)
+    if ns.LargeText() then return LARGER[name] or name end
+    return name
+end
+function ns.SetLargeText(on) ns.db.largeFont = on and true or nil end
+
 ---------------------------------------------------------------------------
 -- Events: one frame dispatches to every handler registered for an event
 ---------------------------------------------------------------------------
@@ -246,7 +261,7 @@ local CHAR_FIELDS = {
     bags = "table", bank = "table", mail = "table", equip = "table", gear = "table",
     layout = "table", profs = "table", profMax = "table", recipes = "table", crafts = "table",
     reps = "table", duraSlots = "table", saves = "table", saveKills = "table",
-    account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table",
+    account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table", wbuffs = "table",
     skills = "table", notLevelling = "table", notLevellingAt = "number", currencies = "table",
     spec1 = "number", spec2 = "number", specGroup = "number", talents = "table", respecs = "table",
 }
@@ -261,11 +276,12 @@ local DB_FIELDS = {
     cratesOff = "boolean", totalOff = "boolean", tipShift = "table", goldTipOff = "boolean", barsOff = "boolean", recipeCategories = "table", profArt = "table",
     inspectAnvilsOff = "boolean", sheetLevelsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean", overviewExtra = "number",
     windows = "table", pinned = "table", hiddenColumns = "table",
-    cooldownsSeen = "number", cooldownNoticeOff = "boolean", versionSeen = "string", whatsNewOff = "boolean",
+    cooldownsSeen = "number", cooldownNoticeOff = "boolean", cooldownsHidden = "table", versionSeen = "string", whatsNewOff = "boolean", largeFont = "boolean",
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", mailClassesOn = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
     currencyGroups = "table", currencyHeadings = "table", hiddenChars = "table", hideHintSeen = "boolean", openAtLogin = "boolean", specArt = "table", talentTrees = "table",
+    guildBanks = "table", guildBankOff = "boolean",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -369,6 +385,10 @@ local function RepairChar(c)
     local ref = math.max(c.seen or 0, c.updated or 0)
     if ref == 0 then ref = time() end
     if c.hearthReady then c.hearthReady = Unwrapped(c.hearthReady, ref) end
+    if c.wbuffs then
+        KeepOnly(c.wbuffs, "number", "number")
+        if next(c.wbuffs) == nil then c.wbuffs = nil end
+    end
     if c.cooldowns then
         KeepOnly(c.cooldowns, "string", "table")
         for prof, t in pairs(c.cooldowns) do
@@ -427,6 +447,7 @@ local function Repair(saved)
     if saved.syncWith then KeepOnly(saved.syncWith, "string", "boolean") end
     if saved.forgotten then KeepOnly(saved.forgotten, "string", "number") end
     if saved.hiddenChars then KeepOnly(saved.hiddenChars, "string", "boolean") end
+    if saved.cooldownsHidden then KeepOnly(saved.cooldownsHidden, "string", "boolean") end
     if saved.specArt then
         KeepOnly(saved.specArt, "string", "table")
         for _, known in pairs(saved.specArt) do KeepOnly(known, "number", "string") end
@@ -437,6 +458,39 @@ local function Repair(saved)
     if saved.setSteps then KeepOnly(saved.setSteps, "string", "string") end -- Upgrades.lua
     if saved.currencyGroups then KeepOnly(saved.currencyGroups, "number", "string") end -- Currency.lua
     if saved.currencyHeadings then KeepOnly(saved.currencyHeadings, "string", "number") end
+    -- Guild banks (GuildBank.lua): a record per guild, its tabs' item counts and members.
+    if saved.guildBanks then
+        KeepOnly(saved.guildBanks, "string", "table")
+        for key, rec in pairs(saved.guildBanks) do
+            if type(rec.name) ~= "string" then
+                saved.guildBanks[key] = nil
+            else
+                for _, f in ipairs({ "realm", "faction", "by" }) do
+                    if rec[f] ~= nil and type(rec[f]) ~= "string" then rec[f] = nil end
+                end
+                for _, f in ipairs({ "at", "money" }) do
+                    if rec[f] ~= nil and type(rec[f]) ~= "number" then rec[f] = nil end
+                end
+                if rec.members ~= nil and type(rec.members) ~= "table" then rec.members = nil end
+                if rec.members then
+                    KeepOnly(rec.members, "string", "boolean")
+                    if next(rec.members) == nil then rec.members = nil end
+                end
+                if type(rec.tabs) ~= "table" then rec.tabs = {} end
+                KeepOnly(rec.tabs, "number", "table")
+                for i, tab in pairs(rec.tabs) do
+                    if type(tab.items) ~= "table" then
+                        rec.tabs[i] = nil
+                    else
+                        KeepOnly(tab.items, "number", "number")
+                        if tab.name ~= nil and type(tab.name) ~= "string" then tab.name = nil end
+                        if tab.at ~= nil and type(tab.at) ~= "number" then tab.at = nil end
+                    end
+                end
+            end
+        end
+        if next(saved.guildBanks) == nil then saved.guildBanks = nil end
+    end
     if saved.goldDaysBy then
         KeepOnly(saved.goldDaysBy, "string", "table")
         for _, days in pairs(saved.goldDaysBy) do KeepOnly(days, "number", "number") end
@@ -888,11 +942,13 @@ ns.On("PLAYER_LOGIN", function()
     local newChar = ns.db.chars[name] == nil
     ns.charKey, ns.char = ns.InitChar(ns.db, name, class, UnitFactionGroup("player"), ns.PlayerRealm())
     ns.StartScanner()
+    ns.StartGuildBank()
     ns.StartMail()
     ns.StartMailRules()
     ns.StartMailTake()
     ns.StartMoney()
     ns.StartProfessions()
+    ns.StartWorldBuffs()
     ns.StartCharacter()
     ns.StartTalents()
     ns.StartOverview()
@@ -929,6 +985,7 @@ local function WorldKnown()
     ns.InitChar(ns.db, ns.charKey, c.class, faction, realm)
     if ns.InvalidateCache then ns.InvalidateCache() end
     if ns.MoneyWorldKnown then ns.MoneyWorldKnown() end
+    if ns.GuildWorldKnown then ns.GuildWorldKnown() end
     if ns.UpgradesChanged then ns.UpgradesChanged() end
     if ns.RefreshOverview then ns.RefreshOverview() end
     return c.realm and c.faction and true or false
@@ -1051,10 +1108,50 @@ function commands.crates()
     TipPrint(ns.CratesOn() and L["Waylaid Crate materials in tooltips on."] or L["Waylaid Crate materials in tooltips off."])
 end
 
+-- /af guildbank turns guild banks on or off (GuildBank.lua; off = Never: nothing read or
+-- shown); /af guildbank forget Name forgets that guild's bank, /af guildbank forget lists them.
+function commands.guildbank(arg)
+    local word, rest = (arg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    if word:lower() ~= "forget" then
+        ns.SetTipMode("guildbank", ns.GuildBankOn() and "never" or "always")
+        return TipPrint(ns.GuildBankOn() and L["Guild banks on."] or L["Guild banks off: not read or shown."])
+    end
+    local keys = ns.GuildBankKeys()
+    local want = rest:lower()
+    if want ~= "" then
+        -- Guild names are only unique within a world: with several of that name, the one
+        -- on this character's ruleset and faction, else none (peer review 2026-12-19).
+        local found, here, nHere
+        for _, key in ipairs(keys) do
+            local rec = ns.db.guildBanks[key]
+            if rec.name:lower() == want then
+                found = found or {}
+                found[#found + 1] = key
+                if not ns.Elsewhere(rec) then here, nHere = key, (nHere or 0) + 1 end
+            end
+        end
+        -- (With this character's realm unknown, every same-faction one counts as here.)
+        local pick = found and (#found == 1 and found[1] or nHere == 1 and here or nil)
+        if pick then return Print(L["Forgot %s's guild bank."]:format(ns.ForgetGuildBank(pick))) end
+        if found then
+            Print(L["Several guild banks are named %s: log in on a character on the ruleset and faction of the one to forget, then try again."]:format(rest))
+        else
+            Print(L["No guild bank named '%s'."]:format(rest))
+        end
+    end
+    if #keys == 0 then return Print(L["No guild banks recorded yet."]) end
+    Print(L["Guild banks recorded (/af guildbank forget and a name forgets one):"])
+    for _, key in ipairs(keys) do
+        local rec = ns.db.guildBanks[key]
+        Print("  " .. rec.name .. " (" .. ns.GroupLabel(rec, true, true) .. ")")
+    end
+end
+
 -- /af shift lists each part of item tooltips with its choice (Always, Shift, Never);
 -- /af shift <part> puts that part on Shift, or back to Always.
 local SHIFT_WORDS = { counts = "counts", total = "total", crafting = "crafting", craft = "crafting",
-    skillups = "skillups", recipes = "recipes", upgrades = "upgrades", crates = "crates", rulesets = "rulesets" }
+    skillups = "skillups", recipes = "recipes", upgrades = "upgrades", crates = "crates", rulesets = "rulesets",
+    guildbank = "guildbank", guild = "guildbank" }
 function commands.shift(arg)
     local part = SHIFT_WORDS[(arg or ""):lower():match("^%s*(%a*)") or ""]
     if part then
@@ -1065,7 +1162,7 @@ function commands.shift(arg)
     for _, p in ipairs(ns.TIP_PARTS) do
         Print("  " .. L["%s: %s"]:format(ns.TipPartName(p), ns.TipModeName(ns.TipMode(p))))
     end
-    Print(L["/af shift <part> puts a part on Shift, or back to Always: counts, total, crafting, skillups, recipes, upgrades, crates, rulesets."])
+    Print(L["/af shift <part> puts a part on Shift, or back to Always: counts, total, guildbank, crafting, skillups, recipes, upgrades, crates, rulesets."])
 end
 
 function commands.gold()
@@ -1107,6 +1204,14 @@ function commands.itemnames()
     Print(ns.ItemNamesOn() and L["Item names will be saved in Alts Forever's saved file when you log out. They're only for reading the file outside the game: Alts Forever doesn't need them."]
         or L["Item names are no longer saved."])
 end
+
+-- /af largetext: the game's normal text size in our windows in place of the small one.
+function commands.largetext()
+    ns.SetLargeText(not ns.LargeText())
+    Print(ns.LargeText() and L["Larger text on. Type /reload to see it in windows already opened."]
+        or L["Larger text off. Type /reload to see it in windows already opened."])
+end
+commands.largefont, commands.bigtext = commands.largetext, commands.largetext
 
 -- /af atlogin: the overview opens by itself when you start playing (Character.lua).
 function commands.atlogin()
@@ -1159,7 +1264,7 @@ function commands.columns(arg)
     end
     local id, title = ns.ColumnId(word)
     if not id then
-        return Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, zone, played or lastseen hides or shows that column."])
+        return Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, zone, played or lastseen hides or shows that column."])
     end
     local on = not ns.ColumnShown(id)
     ns.SetColumnShown(id, on)
@@ -1318,7 +1423,10 @@ function commands.cooldowns(arg)
             Print("  " .. ns.ColoredName(key, ns.db.chars[key]) .. ": " .. table.concat(parts, ", "))
         end
     end
-    if not any then
+    local hidden = ns.HiddenCooldowns()
+    if hidden then
+        Print(L["Not shown: %s. Choose which show with Cooldowns to show... on the options' Extras page, or by right-clicking a Cooldowns cell in the overview."]:format(hidden))
+    elseif not any then
         Print(L["No profession cooldowns seen yet. One shows once a character has crafted something with a cooldown (Mooncloth, a transmute...) with their profession window open."])
     end
 end
@@ -1360,7 +1468,8 @@ function commands.help()
     Print(L["/af search (or /afs), with or without a name, finds an item on any of your characters, or who can craft it."])
     Print(L["/af tooltips turns everything Alts Forever adds to tooltips on or off. /af crafting, recipes, crates, gold and bars turn one part on or off."])
     Print(L["/af counts turns the item counts in tooltips on or off (if another addon, such as Baganator, already shows them)."])
-    Print(L["/af shift <part> puts a part on Shift, or back to Always: counts, total, crafting, skillups, recipes, upgrades, crates, rulesets."])
+    Print(L["/af guildbank turns guild banks on or off: their line in item tooltips, the Guild bank view in the bags window, and reading them at all. /af guildbank forget and a guild's name forgets its bank."])
+    Print(L["/af shift <part> puts a part on Shift, or back to Always: counts, total, guildbank, crafting, skillups, recipes, upgrades, crates, rulesets."])
     Print(L["/af bags or /af bank, with a name for another character, shows their bags or bank slot by slot."])
     Print(L["/af prof, with a name for another character, shows their professions and recipes."])
     Print(L["/af icons picks the icons item tooltips use for bags, bank, mail and worn items."])
@@ -1372,8 +1481,9 @@ function commands.help()
     Print(L["/af scale 150 makes Alts Forever's windows one and a half times their size (any size from 50 to 300), on top of the game's UI scale."])
     Print(L["/af pin and a character's name pins them to the top of the overview, or unpins them."])
     Print(L["/af hide and a character's name hides them; /af unhide and the name shows them again."])
-    Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, zone, played or lastseen hides or shows that column."])
+    Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, zone, played or lastseen hides or shows that column."])
     Print(L["/af atlogin opens the overview by itself when you start playing, or stops it."])
+    Print(L["/af largetext uses the game's normal text size in Alts Forever's windows instead of the small one, or goes back."])
     Print(L["/af resetwindows puts Alts Forever's windows back where they open by default."])
     if ns.HasEllesmereScale() then Print(L["/af scale eui makes them follow EllesmereUI's Window Scale again (the default)."]) end
     Print(L["/af legacy lists each character's Legacy points to spend and Well Rested rank; /af legacy on or off turns the reminders on or off."])

@@ -23,8 +23,10 @@ local KNOWN_EVENTS = {
     TIME_PLAYED_MSG = true, UNIT_NAME_UPDATE = true, UPDATE_FACTION = true, CURRENCY_DISPLAY_UPDATE = true,
     ACTIVE_TALENT_GROUP_CHANGED = true, ACTIVE_COMBAT_CONFIG_CHANGED = true, PLAYER_TALENT_UPDATE = true,
     TRAIT_CONFIG_UPDATED = true, TRAIT_TREE_CURRENCY_INFO_UPDATED = true, GET_ITEM_INFO_RECEIVED = true,
+    GUILDBANKFRAME_OPENED = true, GUILDBANKFRAME_CLOSED = true, GUILDBANKBAGSLOTS_CHANGED = true,
+    GUILDBANK_UPDATE_TABS = true, GUILDBANK_UPDATE_MONEY = true, PLAYER_GUILD_UPDATE = true,
     UPDATE_INSTANCE_INFO = true, ENCOUNTER_END = true, BOSS_KILL = true, CHAT_MSG_ADDON = true, CHAT_MSG_SYSTEM = true,
-    PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, MODIFIER_STATE_CHANGED = true, UNIT_SPELLCAST_SUCCEEDED = true,
+    PLAYER_REGEN_ENABLED = true, PLAYER_REGEN_DISABLED = true, MODIFIER_STATE_CHANGED = true, UNIT_SPELLCAST_SUCCEEDED = true, UNIT_AURA = true,
 }
 
 -- Resets every global and loads the addon files fresh. Returns the addon namespace.
@@ -260,10 +262,11 @@ function M.load(files)
             return r and { recipeID = id, name = r.name, learned = r.learned, maxTrivialLevel = r.grey,
                 categoryID = r.cat, icon = r.icon, relativeDifficulty = r.diff }
         end,
-        -- Seconds left on a recipe's cooldown (r.cd), nil when none.
+        -- Seconds left on a recipe's cooldown (r.cd), nil when none; then whether it's a day
+        -- cooldown (r.day).
         GetRecipeCooldown = function(id)
             local r = ts().recipes[id]
-            return r and r.cd
+            if r then return r.cd, r.day end
         end,
         GetProfessionInfoByRecipeID = function(id)
             local r = ts().recipes[id]
@@ -366,6 +369,9 @@ function M.load(files)
         self.value = v
         if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v, true) end
     end
+    function frameMethods:SetScrollChild(child) self.scrollChild = child end
+    function frameMethods:SetVerticalScroll(v) self.verticalScroll = v end
+    function frameMethods:GetVerticalScroll() return self.verticalScroll or 0 end
     function frameMethods:SetHeight(h) self.height = h end
     function frameMethods:SetSize(w, h) self.width, self.height = w, h end
     function frameMethods:SetWidth(w) self.width = w end
@@ -640,6 +646,20 @@ function M.load(files)
         end,
     }
     IsPlayerSpell = function(id) return M.playerSpells[id] == true end
+    -- A spell's own cooldown in ms (M.baseCooldowns[id]), 0 when it has none or isn't known.
+    M.baseCooldowns = {}
+    GetSpellBaseCooldown = function(id) return M.baseCooldowns[id] or 0, 0 end
+    -- The player's buffs: M.auras = { { spellId, name, expirationTime (game seconds), icon } }
+    -- in order; M.aurasFail = true makes the call throw (secret auras).
+    M.auras = {}
+    C_UnitAuras = {
+        GetAuraDataByIndex = function(unit, i, filter)
+            if M.aurasFail then error("Auras cannot be accessed when secret") end
+            if unit ~= "player" or filter ~= "HELPFUL" then return nil end
+            local a = M.auras[i]
+            return a and { spellId = a[1], name = a[2], expirationTime = a[3], icon = a[4] }
+        end,
+    }
     C_Container = {
         GetItemCooldown = function(id)
             local cd = M.cooldowns[id]
@@ -895,6 +915,42 @@ function M.load(files)
         return false
     end
     GetMoney = function() return M.money end
+    -- The player's guild and its bank: M.guild = { name, money, tabs = { { name, viewable,
+    -- slots = { [slot] = { itemID, count } } } } } or nil (not in a guild). A tab's slots read
+    -- empty until the server has sent it: QueryGuildBankTab only records the question
+    -- (M.guildQueries); M.answerGuildTab(t) sends it, as the server would, firing the event.
+    M.guild, M.guildQueries, M.guildCurrent = nil, {}, 1
+    M.guildSent = {} -- [tab] = true once sent
+    GetGuildInfo = function(unit)
+        if unit == "player" and M.guild then return M.guild.name, "Member", 3 end
+    end
+    IsInGuild = function() return M.guild ~= nil end
+    GetNumGuildBankTabs = function() return M.guild and #M.guild.tabs or 0 end
+    GetCurrentGuildBankTab = function() return M.guildCurrent end
+    GetGuildBankTabInfo = function(t)
+        local tab = M.guild and M.guild.tabs[t]
+        if tab then return tab.name, "icon", tab.viewable ~= false, true, 0, 0 end
+    end
+    QueryGuildBankTab = function(t) M.guildQueries[#M.guildQueries + 1] = t end
+    local function GuildSlot(t, slot)
+        local tab = M.guild and M.guildSent[t] and M.guild.tabs[t]
+        return tab and tab.slots[slot]
+    end
+    M.guildReads = 0 -- slots read, for checking nothing is read
+    GetGuildBankItemLink = function(t, slot)
+        M.guildReads = M.guildReads + 1
+        local item = GuildSlot(t, slot)
+        if item then return "|cffffffff|Hitem:" .. item[1] .. "::::::::|h[x]|h|r" end
+    end
+    GetGuildBankItemInfo = function(t, slot)
+        local item = GuildSlot(t, slot)
+        if item then return "icon:" .. item[1], item[2], false, false, 1 end
+    end
+    GetGuildBankMoney = function() return M.guild and M.guild.money or 0 end
+    function M.answerGuildTab(t)
+        M.guildSent[t] = true
+        M.fire("GUILDBANKBAGSLOTS_CHANGED")
+    end
     -- The trainer's reset box accepted (the gold goes later, by PLAYER_MONEY).
     M.wipes = 0
     ConfirmTalentWipe = function() M.wipes = M.wipes + 1 end

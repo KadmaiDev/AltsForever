@@ -275,7 +275,7 @@ local function CreatePicker()
     f.preview = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.preview:SetPoint("TOPLEFT", 16, -34)
 
-    local label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local label = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontNormalSmall"))
     label:SetPoint("TOPLEFT", f.preview, "BOTTOMLEFT", 0, -12)
     label:SetText(L["Recommended"])
     f.recommended = {}
@@ -301,13 +301,13 @@ local function CreatePicker()
         if userInput then Search(self:GetText()) end
     end)
     search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    search.hint = search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    search.hint = search:CreateFontString(nil, "OVERLAY", ns.Font("GameFontDisableSmall"))
     search.hint:SetPoint("LEFT", 4, 0)
     search.hint:SetText(L["Search: an item or spell name"])
     search:HookScript("OnTextChanged", function(self) self.hint:SetShown(self:GetText() == "") end)
     f.search = search
     if ns.SkinEditBox then ns.SkinEditBox(search) end
-    local browse = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local browse = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontNormalSmall"))
     browse:SetPoint("LEFT", search, "RIGHT", 16, 0)
     browse:SetText(L["or browse:"])
     f.spellTab = PanelButton(f, L["Spell icons"], 110)
@@ -316,7 +316,7 @@ local function CreatePicker()
     f.itemTab = PanelButton(f, L["Item icons"], 110)
     f.itemTab:SetPoint("LEFT", f.spellTab, "RIGHT", 6, 0)
     f.itemTab:SetScript("OnClick", function() ShowList("item") end)
-    f.counter = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.counter = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontDisableSmall"))
     f.counter:SetPoint("LEFT", f.itemTab, "RIGHT", 12, 0)
 
     local grid = CreateFrame("Frame", nil, f)

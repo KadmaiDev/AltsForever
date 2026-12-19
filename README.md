@@ -16,7 +16,7 @@ The current character always comes first. Other characters are sorted by count. 
 
 Hovering the money at the bottom of your bags lists each character's gold and the total, laid out the same way (also in ElvUI's bags, and in EllesmereUI's when its own gold tracking is turned off). Hovering the **experience bar** lists your other characters still levelling, with their level, XP and rested XP, and hovering the **reputation bar** lists their standing with the faction you're watching.
 
-Type `/af` to open the **overview**: every character with level and XP, rested XP (including what they've built up since logging out), Legacy points left to spend and their Well Rested rank, gold, main professions, profession cooldowns (Mooncloth, transmutes: Ready, or how long until the soonest), free bag and bank slots, zone, time played and when you last played them, with total time played at the bottom. Point at the **Bags** or **Bank** column title to see every character's bags side by side, handy for planning bag upgrades: each bag's slots (not the backpack or the bank's own, which are the same for everyone), a "-" for a slot with no bag (bags, reagent bag and bought bank bag slots), then how many are free. Quivers, ammo pouches, soul bags and profession bags are coloured and not counted as free space, as they only hold some things; the reagent bag is. With characters on more than one ruleset or both factions, they're grouped under headings such as "Normal · Horde", each with its gold total; click a heading to collapse it. Hover a row for details such as rested XP until full, hearthstone location, item level and profession cooldowns. **Click a row** to open that character's window (see below). The first time you open the overview, a short tip points out that right-clicking the column titles chooses which columns show.
+Type `/af` to open the **overview**: every character with level and XP, rested XP (including what they've built up since logging out), Legacy points left to spend and their Well Rested rank, gold, main professions, profession cooldowns (Mooncloth, transmutes: Ready, or how long until the soonest), world buffs (Rallying Cry, Warchief's Blessing, Zandalar, Songflower, Dire Maul and Darkmoon Faire: point at one to see how long each has left; a character's time stops while they're logged out), free bag and bank slots, zone, time played and when you last played them, with total time played at the bottom. Point at the **Bags** or **Bank** column title to see every character's bags side by side, handy for planning bag upgrades: each bag's slots (not the backpack or the bank's own, which are the same for everyone), a "-" for a slot with no bag (bags, reagent bag and bought bank bag slots), then how many are free. Quivers, ammo pouches, soul bags and profession bags are coloured and not counted as free space, as they only hold some things; the reagent bag is. With characters on more than one ruleset or both factions, they're grouped under headings such as "Normal · Horde", each with its gold total; click a heading to collapse it. Hover a row for details such as rested XP until full, hearthstone location, item level and profession cooldowns. **Click a row** to open that character's window (see below). The first time you open the overview, a short tip points out that right-clicking the column titles chooses which columns show.
 
 ![The overview window, grouped by ruleset and faction, with a character's details](media/alt-overview.png)
 
@@ -27,6 +27,8 @@ Type `/af` to open the **overview**: every character with level and XP, rested X
 **Lockouts and the hourly instance limit:** the overview's Lockouts column shows how many instances each character's game account has entered this hour ("2/10", the same on all its characters, orange at the limit), then the raids the character is saved to after a key icon (hover a character for the account's visits and the raid list, with bosses killed and when each resets). The key button in the overview's title bar (or `/af lockouts`) opens the **Lockouts window**: every instance still counting this hour, by account, with who went in and when it frees up, then your raid lockouts with raids down and characters across. Forever also lets each game account enter 10 dungeons and raids an hour; the footer counts them ("Instances this hour: 3/10"), and with your accounts synced it shows each account's count. Going back into the same dungeon, after dying or stepping out, isn't counted twice. The game doesn't tell addons this count, so it's worked out from what Alts Forever has seen: instances entered with the addon off aren't in it.
 
 **Bags and bank:** your own bags and bank (an entry in the bag's portrait menu, or a small Alts Forever button in the header of Blizzard's bank and of ElvUI's and EllesmereUI's bags and bank), the bag button in the overview's title bar (or `/af bags`, `/af bank`, or right-click a character) opens a window showing any character's bags, bank or mail, slot by slot, as you last saw them: each stack with its count, empty slots, how many slots are free, and a coloured border for uncommon and better items. Everything shows in one grid, or tick **By bag** for a section per bag or bank tab, e.g. "Red Linen Bag (7 / 8)". The character's gold is at the bottom. Drag the bottom-right corner to resize: the width sets the slots per row (10 to 30), the height how tall it gets before scrolling, and both are remembered. Pick the character from the dropdown and switch between Bags, Bank and Mail. Hover an item for its tooltip, shift-click to link it; weapons and armour with a random bonus or an enchant ("of the Bear") show as themselves. A character's slots are recorded the next time you log in on them (bags) or visit their bank; until then the window shows one slot per item with its total. **Mail** shows what was in that character's mailbox when they last opened it, plus anything your characters have mailed them since, with when that was at the bottom. Mail that arrived after that isn't known, so it can't tell you about new mail.
+
+**Guild bank:** when you open your guild's bank, Alts Forever reads every tab your rank can see, one after another. Item tooltips then show a "Guild bank: Name" line under your characters (not counted in their Total, as it isn't yours), and the bags window gets a **Guild bank** button for every character in that guild: one slot per item with how many, all tabs together or, with **By bag**, a tab at a time, with the guild's gold and when it was last read. The search lists the guild bank among those who have an item. It's what the bank held when one of your characters last had it open, so other members' changes since aren't known. Turn it off by setting Guild bank to Never on the Tooltips page (or `/af guildbank`): it's then not read at all.
 
 ![The bags window, By bag: a section per bag with used and total slots, and the character dropdown open, grouped by ruleset and faction](media/bags-bank.png)
 
@@ -90,7 +92,7 @@ English, German, French, Spanish (Spain and Latin America), Brazilian Portuguese
 ## Status
 
 Bags (including the keyring and reagent bag), bank tabs, mail (including items you mail to your alts), equipped items and equipped bags.
-The bank and inbox are read when you open them; until then that character shows no bank or mail counts.
+The bank and inbox are read when you open them; until then that character shows no bank or mail counts. The same goes for the guild bank.
 
 ## Install
 
@@ -113,7 +115,7 @@ Your beta characters don't carry over to the live game, so the first time you lo
 
 ## Settings
 
-Options > AddOns > Alts Forever has every setting, with a short explanation of each: the main page has the minimap button, window size and the other rulesets' settings, with a page each under it for Tooltips (what they show, Always / Shift / Never, and their icons), Upgrades (the anvils and Upgrade weights), Mail (Send mail to alts and the mail rules' switches) and Extras (reminders, session stats, automatic sync). The minimap button's right-click menu and the cog in the overview keep to what you switch while playing (Open overview, Bags and bank, Other rulesets and factions: in tooltips, in the overview, in gold totals) and Settings... for the rest, and every setting has a slash command. **Window size** makes Alts Forever's windows bigger or smaller (50% to 300%), on top of the game's UI scale: handy if you play at a small UI scale. With EllesmereUI, it follows EllesmereUI's Window Scale until you choose a size of your own (`/af scale eui` to follow it again).
+Options > AddOns > Alts Forever has every setting, with a short explanation of each: the main page has the minimap button, window size and the other rulesets' settings, with a page each under it for Tooltips (what they show, Always / Shift / Never, and their icons), Upgrades (the anvils and Upgrade weights), Mail (Send mail to alts and the mail rules' switches) and Extras (reminders, session stats, automatic sync). The minimap button's right-click menu and the cog in the overview keep to what you switch while playing (Open overview, Bags and bank, Other rulesets and factions: in tooltips, in the overview, in gold totals) and Settings... for the rest, and every setting has a slash command. **Window size** makes Alts Forever's windows bigger or smaller (50% to 300%), on top of the game's UI scale: handy if you play at a small UI scale. With EllesmereUI, it follows EllesmereUI's Window Scale until you choose a size of your own (`/af scale eui` to follow it again). **Larger text in Alts Forever's windows** (or `/af largetext`) uses the game's normal text size in place of the small one, for easier reading without making the windows bigger; the overview's columns widen to fit. Windows already opened change after `/reload`.
 
 ## Commands
 
@@ -129,7 +131,7 @@ Everything below can also be done by clicking: **click the Alts Forever minimap 
 | `/af sync [Full Name]` | Open the sync window, or swap characters with your character on another game account, e.g. `/af sync Thessa Oakenbrook` |
 | `/af sync auto` | Turn syncing by itself on or off |
 | `/af prof [name]` | Open a character's professions (yours without a name) |
-| `/af cooldowns` | List each character's profession cooldowns (Mooncloth, transmutes...) and when each is ready again |
+| `/af cooldowns` | List each character's profession cooldowns (Mooncloth, transmutes...) and when each is ready again (cooldowns under 2 hours are left out; right-click a Cooldowns cell in the overview to choose which others show) |
 | `/af lockouts` | Open or close the Lockouts window: the instances each game account has entered this hour, and each character's raid lockouts |
 | `/af icons` | Choose the icons item tooltips use for bags, bank, mail and worn items |
 | `/af bags [name]`, `/af bank [name]` | Show your bags or bank slot by slot, or another character's, e.g. `/af bank Tarnia` |
@@ -137,11 +139,12 @@ Everything below can also be done by clicking: **click the Alts Forever minimap 
 | `/af mail` | List every character's soonest mail expiry |
 | `/af list` | List stored characters |
 | `/af skillups` | Turn the skill-up details in tooltips on or off |
-| `/af shift` | List what each part of item tooltips is set to (Always, Shift or Never); `/af shift <part>` puts one on Shift or back to Always (counts, total, crafting, skillups, recipes, upgrades, crates, rulesets) |
+| `/af shift` | List what each part of item tooltips is set to (Always, Shift or Never); `/af shift <part>` puts one on Shift or back to Always (counts, total, guildbank, crafting, skillups, recipes, upgrades, crates, rulesets) |
 | `/af upgrades` | Turn upgrades in item tooltips on or off |
 | `/af anvils` | Show or hide the anvils on your character sheet that mark craftable upgrades |
 | `/af itemnames` | Save item names and qualities in the saved file when you log out, only for reading it outside the game (off by default) |
 | `/af tooltips` | Turn everything Alts Forever adds to tooltips on or off. `/af crafting`, `/af recipes`, `/af crates`, `/af gold` and `/af bars` turn Can craft on items, recipe status on recipes, Waylaid Crate materials, your alts' gold on the bag money, and your alts on the XP and reputation bars on or off |
+| `/af guildbank` | Turn guild banks on or off (off: not read or shown); `/af guildbank forget Name` forgets that guild's bank, `/af guildbank forget` lists them |
 | `/af counts` | Turn the item counts in tooltips on or off, e.g. if Baganator or Bagnon already shows them (Can craft, skill-ups, upgrades and crates stay) |
 | `/af rulesets` | Show or hide your characters on other rulesets (Normal, PvP...) or the other faction in tooltips; hidden by default |
 | `/af rulesets overview` | Show or hide them in the overview; shown by default |
@@ -150,6 +153,7 @@ Everything below can also be done by clicking: **click the Alts Forever minimap 
 | `/af role Full Name role` | Choose what a character's upgrades are judged by: `melee`, `ranged`, `caster`, `healer`, `tank` or `feral` (whichever their class has), or `auto` to follow their talents |
 | `/af sendmail` | Turn the send-to-alt arrow and your mail rules at the mailbox on or off |
 | `/af mailrules` | Open the Mail rules window: which items always go to which character |
+| `/af largetext` | Use the game's normal text size in Alts Forever's windows instead of the small one, or go back (after `/reload`) |
 | `/af scale 150` | Make Alts Forever's windows 150% of their size (any size from 50 to 300); on its own, shows the size; `/af scale eui` follows EllesmereUI's Window Scale |
 | `/af minimap` | Show or hide the minimap button (the data broker launcher stays) |
 | `/af stats` | Turn session stats on or off (off by default): XP this session and time to level on the XP bar, gold this session, today and this week on your bag gold |
@@ -179,6 +183,10 @@ Since `API_VERSION` 2:
 - `AltsForever.CountOn(name, itemID)` returns `{ name, you, count, bags, bank, mail, equip }` for that one character, in reach or not, or nil for a name it doesn't know.
 
 All three return nil before the player has logged in, and a new table each call.
+
+Since `API_VERSION` 3:
+
+- `AltsForever.Items()` returns everything `Count` would count in one go: `[itemID] = { count, bags, bank, mail, equip }`, totals over the characters the player can mail. It returns nil before the player has logged in, and a new table each call.
 
 ## Tests
 
