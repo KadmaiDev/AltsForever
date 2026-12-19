@@ -700,3 +700,10 @@ L["Item tooltips list how many your guild's bank held when one of your character
 L["/af guildbank turns guild banks on or off: their line in item tooltips, the Guild bank view in the bags window, and reading them at all. /af guildbank forget and a guild's name forgets its bank."] = "/af guildbank activa o desactiva los bancos de hermandad: su línea en los tooltips de objetos, la vista Banco de hermandad de la ventana de bolsas y su lectura. /af guildbank forget y el nombre de una hermandad olvida su banco."
 L["Guild"] = "Hermandad"
 L["Several guild banks are named %s: log in on a character on the ruleset and faction of the one to forget, then try again."] = "Hay varios bancos de hermandad llamados %s: conéctate con un personaje del modo de juego y la facción del que quieres olvidar y vuelve a intentarlo."
+-- Larger text (2026-12-19)
+L["Larger text on. Type /reload to see it in windows already opened."] = "Texto más grande activado. Escribe /reload para verlo en las ventanas ya abiertas."
+L["Larger text off. Type /reload to see it in windows already opened."] = "Texto más grande desactivado. Escribe /reload para verlo en las ventanas ya abiertas."
+L["/af largetext uses the game's normal text size in Alts Forever's windows instead of the small one, or goes back."] = "/af largetext usa el tamaño de texto normal del juego en las ventanas de Alts Forever en lugar del pequeño, o vuelve al pequeño."
+L["Larger text in Alts Forever's windows"] = "Texto más grande en las ventanas de Alts Forever"
+L["Type /reload to see the change in windows already opened."] = "Escribe /reload para ver el cambio en las ventanas ya abiertas."
+L["Uses the game's normal text size instead of the small one in Alts Forever's windows, for easier reading; the overview's columns widen to fit. Windows already opened change after /reload. Same as /af largetext."] = "Usa el tamaño de texto normal del juego en lugar del pequeño en las ventanas de Alts Forever, para leerlas mejor; las columnas del resumen se ensanchan para que quepa. Las ventanas ya abiertas cambian tras /reload. Igual que /af largetext."

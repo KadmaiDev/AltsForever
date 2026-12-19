@@ -4,6 +4,8 @@
 
 - **Choose which cooldowns show:** right-click a character's Cooldowns cell in the overview, or use Cooldowns to show... on the Extras page of the options, and untick any cooldown you don't want to see. It then stays out of the overview, its tooltips, `/af cooldowns` and the chat reminders, but is still kept track of, so ticking it again shows the right time. Cooldowns shorter than 2 hours are left out by themselves, so they no longer sit at "Ready" beside Mooncloth and the transmutes. Thanks to the player who asked.
 
+- **Larger text:** a new setting on the options' main page, **Larger text in Alts Forever's windows** (or `/af largetext`), uses the game's normal text size in place of the small one in every Alts Forever window, for easier reading without making the windows themselves bigger. The overview's columns widen to fit. Windows already opened change after `/reload`. Thanks to the player who asked.
+
 ## Alts Forever 1.19.1
 
 - **Waylaid Crates in every language:** Alts Forever now knows all 30 Waylaid Crates and their materials by item ID, so the materials grid shows every material's icon and your characters' counts on French and other clients too, where the crate's list names the materials differently from the items. If Blizzard changes a crate's amounts, its own text is read instead, as before. Thanks to the French player who kept reporting it.

@@ -700,3 +700,10 @@ L["Item tooltips list how many your guild's bank held when one of your character
 L["/af guildbank turns guild banks on or off: their line in item tooltips, the Guild bank view in the bags window, and reading them at all. /af guildbank forget and a guild's name forgets its bank."] = "/af guildbank 开启或关闭公会银行：物品提示中的那一行、背包窗口的公会银行视图，以及读取本身。/af guildbank forget 加公会名称可忘记该公会的银行。"
 L["Guild"] = "公会"
 L["Several guild banks are named %s: log in on a character on the ruleset and faction of the one to forget, then try again."] = "有多个名为 %s 的公会银行：请用要忘记的那个所在规则服务器和阵营的角色登录，然后重试。"
+-- Larger text (2026-12-19)
+L["Larger text on. Type /reload to see it in windows already opened."] = "已开启较大文字。输入 /reload 以在已打开的窗口中看到效果。"
+L["Larger text off. Type /reload to see it in windows already opened."] = "已关闭较大文字。输入 /reload 以在已打开的窗口中看到效果。"
+L["/af largetext uses the game's normal text size in Alts Forever's windows instead of the small one, or goes back."] = "/af largetext 让 Alts Forever 的窗口使用游戏的正常文字大小而非小号文字，或改回小号。"
+L["Larger text in Alts Forever's windows"] = "Alts Forever 窗口中使用较大文字"
+L["Type /reload to see the change in windows already opened."] = "输入 /reload 以在已打开的窗口中看到更改。"
+L["Uses the game's normal text size instead of the small one in Alts Forever's windows, for easier reading; the overview's columns widen to fit. Windows already opened change after /reload. Same as /af largetext."] = "在 Alts Forever 的窗口中使用游戏的正常文字大小而非小号文字，便于阅读；总览的各列会相应加宽。已打开的窗口在 /reload 后改变。与 /af largetext 相同。"

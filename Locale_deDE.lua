@@ -700,3 +700,10 @@ L["Item tooltips list how many your guild's bank held when one of your character
 L["/af guildbank turns guild banks on or off: their line in item tooltips, the Guild bank view in the bags window, and reading them at all. /af guildbank forget and a guild's name forgets its bank."] = "/af guildbank schaltet Gildenbanken an oder aus: ihre Zeile in Gegenstands-Tooltips, die Ansicht Gildenbank im Taschenfenster und das Lesen überhaupt. /af guildbank forget und der Name einer Gilde vergisst ihre Bank."
 L["Guild"] = "Gilde"
 L["Several guild banks are named %s: log in on a character on the ruleset and faction of the one to forget, then try again."] = "Mehrere Gildenbanken heißen %s: melde dich mit einem Charakter auf dem Regelsatz und der Fraktion der zu vergessenden an und versuche es dann erneut."
+-- Larger text (2026-12-19)
+L["Larger text on. Type /reload to see it in windows already opened."] = "Größere Schrift an. Gib /reload ein, um sie in schon geöffneten Fenstern zu sehen."
+L["Larger text off. Type /reload to see it in windows already opened."] = "Größere Schrift aus. Gib /reload ein, um es in schon geöffneten Fenstern zu sehen."
+L["/af largetext uses the game's normal text size in Alts Forever's windows instead of the small one, or goes back."] = "/af largetext verwendet in den Fenstern von Alts Forever die normale Schriftgröße des Spiels statt der kleinen, oder wieder die kleine."
+L["Larger text in Alts Forever's windows"] = "Größere Schrift in den Fenstern von Alts Forever"
+L["Type /reload to see the change in windows already opened."] = "Gib /reload ein, um die Änderung in schon geöffneten Fenstern zu sehen."
+L["Uses the game's normal text size instead of the small one in Alts Forever's windows, for easier reading; the overview's columns widen to fit. Windows already opened change after /reload. Same as /af largetext."] = "Verwendet in den Fenstern von Alts Forever die normale Schriftgröße des Spiels statt der kleinen, damit sie leichter zu lesen sind; die Spalten der Übersicht werden passend breiter. Schon geöffnete Fenster ändern sich nach /reload. Wie /af largetext."

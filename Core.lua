@@ -32,6 +32,21 @@ ns.version = 0
 -- Bumped when anyone's craftable items may have changed, including /af delete.
 ns.craftVersion = 0
 
+-- Larger text (a player's request, 2026-12-19: Window size didn't make the small text big
+-- enough without the windows taking most of the screen; they swapped the fonts in the files
+-- and found it read well): with db.largeFont, our windows use the game's normal fonts where
+-- they'd use its small ones. Read as each window is built, so a change shows after /reload.
+local LARGER = {
+    GameFontNormalSmall = "GameFontNormal", GameFontHighlightSmall = "GameFontHighlight",
+    GameFontDisableSmall = "GameFontDisable", GameFontHighlightSmall2 = "GameFontHighlight",
+}
+function ns.LargeText() return ns.db ~= nil and ns.db.largeFont == true end
+function ns.Font(name)
+    if ns.LargeText() then return LARGER[name] or name end
+    return name
+end
+function ns.SetLargeText(on) ns.db.largeFont = on and true or nil end
+
 ---------------------------------------------------------------------------
 -- Events: one frame dispatches to every handler registered for an event
 ---------------------------------------------------------------------------
@@ -261,7 +276,7 @@ local DB_FIELDS = {
     cratesOff = "boolean", totalOff = "boolean", tipShift = "table", goldTipOff = "boolean", barsOff = "boolean", recipeCategories = "table", profArt = "table",
     inspectAnvilsOff = "boolean", sheetLevelsOff = "boolean", overviewSort = "string", overviewSortRev = "boolean", overviewExtra = "number",
     windows = "table", pinned = "table", hiddenColumns = "table",
-    cooldownsSeen = "number", cooldownNoticeOff = "boolean", cooldownsHidden = "table", versionSeen = "string", whatsNewOff = "boolean",
+    cooldownsSeen = "number", cooldownNoticeOff = "boolean", cooldownsHidden = "table", versionSeen = "string", whatsNewOff = "boolean", largeFont = "boolean",
     mailRules = "table", mailFillOff = "boolean", mailPackOff = "boolean", mailClassesOn = "boolean", weights = "table",
     columnsHintSeen = "boolean", otherCharsOff = "boolean", otherGold = "boolean",
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
@@ -1184,6 +1199,14 @@ function commands.itemnames()
         or L["Item names are no longer saved."])
 end
 
+-- /af largetext: the game's normal text size in our windows in place of the small one.
+function commands.largetext()
+    ns.SetLargeText(not ns.LargeText())
+    Print(ns.LargeText() and L["Larger text on. Type /reload to see it in windows already opened."]
+        or L["Larger text off. Type /reload to see it in windows already opened."])
+end
+commands.largefont, commands.bigtext = commands.largetext, commands.largetext
+
 -- /af atlogin: the overview opens by itself when you start playing (Character.lua).
 function commands.atlogin()
     ns.SetOpenAtLogin(not ns.OpenAtLoginOn())
@@ -1454,6 +1477,7 @@ function commands.help()
     Print(L["/af hide and a character's name hides them; /af unhide and the name shows them again."])
     Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, zone, played or lastseen hides or shows that column."])
     Print(L["/af atlogin opens the overview by itself when you start playing, or stops it."])
+    Print(L["/af largetext uses the game's normal text size in Alts Forever's windows instead of the small one, or goes back."])
     Print(L["/af resetwindows puts Alts Forever's windows back where they open by default."])
     if ns.HasEllesmereScale() then Print(L["/af scale eui makes them follow EllesmereUI's Window Scale again (the default)."]) end
     Print(L["/af legacy lists each character's Legacy points to spend and Well Rested rank; /af legacy on or off turns the reminders on or off."])

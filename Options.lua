@@ -387,6 +387,11 @@ local SETTINGS = {
         L["Off by default. Only for reading Alts Forever's saved file (AltsForever.lua in your WTF folder) with other programs: it saves the name and quality of every item your characters have when you log out. It adds nothing in the game and uses a little more memory, so leave it off unless you need it. Same as /af itemnames."], section = "extras" },
     { L["Show minimap button"], MinimapSelected, function(on) ns.SetMinimapButton(on) end,
         L["Same as /af minimap. Alts Forever is also in the minimap's addon menu."], section = "windows" },
+    { L["Larger text in Alts Forever's windows"], function() return ns.LargeText() end, function(on)
+            ns.SetLargeText(on)
+            ns.Print(L["Type /reload to see the change in windows already opened."])
+        end,
+        L["Uses the game's normal text size instead of the small one in Alts Forever's windows, for easier reading; the overview's columns widen to fit. Windows already opened change after /reload. Same as /af largetext."], section = "windows" },
     { L["Open the overview when you start playing"], function() return ns.OpenAtLoginOn() end, function(on) ns.SetOpenAtLogin(on) end,
         L["Off by default. Opens the overview when you log in after the game was closed, or after at least 15 minutes logged out; not on /reload or when you switch to another character. Same as /af atlogin."], section = "windows" },
     { L["Overview: show other rulesets and factions"], OtherCharsSelected, function(on) ns.SetOtherChars(on) end,
@@ -539,7 +544,7 @@ local function TipGrid(f, p, above)
     head:SetSize(GRID_LABEL + 3 * GRID_COL, 16)
     head:SetPoint("TOPLEFT", above, "BOTTOMLEFT", INDENT, -4)
     for j, mode in ipairs(MODES) do
-        local fs = head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        local fs = head:CreateFontString(nil, "OVERLAY", ns.Font("GameFontNormalSmall"))
         fs:SetPoint("CENTER", head, "LEFT", GRID_LABEL + (j - 0.5) * GRID_COL, 0)
         fs:SetText(ns.TipModeName(mode))
         ns.SkinText(fs)
@@ -716,10 +721,10 @@ local function Header(p, current)
     local title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 10, -6)
     title:SetText("Alts Forever")
-    local by = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local by = p:CreateFontString(nil, "OVERLAY", ns.Font("GameFontDisableSmall"))
     by:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     by:SetText(L["All your alts at a glance, by Kadmai"])
-    local help = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local help = p:CreateFontString(nil, "OVERLAY", ns.Font("GameFontDisableSmall"))
     help:SetPoint("TOPLEFT", by, "BOTTOMLEFT", 0, -4)
     help:SetText(L["Type /af help for every command."])
     for _, fs in ipairs({ title, by, help }) do ns.SkinText(fs) end

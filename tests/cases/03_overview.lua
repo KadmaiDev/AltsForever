@@ -1392,3 +1392,42 @@ test("/af atlogin turns it on and off; so does its Options box", function()
     SlashCmdList.ALTSFOREVER("atlogin")
     eq(AltsForeverDB.openAtLogin, nil)
 end)
+
+test("larger text: the game's normal fonts in our windows, the overview's text columns widened", function()
+    wow.load(FILES)
+    wow.now = NOW
+    wow.login(overviewAlts())
+    SlashCmdList.ALTSFOREVER("")
+    local f = AltsForeverFrame
+    local small = f.width
+    local row = overviewRows()[1]
+    eq(row.cells[1].font[1], "font:GameFontHighlightSmall")
+    eq(f.titles[1].font[1], "font:GameFontNormalSmall")
+    -- Turned on: said to need a reload; the setting is kept.
+    wow.printed = {}
+    SlashCmdList.ALTSFOREVER("largetext")
+    eq(AltsForeverDB.largeFont, true)
+    assert(table.concat(wow.printed, "\n"):find("Larger text on. Type /reload", 1, true))
+    -- After the reload: normal fonts, wider text columns.
+    local saved = AltsForeverDB
+    wow.load(FILES)
+    wow.login(saved)
+    SlashCmdList.ALTSFOREVER("")
+    f = AltsForeverFrame
+    row = overviewRows()[1]
+    eq(row.cells[1].font[1], "font:GameFontHighlight")
+    eq(f.titles[1].font[1], "font:GameFontNormal")
+    assert(f.width > small * 1.1, ("wider: %s from %s"):format(f.width, small))
+    SlashCmdList.ALTSFOREVER("bags")
+    eq(AltsForeverBagsFrame.info.font[1], "font:GameFontHighlight", "the bags window too")
+    -- Off again from the Options page box; a damaged value reads as off.
+    local box = pageBox("Larger text in Alts Forever's windows")
+    eq(box.isSelected(), true)
+    box.setSelected()
+    eq(AltsForeverDB.largeFont, nil)
+    saved = AltsForeverDB
+    saved.largeFont = "yes"
+    wow.load(FILES)
+    wow.login(saved)
+    eq(AltsForeverDB.largeFont, nil, "repaired at load")
+end)

@@ -700,3 +700,10 @@ L["Item tooltips list how many your guild's bank held when one of your character
 L["/af guildbank turns guild banks on or off: their line in item tooltips, the Guild bank view in the bags window, and reading them at all. /af guildbank forget and a guild's name forgets its bank."] = "/af guildbank liga ou desliga os bancos de guilda: a linha deles nas dicas de itens, a vista Banco da Guilda da janela de bolsas e a leitura deles. /af guildbank forget e o nome de uma guilda esquece o banco dela."
 L["Guild"] = "Guilda"
 L["Several guild banks are named %s: log in on a character on the ruleset and faction of the one to forget, then try again."] = "Há vários bancos de guilda chamados %s: entre com um personagem do modo de jogo e da facção do que quer esquecer e tente de novo."
+-- Larger text (2026-12-19)
+L["Larger text on. Type /reload to see it in windows already opened."] = "Texto maior ligado. Digite /reload para vê-lo nas janelas já abertas."
+L["Larger text off. Type /reload to see it in windows already opened."] = "Texto maior desligado. Digite /reload para ver nas janelas já abertas."
+L["/af largetext uses the game's normal text size in Alts Forever's windows instead of the small one, or goes back."] = "/af largetext usa o tamanho de texto normal do jogo nas janelas do Alts Forever em vez do pequeno, ou volta ao pequeno."
+L["Larger text in Alts Forever's windows"] = "Texto maior nas janelas do Alts Forever"
+L["Type /reload to see the change in windows already opened."] = "Digite /reload para ver a mudança nas janelas já abertas."
+L["Uses the game's normal text size instead of the small one in Alts Forever's windows, for easier reading; the overview's columns widen to fit. Windows already opened change after /reload. Same as /af largetext."] = "Usa o tamanho de texto normal do jogo em vez do pequeno nas janelas do Alts Forever, para ler com mais facilidade; as colunas da visão geral se alargam para caber. Janelas já abertas mudam após /reload. O mesmo que /af largetext."

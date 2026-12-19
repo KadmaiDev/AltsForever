@@ -667,23 +667,32 @@ local function Extra(extra)
     return floor(math.min(extra, 4000))
 end
 
+-- With larger text (ns.Font) the text columns are a fifth wider, as the game's normal font
+-- is 12 to the small one's 10; the profession icon cells (`cell`) keep theirs.
+local LARGE_GROW = 1.2
+
+local function ColWidth(col)
+    if col.cell or not ns.LargeText() then return col.width end
+    return floor(col.width * LARGE_GROW + 0.5)
+end
+
 local function Measure(extra)
     local hidden = ns.db.hiddenColumns
     local grow = 0
     for i, col in ipairs(COLUMNS) do
         colShown[i] = Visible(col.id, hidden)
-        if colShown[i] and not col.cell then grow = grow + col.width end
+        if colShown[i] and not col.cell then grow = grow + ColWidth(col) end
     end
     extra = Extra(extra)
     local x, given, sofar = 12, 0, 0
     for i, col in ipairs(COLUMNS) do
-        local w = col.width
+        local w = ColWidth(col)
         if colShown[i] then
             x = x + (col.gap or 0)
             colX[i] = x
             if not col.cell and grow > 0 then
                 -- Shared out without rounding drift: the columns so far get their share of it.
-                sofar = sofar + col.width
+                sofar = sofar + w
                 local upto = floor(extra * sofar / grow)
                 w = w + upto - given
                 given = upto
@@ -714,7 +723,7 @@ local function CreateCells(parent, font)
     for i, col in ipairs(COLUMNS) do
         local fs = parent:CreateFontString(nil, "OVERLAY", font)
         ns.SkinText(fs)
-        fs:SetWidth(col.cell or col.width - 8)
+        fs:SetWidth(col.cell or ColWidth(col) - 8)
         fs:SetJustifyH(col.right and "RIGHT" or col.center and "CENTER" or "LEFT")
         fs:SetWordWrap(false)
         cells[i] = fs
@@ -933,12 +942,12 @@ local function CreateRow(i)
     local hl = row:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.08)
-    row.cells = CreateCells(row, "GameFontHighlightSmall")
+    row.cells = CreateCells(row, ns.Font("GameFontHighlightSmall"))
     -- The Level column: the level right-aligned in a narrow cell, then how far into it,
     -- so the percentages line up whatever the level's width.
     local level = row.cells[2]
     level:SetJustifyH("RIGHT")
-    row.pct = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.pct = row:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     ns.SkinText(row.pct)
     row.pct:SetPoint("LEFT", level, "RIGHT", 6, 0)
     row.pct:SetJustifyH("LEFT")
@@ -1001,7 +1010,7 @@ local function CreateHead(i)
     line:SetPoint("TOPLEFT", head, "TOPLEFT", 8, 0)
     line:SetPoint("TOPRIGHT", head, "TOPRIGHT", -8, 0)
     head.line = line
-    local texts = CreateCells(head, "GameFontNormalSmall")
+    local texts = CreateCells(head, ns.Font("GameFontNormalSmall"))
     head.texts, head.label, head.gold = texts, texts[1], texts[8]
     PlaceHead(head, frame:GetWidth())
     heads[i] = head
@@ -1799,7 +1808,7 @@ local function CreateWindow()
         if button == "RightButton" then ColumnsMenu(self) end
     end)
     f.header = header
-    f.titles = CreateCells(header, "GameFontNormalSmall")
+    f.titles = CreateCells(header, ns.Font("GameFontNormalSmall"))
     for i, fs in ipairs(f.titles) do
         local col = COLUMNS[i]
         fs:SetText(col.title)
@@ -1822,7 +1831,7 @@ local function CreateWindow()
         end
     end
 
-    footer = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    footer = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
     f.footer = footer
     footer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -24, 12) -- clear of the grip
 
@@ -1998,7 +2007,7 @@ local function CreateWindow()
     sync:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.syncButton = sync
     ns.OverTitle(f, cog, rep, lockouts, profs, bags, search, export, sync)
-    f.credit = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.credit = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontDisableSmall"))
     f.credit:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 12)
     f.credit:SetText(L["Alts Forever by Kadmai"])
 
