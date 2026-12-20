@@ -713,5 +713,6 @@ L["World buffs stop counting down while logged out."] = "世界增益在离线�
 -- What's new in 1.20.0
 L["Guild banks: open your guild's bank once and its items show in tooltips, the bags window and the search, for every character in the guild. Turn it off with the Guild bank row on the Tooltips settings page."] = "公会银行：打开一次公会银行，其中的物品就会显示在提示、背包窗口和搜索中，适用于公会中的每个角色。可在“提示”设置页的“公会银行”一行关闭。"
 L["World buffs: a new overview column shows which characters carry Rallying Cry, Warchief's Blessing, Zandalar, Songflower, Dire Maul or Darkmoon Faire buffs, and how long each has left."] = "世界增益：总览中新增一列，显示哪些角色带有屠龙者的咆哮、酋长的祝福、赞达拉之魂、风歌夜曲、厄运之槌或暗月马戏团增益，以及各自的剩余时间。"
+L["World buffs: Might of Stormwind, the Alliance's counterpart to Warchief's Blessing, now shows in the World buffs column."] = "世界增益：暴风城之力（联盟对应酋长的祝福的增益）现在显示在世界增益栏中。"
 L["Choose which profession cooldowns show: right-click a Cooldowns cell, or Cooldowns to show... on the Extras settings page. Cooldowns of an hour or so are left out."] = "选择显示哪些专业冷却：右键点击冷却单元格，或在“其他功能”设置页使用“显示的冷却...”。约一小时的冷却会被略去。"
 L["Larger text in Alts Forever's windows: a new setting on the Options page."] = "Alts Forever 窗口中的更大文字：选项页上的新设置。"
