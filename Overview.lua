@@ -75,7 +75,7 @@ local COLUMNS = {
     -- pointing at one lists each with its time left; shown only once someone has one.
     { title = L["World buffs"], width = 70, center = true, sort = "worldbuffs", id = "worldbuffs", hover = "worldbuffs",
         auto = function() return ns.AnyWorldBuffs() end,
-        tip = L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] },
+        tip = L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Might of Stormwind, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] },
     { title = L["Zone"], width = 140, sort = "zone", id = "zone" },
     { title = L["Played"], width = 70, right = true, sort = "played", id = "played" },
     { title = L["Last seen"], width = 80, right = true, sort = "seen", id = "lastseen" },

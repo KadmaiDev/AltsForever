@@ -708,7 +708,7 @@ L["Larger text in Alts Forever's windows"] = "Alts Forever 窗口中使用较大
 L["Type /reload to see the change in windows already opened."] = "输入 /reload 以在已打开的窗口中看到更改。"
 L["Uses the game's normal text size instead of the small one in Alts Forever's windows, for easier reading; the overview's columns widen to fit. Windows already opened change after /reload. Same as /af largetext."] = "在 Alts Forever 的窗口中使用游戏的正常文字大小而非小号文字，便于阅读；总览的各列会相应加宽。已打开的窗口在 /reload 后改变。与 /af largetext 相同。"
 L["World buffs"] = "世界增益"
-L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] = "每个角色的世界增益（屠龙者的咆哮、酋长的祝福、赞达拉之魂、风歌夜曲、厄运之槌、暗月马戏团）。指向其中一个查看各自剩余时间；角色离线时计时暂停。"
+L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Might of Stormwind, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] = "每个角色的世界增益（屠龙者的咆哮、酋长的祝福、暴风城之力、赞达拉之魂、风歌夜曲、厄运之槌、暗月马戏团）。指向其中一个查看各自剩余时间；角色离线时计时暂停。"
 L["World buffs stop counting down while logged out."] = "世界增益在离线时不会减少。"
 -- What's new in 1.20.0
 L["Guild banks: open your guild's bank once and its items show in tooltips, the bags window and the search, for every character in the guild. Turn it off with the Guild bank row on the Tooltips settings page."] = "公会银行：打开一次公会银行，其中的物品就会显示在提示、背包窗口和搜索中，适用于公会中的每个角色。可在“提示”设置页的“公会银行”一行关闭。"
