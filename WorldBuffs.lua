@@ -1,5 +1,5 @@
 -- World buffs on each character (a player's request, 2026-12-19, with Onyxia live and her
--- head dropping): Rallying Cry, Warchief's Blessing, Zandalar, Songflower, the Dire Maul
+-- head dropping): Rallying Cry, Warchief's Blessing, Might of Stormwind, Zandalar, Songflower, the Dire Maul
 -- buffs and Sayge's fortunes, with how long each has left, so the player can see which alt
 -- still carries what. Shown in the overview's World buffs column (only once someone has one)
 -- and its row tooltip.
@@ -24,6 +24,7 @@ local issecretvalue = issecretvalue or function() return false end
 local BUFFS = {
     22888, -- Rallying Cry of the Dragonslayer (Onyxia, Nefarian)
     16609, -- Warchief's Blessing (Rend)
+    460939, -- Might of Stormwind (Forever's own: the Alliance's answer to Warchief's Blessing)
     24425, -- Spirit of Zandalar
     15366, -- Songflower Serenade
     22817, -- Fengus' Ferocity (Dire Maul)

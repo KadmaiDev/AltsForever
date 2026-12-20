@@ -1,3 +1,7 @@
+## Alts Forever 1.20.1
+
+- **Might of Stormwind:** the Alliance's world buff, the counterpart to Warchief's Blessing, now shows in the overview's World buffs column and its tooltips, listed after Warchief's Blessing.
+
 ## Alts Forever 1.20.0
 
 - **World buffs:** a World buffs column in the overview shows which of your characters carries Rallying Cry of the Dragonslayer, Warchief's Blessing, Spirit of Zandalar, Songflower Serenade, the Dire Maul buffs or a Darkmoon Faire fortune. Point at one to see how long each has left; a character's time stops while they're logged out, as the buffs do. The column appears once any character has one. Thanks to the player who asked with Onyxia now live.

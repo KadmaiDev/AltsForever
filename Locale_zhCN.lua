@@ -708,10 +708,11 @@ L["Larger text in Alts Forever's windows"] = "Alts Forever 窗口中使用较大
 L["Type /reload to see the change in windows already opened."] = "输入 /reload 以在已打开的窗口中看到更改。"
 L["Uses the game's normal text size instead of the small one in Alts Forever's windows, for easier reading; the overview's columns widen to fit. Windows already opened change after /reload. Same as /af largetext."] = "在 Alts Forever 的窗口中使用游戏的正常文字大小而非小号文字，便于阅读；总览的各列会相应加宽。已打开的窗口在 /reload 后改变。与 /af largetext 相同。"
 L["World buffs"] = "世界增益"
-L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] = "每个角色的世界增益（屠龙者的咆哮、酋长的祝福、赞达拉之魂、风歌夜曲、厄运之槌、暗月马戏团）。指向其中一个查看各自剩余时间；角色离线时计时暂停。"
+L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Might of Stormwind, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] = "每个角色的世界增益（屠龙者的咆哮、酋长的祝福、暴风城之力、赞达拉之魂、风歌夜曲、厄运之槌、暗月马戏团）。指向其中一个查看各自剩余时间；角色离线时计时暂停。"
 L["World buffs stop counting down while logged out."] = "世界增益在离线时不会减少。"
 -- What's new in 1.20.0
 L["Guild banks: open your guild's bank once and its items show in tooltips, the bags window and the search, for every character in the guild. Turn it off with the Guild bank row on the Tooltips settings page."] = "公会银行：打开一次公会银行，其中的物品就会显示在提示、背包窗口和搜索中，适用于公会中的每个角色。可在“提示”设置页的“公会银行”一行关闭。"
 L["World buffs: a new overview column shows which characters carry Rallying Cry, Warchief's Blessing, Zandalar, Songflower, Dire Maul or Darkmoon Faire buffs, and how long each has left."] = "世界增益：总览中新增一列，显示哪些角色带有屠龙者的咆哮、酋长的祝福、赞达拉之魂、风歌夜曲、厄运之槌或暗月马戏团增益，以及各自的剩余时间。"
+L["World buffs: Might of Stormwind, the Alliance's counterpart to Warchief's Blessing, now shows in the World buffs column."] = "世界增益：暴风城之力（联盟对应酋长的祝福的增益）现在显示在世界增益栏中。"
 L["Choose which profession cooldowns show: right-click a Cooldowns cell, or Cooldowns to show... on the Extras settings page. Cooldowns of an hour or so are left out."] = "选择显示哪些专业冷却：右键点击冷却单元格，或在“其他功能”设置页使用“显示的冷却...”。约一小时的冷却会被略去。"
 L["Larger text in Alts Forever's windows: a new setting on the Options page."] = "Alts Forever 窗口中的更大文字：选项页上的新设置。"
