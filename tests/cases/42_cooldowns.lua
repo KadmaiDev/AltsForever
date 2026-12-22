@@ -610,8 +610,7 @@ test("cooldown reminders: one come ready but not yet said survives a new wait (C
     -- Its time comes; something changes cooldowns before the wait runs, with none to come.
     wow.now = NOW + HOUR
     ns.WatchReady()
-    eq(#wow.timers, 2)
-    eq(wow.delays[wow.timers[2]], 6, "a check of its own, soon")
+    eq(#wow.timers, 1, "the check due a second later says it")
     wow.printed = {}
     runTimers()
     local said = readyLines()
@@ -630,6 +629,38 @@ test("cooldown reminders: one come ready but not yet said survives a new wait (C
     ns.WatchReady()
     runTimers()
     assert(readyLines():find("Transmute: Arcanite", 1, true), readyLines())
+end)
+
+-- Peer review, 2026-12-22: every weapon skill-up left a timer of up to a day.
+test("cooldown reminders: a burst of skill-ups leaves one timer, and doesn't put a reminder off", function()
+    local ns, c = studyStart()
+    runTimers()
+    -- The reminder's own waits (the weapon skill scan also waits, under 6 s).
+    local function waits()
+        local n, last = 0, nil
+        for _, fn in ipairs(wow.timers) do
+            if (wow.delays[fn] or 0) >= 6 then n, last = n + 1, wow.delays[fn] end
+        end
+        return n, last
+    end
+    wow.timers = {}
+    c.cooldowns = { Tailoring = { Mooncloth = NOW + 20 * HOUR } }
+    for _ = 1, 50 do wow.fire("SKILL_LINES_CHANGED") end
+    eq(waits(), 1)
+    -- One already ready and unsaid gets a check in 6 s; more skill-ups don't put it off.
+    c.cooldowns.Tailoring["Mooncloth Robe"] = NOW + 5
+    wow.now = NOW + 10
+    wow.fire("SKILL_LINES_CHANGED")
+    local n, last = waits()
+    eq(n, 2); eq(last, 6)
+    wow.now = NOW + 15
+    for _ = 1, 50 do wow.fire("SKILL_LINES_CHANGED") end
+    eq(waits(), 2)
+    wow.printed = {}
+    runTimers()
+    assert(readyLines():find("Mooncloth Robe", 1, true), readyLines())
+    n, last = waits()
+    eq(n, 1, "then one wait, for Mooncloth"); eq(last, 20 * HOUR - 15 + 1)
 end)
 
 test("cooldown reminders: off says nothing and waits for nothing; on again starts from then", function()

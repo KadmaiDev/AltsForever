@@ -73,7 +73,7 @@ test("sync carries recipe categories, and a fuller recipe record replaces an old
         chars = { ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { updated = NOW - HOUR,
             recipes = { Blacksmithing = { ["rough sharpening stone"] = 2 } } }) } })
     -- Ours, sent with the categories its recipes are filed under.
-    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, have = {} })
+    syncOffer(ns, "Bob Smith", { ["Bob Smith"] = NOW })
     syncPump()
     syncFrom(ns, "Bob Smith", { k = "want", keys = { "Tarn Moon" } })
     syncPump()
@@ -105,7 +105,7 @@ test("recipe records are merged field by field: what either side knows is kept (
         recipeInfo = { Blacksmithing = {
             ["sharpening wheel"] = "90;Sharpening Wheel;,2835:1,2840:1",
             ["rough sharpening stone"] = "65;Rough Sharpening Stone;;5002;20;900002" } } })
-    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, have = {} })
+    syncOffer(ns, "Bob Smith", { ["Bob Smith"] = NOW })
     syncPump()
     syncFrom(ns, "Bob Smith", { k = "char", key = "Bob Smith", c = alt("Bob Smith", "WARRIOR", { updated = NOW,
             recipes = { Blacksmithing = { ["sharpening wheel"] = 3, ["rough sharpening stone"] = 3 } } }),
@@ -379,7 +379,7 @@ test("the skill scan records each profession's icon and skill line, and sync car
     local line, icon = ns.ProfessionArt("Blacksmithing")
     eq(line, 164); eq(icon, 136241)
     -- Sent with the character...
-    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, have = {} })
+    syncOffer(ns, "Bob Smith", { ["Bob Smith"] = NOW })
     syncPump()
     syncFrom(ns, "Bob Smith", { k = "want", keys = { ns.charKey } })
     syncPump()

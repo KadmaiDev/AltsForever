@@ -304,3 +304,43 @@ test("recipe tooltip: nothing for non-recipes or when nobody has the profession"
     local text = wow.recipeItem(SQUIRREL, "Schematic: Mechanical Squirrel", "Engineering", 75)
     eq(#wow.hover(GameTooltip, SQUIRREL, text), 0)
 end)
+
+-- Peer review, 2026-12-22: a recipe the game couldn't describe yet read as another
+-- profession's, and was removed from every character.
+test("a recipe list only partly readable adds what it can and takes nothing away until it's whole", function()
+    local ns = wow.load(FILES)
+    wow.profs = { { "Engineering", 107 } }
+    local saved = recipeAlts()
+    saved.chars.Brakka.recipes.Engineering["shadow goggles"] = true
+    wow.login(saved)
+    engineeringWindow({ ["Mechanical Squirrel"] = true, ["EZ-Thro Dynamite"] = true })
+    local mine, brakka = ns.char.recipes.Engineering, ns.db.chars.Brakka.recipes.Engineering
+    ns.char.cooldowns = { Engineering = { ["EZ-Thro Dynamite"] = time() + 90000 } }
+    wow.fire("TRADE_SKILL_CLOSE")
+    -- Next time one recipe has no details yet, another no profession, and a new one is known.
+    local real, realProf = C_TradeSkillUI.GetRecipeInfo, C_TradeSkillUI.GetProfessionInfoByRecipeID
+    local function part(id)
+        local r = real(id)
+        if r and r.name == "EZ-Thro Dynamite" then return nil end
+        return r
+    end
+    C_TradeSkillUI.GetRecipeInfo = part
+    C_TradeSkillUI.GetProfessionInfoByRecipeID = function(id)
+        if real(id).name == "Shadow Goggles" then return nil end
+        return realProf(id)
+    end
+    engineeringWindow({ ["Mechanical Squirrel"] = true, ["EZ-Thro Dynamite"] = true, ["Rough Dynamite"] = true })
+    eq(mine["rough dynamite"], true, "what can be read is added")
+    eq(mine["ez-thro dynamite"], true, "yours kept")
+    eq(brakka["shadow goggles"], true, "an alt's kept")
+    assert(ns.char.cooldowns.Engineering["EZ-Thro Dynamite"], "and its countdown")
+    -- The whole list: read in full, without opening the window again.
+    C_TradeSkillUI.GetRecipeInfo, C_TradeSkillUI.GetProfessionInfoByRecipeID = real, realProf
+    for id, r in pairs(wow.tradeskill.recipes) do
+        if r.name == "EZ-Thro Dynamite" then r.learned = false end
+        if r.name == "Shadow Goggles" then r.prof = "Tailoring" end
+    end
+    wow.fire("TRADE_SKILL_LIST_UPDATE")
+    eq(ns.char.recipes.Engineering["ez-thro dynamite"], nil, "unlearned: goes now")
+    eq(brakka["shadow goggles"], nil, "really another profession's: goes now")
+end)

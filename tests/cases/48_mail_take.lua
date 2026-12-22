@@ -174,12 +174,12 @@ test("Take all stops when the bags are full, when nothing comes out, and says wh
     eq(ns.MailTaking(), nil)
     mtRun()
     eq(#wow.takes, 1)
-    -- No answer at all: looked at again after a while, then given up after three.
+    -- No answer at all: given up, never asked for again while it may still come.
     wow.bagsFull = nil
     f.all.scripts.OnClick(f.all)
     eq(#wow.takes, 2)
     mtRun(); mtRun(); mtRun()
-    eq(#wow.takes, 4)
+    eq(#wow.takes, 2)
     eq(f.status.text, "The mailbox didn't hand it over. Try again in a moment.")
     eq(ns.MailTaking(), nil)
     -- 161 mails, 100 handed over: the rest come in as mail is emptied.
@@ -386,4 +386,63 @@ test("right-click an item in your Mail view: Take some opens the list, Take all 
     silk = mtSlot(4306)
     if silk then silk.scripts.OnClick(silk, "RightButton") end
     eq(wow.menu, nil)
+end)
+
+-- Peer review, 2026-12-22.
+test("an inbox update that isn't the take's answer sends nothing more", function()
+    local ns = mtStart()
+    wow.inbox = { { { CLAM, 5 } }, { { LINEN, 1 } }, { { CLAM, 2 } } }
+    ns.ShowMailTake(CLAM)
+    local f = AltsForeverMailTakeFrame
+    f.all.scripts.OnClick(f.all)
+    eq(table.concat(wow.takes, " "), "1:1")
+    wow.fire("MAIL_INBOX_UPDATE") -- new mail, say
+    wow.fire("BAG_UPDATE_DELAYED")
+    mtRun(1)
+    eq(#wow.takes, 1, "still waiting for the first")
+    eq(select(2, ns.MailTaking()), true)
+    wow.deliverMail(); mtRun(1)
+    eq(wow.takes[2], "2:1", "the clams, not the linen that moved up")
+    wow.deliverMail(); mtRun(1)
+    eq(f.status.text, "Took 7.")
+    eq(wow.inbox[1][1][1], LINEN)
+end)
+
+test("a take whose item reaches the bags after the inbox's update goes on from the bags' own", function()
+    local ns = mtStart()
+    -- Emptied mail replaced by the same again: only the bags can tell.
+    wow.inbox = { { { CLAM, 5 } } }
+    ns.TakeAllFromMail(CLAM)
+    eq(#wow.takes, 1)
+    wow.pendingTakes = {}
+    wow.fire("MAIL_INBOX_UPDATE"); mtRun(1)
+    eq(#wow.takes, 1)
+    wow.fromMail[CLAM] = 5
+    wow.fire("BAG_UPDATE_DELAYED"); mtRun(1)
+    eq(#wow.takes, 2)
+end)
+
+test("mail whose charge the game won't tell, or that has one by now, is never taken", function()
+    local ns = mtStart()
+    wow.inbox = { { { CLAM, 5 }, cod = wow.SECRET }, { { CLAM, 6 } } }
+    local list, left = ns.MailStacks(CLAM)
+    eq(list[1].cod, true); eq(left, 6)
+    ns.ShowMailTake(CLAM)
+    local f = AltsForeverMailTakeFrame
+    -- The mail changes between the list and the click: Take all, then a row.
+    local asked = 0
+    setmetatable(wow.inbox[2], { __index = function(_, k)
+        if k ~= "cod" then return nil end
+        asked = asked + 1
+        return asked > 1 and 5000 or 0
+    end })
+    f.all.scripts.OnClick(f.all)
+    eq(#wow.takes, 0, "a charge by the time it's taken")
+    eq(f.status.text, "The mailbox didn't hand it over. Try again in a moment.")
+    wow.inbox[2] = { { CLAM, 6 } }
+    ns.ShowMailTake(CLAM); ns.ShowMailTake(CLAM)
+    if not f:IsShown() then ns.ShowMailTake(CLAM) end
+    wow.inbox[2].cod = 5000
+    for _, row in ipairs(f.rows) do if row:IsShown() then row.scripts.OnClick(row) end end
+    eq(#wow.takes, 0)
 end)

@@ -255,6 +255,7 @@ function ns.ForgetCharacter(key)
     ns.db.forgotten = ns.db.forgotten or {}
     ns.db.forgotten[key] = time()
     if ns.db.syncWith then ns.db.syncWith[key] = nil end
+    if ns.SyncForget then ns.SyncForget(key) end -- a swap running with them, and the next
     if ns.db.pinned then ns.SetPinned(key, false) end
     if ns.db.hiddenChars then
         ns.db.hiddenChars[key] = nil

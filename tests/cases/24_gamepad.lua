@@ -405,3 +405,23 @@ test("the Options page's window size: - and + buttons step it 5% (a D-pad can't 
     eq(AltsForeverDB.scale, 0.95)
     eq(page.scaleText.text, "95%")
 end)
+
+-- Peer review, 2026-12-22.
+test("with the Gamepad UI on, mailbox parts not made at login are never made inside the open mailbox", function()
+    local ns = wow.load(FILES)
+    wow.gamepadUI, wow.inCombat = true, true
+    SendMailFrame:Hide()
+    wow.login(nil)
+    wow.timers = {}
+    -- The mailbox opened before the fight's end could make them.
+    wow.inCombat = nil
+    MailFrame:Show(); SendMailFrame:Show()
+    wow.fire("MAIL_SHOW"); wow.fire("MAIL_SEND_INFO_UPDATE")
+    eq(altsButton(), nil); eq(mailNote(), nil); eq(packButton(), nil)
+    ns.PrebuildMail()
+    eq(altsButton(), nil, "nor by the prebuild while it's open")
+    MailFrame:Hide(); SendMailFrame:Hide()
+    wow.fire("MAIL_CLOSED")
+    runTimers()
+    assert(altsButton() and mailNote() and packButton(), "made once it has closed")
+end)

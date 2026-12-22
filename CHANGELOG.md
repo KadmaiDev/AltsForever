@@ -1,3 +1,11 @@
+## Alts Forever (not yet released)
+
+- **Sync between accounts:** sending mail to a character, or choosing their upgrade role, no longer lets an older copy of them replace the newer one on your other account; the mail and the role now go across by themselves. Forgetting the character you sync with stops the sync at once. A character lost on the way is no longer reported as a finished sync, and open bags and search windows show what came in.
+- **Taking items from mail:** Take all waits for each item to really arrive before asking for the next, stops if the mailbox doesn't answer, and never takes mail whose cash on delivery it can't read.
+- **Professions:** opening a profession before the game has loaded every recipe no longer removes recipes already recorded for your characters.
+- **Guild banks:** a tab the game answers late is no longer lost or mistaken for another being empty, and a stack moved and split at once is noticed.
+- **Smaller fixes:** upgrades no longer show an arrow when losing a set bonus outweighs the item, mail rules follow the first item still attached, world buffs are read again if the game held them back after a fight, cooldown reminders no longer pile up timers, mailbox parts are never made inside the open mailbox with a controller, and damaged recipe lists are repaired when the game loads.
+
 ## Alts Forever 1.20.1
 
 - **Might of Stormwind:** the Alliance's world buff, the counterpart to Warchief's Blessing, now shows in the overview's World buffs column and its tooltips, listed after Warchief's Blessing.

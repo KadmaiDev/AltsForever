@@ -264,6 +264,7 @@ local CHAR_FIELDS = {
     account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table", wbuffs = "table",
     skills = "table", notLevelling = "table", notLevellingAt = "number", currencies = "table",
     spec1 = "number", spec2 = "number", specGroup = "number", talents = "table", respecs = "table",
+    roleAt = "number", mailSent = "table",
 }
 local DB_FIELDS = {
     icons = "table", goldDays = "table", goldDaysBy = "table", factions = "table",
@@ -373,8 +374,33 @@ local function RepairChar(c)
     if c.respecs then KeepOnly(c.respecs, "string", "string") end
     if c.profs then KeepOnly(c.profs, "string", "number") end
     if c.profMax then KeepOnly(c.profMax, "string", "number") end
-    if c.recipes then KeepOnly(c.recipes, "string", "table") end
-    if c.crafts then KeepOnly(c.crafts, "string", "table") end
+    if c.recipes then
+        KeepOnly(c.recipes, "string", "table")
+        for _, known in pairs(c.recipes) do -- a colour, or true (known) in older saves
+            for name, v in pairs(known) do
+                if type(name) ~= "string" or (v ~= true and type(v) ~= "number") then known[name] = nil end
+            end
+        end
+    end
+    if c.crafts then
+        KeepOnly(c.crafts, "string", "table")
+        for _, made in pairs(c.crafts) do -- a recipe's name, or true in saves before 0.3.0
+            for id, v in pairs(made) do
+                if type(id) ~= "number" or (v ~= true and type(v) ~= "string") then made[id] = nil end
+            end
+        end
+    end
+    if c.mailSent then
+        local kept = {}
+        for _, e in pairs(c.mailSent) do
+            if type(e) == "table" and type(e.at) == "number" and type(e.by) == "string" and type(e.items) == "table" then
+                KeepOnly(e.items, "number", "number")
+                kept[#kept + 1] = e
+            end
+        end
+        table.sort(kept, function(a, b) return a.at < b.at end)
+        c.mailSent = kept[1] and kept or nil
+    end
     if c.recipesAt then KeepOnly(c.recipesAt, "string", "number") end
     if c.skills then KeepOnly(c.skills, "number", "number") end
     if c.notLevelling then

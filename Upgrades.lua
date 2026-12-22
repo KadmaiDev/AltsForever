@@ -472,7 +472,7 @@ function ns.SetRole(key, role)
         if not ok then return false end
     end
     c.role = role
-    c.changed = time() -- so a sync with another account picks it up
+    c.roleAt = time() -- so the later choice wins in a sync with another account (Sync.lua)
     ns.UpgradesChanged()
     return true
 end
@@ -1148,7 +1148,10 @@ local function Compare(c, info, link)
             local delta, lost, gained = SetChange(c, weights, info.set, gear[slot],
                 loc == "INVTYPE_2HWEAPON" and gear[17] or nil)
             local plain = new - worn
-            local gain = total > 0 and (plain + delta) * 100 / total or NEW
+            -- With nothing worn scoring yet there's nothing to take a % of: NEW, but only for
+            -- a real gain (a set bonus lost can outweigh it; peer review, 2026-12-22).
+            local net = plain + delta
+            local gain = total > 0 and net * 100 / total or (net > 0 and NEW or net)
             if not best or gain > best then
                 best, empty, bestSlot = gain, not gear[slot], slot
                 bestNote = lost and (plain > 0 and gain <= 0 and "held" or "lose") or gained and "gain" or nil

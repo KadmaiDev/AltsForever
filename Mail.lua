@@ -273,10 +273,19 @@ local function PlaceAltsButton()
     altsButton:SetPoint("LEFT", anchor, "RIGHT", altsButton.elvArrow and 3 or 0, y)
 end
 
+-- Whether making a frame now would put it inside the open mailbox with the Gamepad UI on: the
+-- cause of the error in ns.PrebuildMail's note. A login in combat, say, can leave our parts
+-- unmade until the mailbox opens; they're then made as it closes.
+function ns.InsideOpenMail()
+    return ns.GamepadUI() and ((MailFrame and MailFrame:IsVisible())
+        or (SendMailFrame and SendMailFrame:IsVisible())) and true or false
+end
+
 -- `early`: made before the mailbox opens (Gamepad UI, ns.PrebuildMail), so even with "Send
 -- mail to alts" off; it's hidden then, and SetSendToAlt shows it.
 local function CreateAltsButton(early)
     if altsButton or not (early or ns.SendToAltOn()) or not (SendMailFrame and SendMailNameEditBox) then return end
+    if ns.InsideOpenMail() then return end
     -- A small dropdown arrow just right of the To box. It fits the gap before "Postage"
     -- (a 52 px button there covered it).
     local b = CreateFrame("Button", nil, SendMailFrame)
@@ -312,6 +321,45 @@ function ns.PrebuildMail()
     if ns.PrebuildMailGlows then ns.PrebuildMailGlows() end
 end
 
+-- Mail sent to an offline character of yours since their mailbox was last open:
+-- c.mailSent = { { at = when, by = sender, items = { [itemID] = n } }, ... } (owner approved the
+-- stored data, 2026-12-22). It's counted in c.mail too; the list is what a sync goes by, so
+-- mail sent from this account is added to the other account's newer copy of them, once.
+local function TakeMailSent(c, list, sentNow)
+    if type(list) ~= "table" then return false end
+    local changed, oldest = false, time() - SENT_MAIL_DAYS * DAY
+    for _, e in ipairs(list) do
+        local good = type(e) == "table" and type(e.at) == "number" and type(e.by) == "string" and type(e.items) == "table"
+        -- Their mailbox opened since: what's in c.mail already says what became of it.
+        if good and not sentNow and (e.at <= (c.mailAt or 0) or e.at <= oldest) then good = false end
+        for _, had in ipairs(good and c.mailSent or {}) do
+            if had.at == e.at and had.by == e.by then good = false end
+        end
+        if good then
+            local items = {}
+            c.mail = c.mail or {}
+            for id, n in pairs(e.items) do
+                if type(id) == "number" and type(n) == "number" then
+                    items[id] = n
+                    c.mail[id] = (c.mail[id] or 0) + n
+                end
+            end
+            -- Mail you send lasts 30 days, then goes back to you.
+            local ends = e.at + SENT_MAIL_DAYS * DAY
+            if not c.mailExpires or ends < c.mailExpires then c.mailExpires, c.mailDeletes = ends, nil end
+            c.mailSent = c.mailSent or {}
+            c.mailSent[#c.mailSent + 1] = { at = e.at, by = e.by, items = items }
+            changed = true
+        end
+    end
+    for i = #(c.mailSent or {}), 1, -1 do
+        if c.mailSent[i].at <= oldest then table.remove(c.mailSent, i) end -- gone back by now
+    end
+    if c.mailSent and not c.mailSent[1] then c.mailSent = nil end
+    return changed
+end
+ns.TakeMailSent = TakeMailSent
+
 function ns.StartMail()
     local char = ns.char
     local pendingKey, pending, pendingMoney = nil, {}, 0
@@ -320,6 +368,7 @@ function ns.StartMail()
         char.mail = char.mail or {}
         char.mailExpires, char.mailDeletes = ns.ScanInbox(char.mail)
         char.mailAt = time() -- the bags window's Mail view says how old its list is
+        char.mailSent = nil -- read from the mailbox itself now
         ns.version = ns.version + 1
         if ns.RefreshOverview then ns.RefreshOverview() end -- its Mail column, if open
         if ns.BagsWindowChanged then ns.BagsWindowChanged() end -- its Mail view, if open
@@ -333,7 +382,15 @@ function ns.StartMail()
         CreateAltsButton()
         PlaceAltsButton()
     end)
-    ns.On("MAIL_CLOSED", function() mailOpen = false end)
+    ns.On("MAIL_CLOSED", function()
+        mailOpen = false
+        -- A moment later, once the game's window has gone.
+        if ns.GamepadUI() and C_Timer then
+            C_Timer.After(0.1, function()
+                if ns.GamepadUI() and not InCombatLockdown() then ns.PrebuildMail() end
+            end)
+        end
+    end)
     ns.On("MAIL_SEND_INFO_UPDATE", function() ns.FillMailSubject() end)
     ns.On("GET_ITEM_INFO_RECEIVED", function(id, ok)
         if not subjectWait[id] then return end
@@ -370,14 +427,12 @@ function ns.StartMail()
         local alt = pendingKey and ns.db.chars[pendingKey]
         pendingKey = nil
         if not alt or (next(pending) == nil and pendingMoney <= 0) then return end
-        alt.mail = alt.mail or {}
-        for id, count in pairs(pending) do
-            alt.mail[id] = (alt.mail[id] or 0) + count
+        -- Two in one second are still two: the time is what tells them apart.
+        local at = time()
+        for _, had in ipairs(alt.mailSent or {}) do
+            if had.by == ns.charKey and had.at >= at then at = had.at + 1 end
         end
-        -- Mail you send lasts 30 days, then goes back to you.
-        local at = time() + SENT_MAIL_DAYS * DAY
-        if not alt.mailExpires or at < alt.mailExpires then alt.mailExpires, alt.mailDeletes = at, nil end
-        alt.changed = time() -- so a sync with another account picks it up
+        TakeMailSent(alt, { { at = at, by = ns.charKey, items = pending } }, true)
         wipe(pending)
         pendingMoney = 0
         ns.InvalidateCache()

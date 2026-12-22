@@ -20,8 +20,7 @@ local MAX_RECEIVE = ATTACHMENTS_MAX_RECEIVE or 16
 local PER_PAGE = INBOXITEMS_TO_DISPLAY or 7
 local DAY = 86400
 local STEP_DELAY = 0.3   -- after the inbox answers a take, before the next one
-local ANSWER_WAIT = 3    -- no answer by then: look again
-local MAX_TRIES = 3      -- takes in a row that took nothing: stop
+local ANSWER_WAIT = 5    -- no sign of it by then: stop, as it may still be on its way
 local GREY = "|cff808080"
 
 local function Plain(x)
@@ -47,7 +46,8 @@ function ns.MailStacks(id, out)
         local _, _, sender, _, _, cod, days, attached = GetInboxHeaderInfo(i)
         attached = Plain(attached)
         if attached and attached ~= 0 then
-            cod = Plain(cod)
+            -- Free only if the game says so: a charge it won't tell is taken for one.
+            local free = Plain(cod) == 0
             for a = 1, MAX_RECEIVE do
                 local _, itemID, _, count = GetInboxItem(i, a)
                 count = Plain(count)
@@ -57,7 +57,7 @@ function ns.MailStacks(id, out)
                     out[n] = e
                     e.mail, e.slot, e.count, e.page = i, a, count, ceil(i / PER_PAGE)
                     e.sender, e.days = Plain(sender), Plain(days)
-                    e.cod = (cod and cod > 0) or nil
+                    e.cod = not free or nil
                     if not e.cod then takeable = takeable + count end
                 end
             end
@@ -94,14 +94,15 @@ end
 local win, Fill
 local mailOpen = false
 local job          -- the item Take all is working through
-local waiting      -- a take has gone out and the inbox hasn't answered yet
+local waiting      -- a take has gone out and nothing shows it came yet
 local tick = 0     -- numbers the timers: only the latest acts
-local tries = 0    -- takes in a row after which the item's count didn't drop
-local lastLeft     -- how many could be taken before the last take
-local lastHave     -- how many were in the bags before the last take (nil: unreadable)
-local taken = 0    -- taken by this Take all
+local sentId       -- the item last taken, and before that take:
+local sentLeft     -- how many of it could be taken
+local sentHave     -- how many were in the bags (nil: unreadable)
+local startHave    -- how many were in the bags when this Take all began
+local gone = 0     -- how many this Take all saw leave the mail
 local status       -- the window's line under the rows
-local scratch = {}
+local scratch, probe = {}, {}
 
 -- At a mailbox: MAIL_SHOW came and the game's mail window still shows. The window is checked
 -- too: a player could still press Take all after walking away from the mailbox (owner,
@@ -130,7 +131,7 @@ local function Refresh()
 end
 
 local function Stop(text)
-    job, waiting, lastLeft, lastHave = nil, false, nil, nil
+    job, waiting = nil, false
     tick = tick + 1
     status = text
     -- Take all from the bags window's right-click menu: no list showing to say how it went.
@@ -138,19 +139,41 @@ local function Stop(text)
     Refresh()
 end
 
-local function Send(e)
+-- Whether the take sent has come: more of the item in the bags, or less of it to take in the
+-- mail. Any other inbox update (new mail arriving, say) isn't its answer: taking the same
+-- place again then could take what has moved up into it (peer review, 2026-12-22).
+local function Came()
+    local have = Have(sentId)
+    if have and sentHave and have > sentHave then return true end
+    local _, left = ns.MailStacks(sentId, probe)
+    return left < sentLeft
+end
+
+-- The stack is read again right before it's taken: still that item and that many, in a mail
+-- the game says is free. False (nothing sent) if not.
+local function Send(id, mail, slot, count)
+    local _, itemID, _, n = GetInboxItem(mail, slot)
+    local _, _, _, _, _, cod = GetInboxHeaderInfo(mail)
+    if Plain(itemID) ~= id or Plain(n) ~= count or Plain(cod) ~= 0 then return false end
+    sentId, sentHave = id, Have(id)
+    sentLeft = select(2, ns.MailStacks(id, probe))
     waiting = true
     tick = tick + 1
     local mine = tick
-    TakeInboxItem(e.mail, e.slot)
-    -- No answer (the server can drop a take sent too soon): look again.
+    TakeInboxItem(mail, slot)
+    -- No sign of it: stop rather than ask again, as both could still be answered.
     if C_Timer then
         C_Timer.After(ANSWER_WAIT, function()
             if tick ~= mine or not waiting then return end
             waiting = false
-            if job then ns.MailTakeStep() else Refresh() end -- a single take: Take all back
+            if Came() then
+                if job then ns.MailTakeStep() else Refresh() end
+            else
+                Stop(L["The mailbox didn't hand it over. Try again in a moment."])
+            end
         end)
     end
+    return true
 end
 
 -- One step of Take all: the first stack that can be taken, if there's one.
@@ -158,20 +181,12 @@ function ns.MailTakeStep()
     if not job or waiting then return end
     if not Open() then return Stop(nil) end
     local list, left, shown, total = ns.MailStacks(job, scratch)
+    -- What has come so far: into the bags, or out of the mail when that says more (the bags
+    -- can be a moment behind, and new mail can hide what left).
     local have = Have(job)
-    if lastLeft then
-        -- What reached the bags since the last take, else (the game won't say) what left the
-        -- mail. Bags filled a step late only count on the next.
-        local got = (have and lastHave) and have - lastHave or lastLeft - left
-        if got > 0 then
-            taken, tries = taken + got, 0
-        else
-            tries = tries + 1
-        end
-    end
-    if tries >= MAX_TRIES then
-        return Stop(L["The mailbox didn't hand it over. Try again in a moment."])
-    end
+    if sentLeft and left < sentLeft then gone = gone + sentLeft - left end
+    sentLeft = nil
+    local taken = max(gone, have and startHave and have - startHave or 0)
     local e
     for _, s in ipairs(list) do
         if not s.cod then e = s; break end
@@ -182,9 +197,10 @@ function ns.MailTakeStep()
         end
         return Stop(L["Took %d."]:format(taken))
     end
-    lastLeft, lastHave = left, have
     status = L["Taking... %d left"]:format(left)
-    Send(e)
+    if not Send(job, e.mail, e.slot, e.count) then
+        return Stop(L["The mailbox didn't hand it over. Try again in a moment."])
+    end
     Refresh()
 end
 
@@ -195,7 +211,7 @@ function ns.TakeAllFromMail(id)
     -- Started from the bags window's menu with another item's list open: that list goes, so
     -- this one's progress isn't shown under its name (peer review 2026-12-13).
     if win and win:IsShown() and win.id ~= id then win:Hide() end
-    job, taken, tries, lastLeft, lastHave = id, 0, 0, nil, nil
+    job, gone, sentLeft, startHave = id, 0, nil, Have(id)
     ns.MailTakeStep()
 end
 
@@ -203,10 +219,8 @@ end
 function ns.TakeMailStack(e)
     if not Open() then if win then win:Hide() end return end
     if waiting or job or e.cod then return end
-    local _, itemID, _, count = GetInboxItem(e.mail, e.slot)
-    if Plain(itemID) ~= (win and win.id or itemID) or Plain(count) ~= e.count then return Refresh() end
-    status = nil
-    Send(e)
+    local id = win and win.id or Plain((select(2, GetInboxItem(e.mail, e.slot))))
+    if id and Send(id, e.mail, e.slot, e.count) then status = nil end
     Refresh()
 end
 
@@ -562,10 +576,11 @@ function ns.StartMailTake()
         if ns.BagsWindowChanged then ns.BagsWindowChanged() end
     end)
     ns.On("MAIL_CLOSED", Closed)
-    ns.On("MAIL_INBOX_UPDATE", function()
+    -- The inbox or the bags changed: if that was the take, on to the next.
+    local function Changed(always)
         if not mailOpen then return end
-        if waiting then
-            waiting = false
+        if waiting and Came() then
+            waiting, always = false, true
             if job and C_Timer then
                 tick = tick + 1
                 local mine = tick
@@ -574,8 +589,10 @@ function ns.StartMailTake()
                 end)
             end
         end
-        Refresh()
-    end)
+        if always then Refresh() end
+    end
+    ns.On("MAIL_INBOX_UPDATE", function() Changed(true) end)
+    ns.On("BAG_UPDATE_DELAYED", function() if waiting then Changed(false) end end)
     -- Bags full, or no room for another of a unique item: the game says so; stop there.
     ns.On("UI_ERROR_MESSAGE", function(_, message)
         if not waiting or issecretvalue(message) then return end

@@ -55,6 +55,11 @@ function syncPump()
     error("never finished")
 end
 
+-- Someone trusted starts a swap (a new one each time), offering these: { [name] = stamp }.
+function syncOffer(ns, sender, have)
+    syncFrom(ns, sender, { k = "hello", v = 1, have = have })
+end
+
 function syncPrinted() return table.concat(wow.printed, "\n") end
 
 local function deepEq(a, b, path)
@@ -123,12 +128,12 @@ test("/af sync: hello, then each side asks for what it lacks or has older, and t
 
     -- Their answer (the game names them with a realm): what they have.
     syncFrom(ns, "Bob Smith-Realm", { k = "hello", v = 1, reply = true, have = {
-        ["Bob Smith"] = NOW, ["New Alt"] = NOW - HOUR, ["Tarn Moon"] = NOW - 2 * DAY,
+        ["Bob Smith"] = NOW, ["New Alt"] = NOW - HOUR, ["Rhea Vale"] = NOW - HOUR, ["Tarn Moon"] = NOW - 2 * DAY,
         ["Aldric"] = NOW + DAY, ["Gone Away"] = NOW - 2 * DAY } })
     syncPump()
     local sent = syncSent(ns, "Bob Smith-Realm")
     eq(syncKinds(sent), "want")
-    eq(table.concat(sent[1].keys, ","), "Bob Smith,New Alt",
+    eq(table.concat(sent[1].keys, ","), "Bob Smith,New Alt,Rhea Vale",
         "not an older Tarn Moon, never you, nor one forgotten here and not played since")
     eq(ns.db.syncWith["Bob Smith"], true, "remembered once they answered")
 
@@ -161,7 +166,7 @@ test("/af sync: hello, then each side asks for what it lacks or has older, and t
         c = alt("Rhea Vale", "PRIEST", { realm = "Forever-9", faction = "Horde", updated = NOW - HOUR }) })
     syncFrom(ns, "Bob Smith-Realm", { k = "char", key = "Aldric", c = alt("Aldric", "MAGE", { updated = NOW + DAY, money = 1 }) })
     syncFrom(ns, "Bob Smith-Realm", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW - 2 * DAY }) })
-    syncFrom(ns, "Bob Smith-Realm", { k = "done", n = 5 })
+    syncFrom(ns, "Bob Smith-Realm", { k = "done", n = 3 })
     assert(syncPrinted():find("Got 3 characters from Bob Smith.", 1, true), syncPrinted())
     local window = lockoutWindow()
     assert(window:find("Bob's account | 1/10", 1, true) and window:find("Molten Core | Saved", 1, true), window)
@@ -310,7 +315,8 @@ test("a forgotten character comes back from a sync only if played since", functi
     local ns = syncStart()
     ns.ForgetCharacter("Tarn Moon")
     eq(ns.db.forgotten["Tarn Moon"], NOW)
-    syncFrom(ns, "Tarn Moon", { k = "hello", v = 1, have = {} }) -- no longer trusted: forgotten
+    syncFrom(ns, "Tarn Moon", { k = "hello", v = 1, -- no longer trusted: forgotten
+        have = { ["Tarn Moon"] = NOW + 1, ["Gone Away"] = NOW } })
     eq(wow.popup.text, "Tarn Moon")
     StaticPopupDialogs.ALTSFOREVER_SYNC.OnAccept(nil, wow.popup.data)
     syncFrom(ns, "Tarn Moon", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW - HOUR }) })
@@ -326,7 +332,7 @@ test("professions marked not levelled: the later choice wins, whatever the age o
     local ns = syncStart()
     ns.SetLevelling("Tarn Moon", "Cooking", false)
     local tarn = ns.db.chars["Tarn Moon"]
-    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, have = {} })
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, have = { ["Tarn Moon"] = NOW + HOUR } })
     StaticPopupDialogs.ALTSFOREVER_SYNC.OnAccept(nil, wow.popup.data)
     -- Online on their account: a newer copy without the mark.
     syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW + HOUR, money = 7 }) })
@@ -334,9 +340,11 @@ test("professions marked not levelled: the later choice wins, whatever the age o
     eq(tarn.notLevelling.Cooking, true, "the mark kept")
     eq(tarn.notLevellingAt, NOW)
     -- Ticked again over there, later: theirs wins.
+    syncOffer(ns, "Bob Smith", { ["Tarn Moon"] = NOW + 2 * HOUR })
     syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW + 2 * HOUR, notLevellingAt = NOW + 90 }) })
     eq(tarn.notLevelling, nil); eq(tarn.notLevellingAt, NOW + 90)
     -- Unticked over there: taken too.
+    syncOffer(ns, "Bob Smith", { ["Tarn Moon"] = NOW + 3 * HOUR })
     syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW + 3 * HOUR,
         notLevelling = { Fishing = true }, notLevellingAt = NOW + 100 }) })
     eq(tarn.notLevelling.Fishing, true)
@@ -344,6 +352,7 @@ test("professions marked not levelled: the later choice wins, whatever the age o
     wow.now = NOW + 200
     ns.SetLevelling("Tarn Moon", "Fishing", true)
     eq(tarn.notLevelling, nil); eq(tarn.notLevellingAt, NOW + 200)
+    syncOffer(ns, "Bob Smith", { ["Tarn Moon"] = NOW + 4 * HOUR })
     syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW + 4 * HOUR,
         notLevelling = { Fishing = true }, notLevellingAt = NOW + 100 }) })
     eq(tarn.updated, NOW + 4 * HOUR, "the rest taken")
@@ -908,7 +917,7 @@ end)
 test("characters a sync brings in are remembered, so any of them can be found next time", function()
     local ns = syncStart()
     SlashCmdList.ALTSFOREVER("sync Bob Smith")
-    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["New Alt"] = NOW } })
     syncFrom(ns, "Bob Smith", { k = "char", key = "New Alt", c = alt("New Alt", "MAGE", { updated = NOW }) })
     eq(ns.db.syncWith["New Alt"], true)
     eq(ns.db.syncWith["Tarn Moon"], nil, "not this account's own")
@@ -983,7 +992,7 @@ local function midSwap(ns, quiet)
     else
         SlashCmdList.ALTSFOREVER("sync Bob Smith")
     end
-    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["New Alt"] = NOW } })
     syncFrom(ns, "Bob Smith", { k = "plan", n = 40 })
     syncPump()
 end
@@ -1187,10 +1196,10 @@ test("mail sent to an offline character leaves the time the rested XP estimate c
     wow.fire("MAIL_SEND_SUCCESS")
     eq(tarn.updated, updated)
     eq(tarn.seen, seen)
-    eq(tarn.changed, NOW + 60)
+    eq(tarn.mailSent[1].at, NOW + 60); eq(tarn.mailSent[1].by, "Aldric"); eq(tarn.mailSent[1].items[100], 20)
 end)
 
-test("the next sync takes in an offline character's new mail from the other account", function()
+test("a copy changed offline by 1.20.1 or before is still taken over one just as old", function()
     local ns = syncStart()
     local stamp = NOW + 60
     SlashCmdList.ALTSFOREVER("sync Bob Smith")
@@ -1212,17 +1221,254 @@ test("what you change on an offline character is offered to the other account", 
     SendMail("Tarn Moon", "subject", "")
     wow.fire("MAIL_SEND_SUCCESS")
     SlashCmdList.ALTSFOREVER("sync Bob Smith")
-    eq(syncSent(ns, "Bob Smith")[1].have["Tarn Moon"], NOW + 60, "mail")
+    eq(syncSent(ns, "Bob Smith")[1].have["Tarn Moon"], NOW - DAY, "no newer for it")
     syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
     syncFrom(ns, "Bob Smith", { k = "want", keys = { "Tarn Moon" } })
     syncPump()
-    eq(sent(ns, "Tarn Moon").c.mail[100], 20, "and it travels with the character")
+    local want
+    for _, msg in ipairs(syncSent(ns, "Bob Smith")) do if msg.k == "want" then want = msg end end
+    eq(want.ms["Tarn Moon"][1].items[100], 20, "the mail goes by itself")
+    eq(want.rl, nil)
+    eq(sent(ns, "Tarn Moon").c.mail[100], 20, "and with the character")
 
     ns = syncStart()
     wow.now = NOW + 90
     assert(ns.SetRole("Tarn Moon", "healer"))
     SlashCmdList.ALTSFOREVER("sync Bob Smith")
-    eq(syncSent(ns, "Bob Smith")[1].have["Tarn Moon"], NOW + 90, "a role chosen for them")
+    eq(syncSent(ns, "Bob Smith")[1].have["Tarn Moon"], NOW - DAY)
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+    syncPump()
+    eq(syncSent(ns, "Bob Smith")[2].rl["Tarn Moon"].t, NOW + 90, "a role chosen for them")
+    eq(syncSent(ns, "Bob Smith")[2].rl["Tarn Moon"].r, "healer")
+end)
+
+-- Peer review of the whole code, 2026-12-22 (P1 to P8, P20).
+test("mail sent to an older copy of an alt never replaces the other account's newer one; both keep it", function()
+    -- Here: yesterday's copy, mailed since, and a role chosen. There: played this morning.
+    local ns = syncStart()
+    local tarn = ns.db.chars["Tarn Moon"]
+    wow.outbox = { { 100, 20 } }
+    wow.now = NOW + 60
+    SendMail("Tarn Moon", "subject", "")
+    wow.fire("MAIL_SEND_SUCCESS")
+    assert(ns.SetRole("Tarn Moon", "healer"))
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["Tarn Moon"] = NOW - HOUR } })
+    syncPump()
+    eq(syncSent(ns, "Bob Smith")[2].keys[1], "Tarn Moon", "theirs is newer, whatever was done here")
+    syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID",
+        { updated = NOW - HOUR, money = 99, role = "tank", roleAt = NOW - DAY, mailAt = NOW - HOUR, mail = { [100] = 1, [118] = 2 } }) })
+    eq(tarn.money, 99, "their newer copy")
+    eq(tarn.mail[100], 21, "with our mail added"); eq(tarn.mail[118], 2)
+    eq(tarn.role, "healer", "and the later role"); eq(tarn.roleAt, NOW + 60)
+
+    -- The other way: their copy is the old one, with mail and a role from today; ours is newer.
+    ns = syncStart()
+    tarn = ns.db.chars["Tarn Moon"]
+    tarn.mail, tarn.mailAt = { [100] = 1 }, NOW - DAY
+    local ms = { ["Tarn Moon"] = { { at = NOW - 60, by = "Bob Smith", items = { [100] = 5 } },
+        { at = NOW - 2 * DAY, by = "Bob Smith", items = { [100] = 50 } }, "junk", { at = "x" } }, Nobody = {} }
+    local function swap()
+        SlashCmdList.ALTSFOREVER("sync Bob Smith")
+        syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["Tarn Moon"] = NOW - 2 * DAY } })
+        syncFrom(ns, "Bob Smith", { k = "want", keys = {}, ms = ms,
+            rl = { ["Tarn Moon"] = { t = NOW - 30, r = "healer" }, Aldric = { t = NOW, r = "nonsense" }, Nobody = { t = 1 } } })
+        syncFrom(ns, "Bob Smith", { k = "done", n = 0 })
+        syncPump()
+    end
+    swap()
+    eq(tarn.updated, NOW - DAY, "our newer copy stays"); eq(tarn.bags[118], 2)
+    eq(tarn.mail[100], 6, "their mail added; what came before the mailbox was last open isn't")
+    eq(tarn.role, "healer"); eq(ns.char.role, nil, "not a role a mage can have")
+    swap()
+    eq(tarn.mail[100], 6, "once, however often they tell us")
+    -- A role cleared later (automatic) reaches us too.
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+    syncFrom(ns, "Bob Smith", { k = "want", keys = {}, rl = { ["Tarn Moon"] = { t = NOW, r = false } } })
+    eq(tarn.role, nil); eq(tarn.roleAt, NOW)
+end)
+
+test("the list of mail sent goes when their mailbox is opened, and a damaged one is repaired", function()
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login({ v = 2, chars = { Aldric = alt("Aldric", "MAGE", { roleAt = "x",
+        mailSent = { "junk", { at = NOW, by = "Bob", items = { [5] = 1, x = 2 } }, { at = NOW } } }) } })
+    eq(ns.char.roleAt, nil)
+    eq(#ns.char.mailSent, 1); eq(ns.char.mailSent[1].items[5], 1); eq(ns.char.mailSent[1].items.x, nil)
+    wow.fire("MAIL_SHOW"); wow.fire("MAIL_INBOX_UPDATE")
+    eq(ns.char.mailSent, nil)
+end)
+
+test("forgetting the character you swap with stops the next swap, and one under way", function()
+    local ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["Bob Smith"] = NOW } })
+    syncFrom(ns, "Bob Smith", { k = "want", keys = {} })
+    syncFrom(ns, "Bob Smith", { k = "char", key = "Bob Smith", c = alt("Bob Smith", "WARRIOR", { updated = NOW }) })
+    syncFrom(ns, "Bob Smith", { k = "done", n = 1 })
+    syncPump()
+    assert(ns.ForgetCharacter("Bob Smith"))
+    wow.sent = {}
+    wow.now = NOW + 600
+    runTimers()
+    syncPump()
+    eq(#wow.sent, 0, "the 10 minute swap doesn't go to them")
+
+    -- Part way through.
+    ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    ns.db.chars["Bob Smith"] = alt("Bob Smith", "WARRIOR", { updated = NOW - DAY })
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["New Alt"] = NOW } })
+    syncFrom(ns, "Bob Smith", { k = "want", keys = { "Aldric" } })
+    assert(ns.ForgetCharacter("Bob Smith"))
+    assert(syncPrinted():find("Sync with Bob Smith stopped: you forgot this character.", 1, true), syncPrinted())
+    local n = #wow.sent
+    syncPump()
+    eq(#wow.sent, n, "nothing more goes")
+    syncFrom(ns, "Bob Smith", { k = "char", key = "New Alt", c = alt("New Alt", "MAGE", { updated = NOW }) })
+    eq(ns.db.chars["New Alt"], nil, "nothing more is taken")
+end)
+
+test("a forgotten character stays forgotten though something was done to them elsewhere since", function()
+    local ns = syncStart()
+    ns.db.syncWith = { ["Bob Smith"] = true }
+    ns.ForgetCharacter("Tarn Moon")
+    -- 1.20.1 offers them at the time of the change.
+    syncOffer(ns, "Bob Smith", { ["Tarn Moon"] = NOW + HOUR })
+    syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID",
+        { updated = NOW - HOUR, changed = NOW + HOUR }) })
+    eq(ns.db.chars["Tarn Moon"], nil)
+    eq(ns.db.forgotten["Tarn Moon"], NOW); eq((ns.db.syncWith or {})["Tarn Moon"], nil)
+end)
+
+test("a bare first name isn't taken for someone synced with before", function()
+    local ns = syncStart()
+    ns.db.syncWith = { ["Bob Smith"] = true }
+    syncFrom(ns, "Bob", { k = "hello", v = 1, have = {} })
+    eq(wow.popup and wow.popup.text, "Bob", "the player is asked")
+    syncPump()
+    eq(syncKinds(syncSent(ns, "Bob")), "asking")
+end)
+
+test("only characters asked for are taken, each once, and none before the other side has answered", function()
+    local ns = syncStart()
+    local new = { k = "char", key = "New Alt", c = alt("New Alt", "MAGE", { updated = NOW }) }
+    local newer = { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW, money = 5 }) }
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    syncFrom(ns, "Bob Smith", new)
+    eq(ns.db.chars["New Alt"], nil, "no answer from them yet")
+    syncFrom(ns, "Bob Smith", { k = "want", keys = { "Aldric" } })
+    syncFrom(ns, "Bob Smith", { k = "done", n = 0 })
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["New Alt"] = NOW } })
+    syncFrom(ns, "Bob Smith", newer)
+    eq(ns.db.chars["Tarn Moon"].money, nil, "never asked for")
+    eq((ns.db.syncWith or {})["Tarn Moon"], nil, "nor trusted for it")
+    syncFrom(ns, "Bob Smith", new)
+    eq(ns.db.chars["New Alt"].class, "MAGE")
+    new.c.updated, new.c.money = NOW + 5, 7
+    syncFrom(ns, "Bob Smith", new)
+    eq(ns.db.chars["New Alt"].money, nil, "once")
+    syncPump()
+    eq(syncKinds(syncSent(ns, "Bob Smith")), "hello,want", "nothing went for the early want either")
+end)
+
+test("a character lost on the way ends the swap as failed; one they no longer have doesn't", function()
+    local function swap(n, arrives)
+        local ns = syncStart()
+        SlashCmdList.ALTSFOREVER("sync Bob Smith")
+        syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["New Alt"] = NOW, ["Old Alt"] = NOW } })
+        syncFrom(ns, "Bob Smith", { k = "want", keys = {} })
+        if arrives then
+            syncFrom(ns, "Bob Smith", { k = "char", key = "New Alt", c = alt("New Alt", "MAGE", { updated = NOW }) })
+        end
+        syncFrom(ns, "Bob Smith", { k = "done", n = n })
+        syncPump()
+        local _, _, status, going = ns.SyncProgress()
+        eq(going, false)
+        return status
+    end
+    eq(swap(2, true), "Sync with Bob Smith stopped: some characters didn't arrive.")
+    eq(swap(1, false), "Sync with Bob Smith stopped: some characters didn't arrive.")
+    eq(swap(1, true), "Got 1 characters from Bob Smith. Sent 0 characters to Bob Smith.", "forgotten there since")
+end)
+
+test("a character asked for again and again is sent once, and only what was offered goes", function()
+    local ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+    ns.db.chars["Late Alt"] = alt("Late Alt", "MAGE", { updated = NOW })
+    local keys = { "Late Alt" }
+    for i = 1, 500 do keys[i + 1] = "Tarn Moon" end
+    local encodes, encode = 0, ns.SyncEncode
+    ns.SyncEncode = function(v)
+        if type(v) == "table" and v.k == "char" then encodes = encodes + 1 end
+        return encode(v)
+    end
+    syncFrom(ns, "Bob Smith", { k = "want", keys = keys })
+    ns.SyncEncode = encode
+    syncPump()
+    eq(encodes, 1)
+    eq(syncKinds(syncSent(ns, "Bob Smith")), "hello,want,plan,char,done")
+end)
+
+test("unfinished sync messages: junk pieces spoil them, and they go with time or their swap", function()
+    local ns = syncStart()
+    local hello = ns.SyncEncode({ k = "hello", v = 1, have = {} })
+    local function piece(mark, body, who) wow.fire("CHAT_MSG_ADDON", "AltsForever", mark .. body, "WHISPER", who or "Cara Lin") end
+    local a, b = hello:sub(1, 10), hello:sub(11)
+    piece("b", a); piece("c", ""); piece("d", b)
+    eq(wow.popup, nil, "an empty piece")
+    piece("b", a); piece("x", b:sub(1, 5)); piece("d", b:sub(6))
+    eq(wow.popup, nil, "a marker we never send")
+    -- Tiny pieces, well under the byte limit.
+    piece("b", hello:sub(1, 1))
+    for i = 2, #hello - 1 do piece("c", hello:sub(i, i)) end
+    piece("d", hello:sub(-1))
+    eq(wow.popup, nil, "more pieces than any hello has")
+    -- Nothing more of it for two minutes: dropped by itself.
+    piece("b", a)
+    wow.now = NOW + 121
+    for _ = 1, 2 do runTimers() end
+    piece("d", b)
+    eq(wow.popup, nil, "too old")
+    -- Five strangers at once, no more.
+    for i = 1, 5 do piece("b", a, "Stranger " .. i) end
+    piece("b", a); piece("d", b)
+    eq(wow.popup, nil, "a sixth")
+    piece("d", b, "Stranger 1")
+    eq(wow.popup.text, "Stranger 1", "the others are read")
+
+    -- With a swap: gone when it ends.
+    ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    piece("b", a, "Bob Smith")
+    syncFrom(ns, "Bob Other", { k = "no" })
+    ns.SyncForget("Bob Smith")
+    piece("d", b, "Bob Smith")
+    eq(wow.popup, nil)
+end)
+
+test("open bags and search windows show what a sync brings in", function()
+    local ns = syncStart()
+    wow.itemNames[2589], wow.itemNames[118] = "Linen Cloth", "Minor Healing Potion"
+    ns.db.syncWith = { ["Bob Smith"] = true }
+    ns.ShowBags("Tarn Moon", "bags")
+    ns.ToggleSearch("linen")
+    local fills, searches = 0, 0
+    local bags, search = ns.BagsGuildChanged, ns.SearchGuildChanged
+    ns.BagsGuildChanged = function() fills = fills + 1 bags() end
+    ns.SearchGuildChanged = function() searches = searches + 1 search() end
+    eq(#ns.SearchMatches("linen"), 0)
+    syncOffer(ns, "Bob Smith", { ["Tarn Moon"] = NOW, ["New Alt"] = NOW })
+    syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW, bags = { [2589] = 9 } }) })
+    syncFrom(ns, "Bob Smith", { k = "char", key = "New Alt", c = alt("New Alt", "MAGE", { updated = NOW }) })
+    syncPump()
+    eq(fills, 1, "once for both characters"); eq(searches, 1)
+    eq(#ns.SearchMatches("linen"), 1)
+    local seen
+    for _, b in ipairs(AltsForeverBagsFrame.slots) do if b:IsShown() and b.id == 2589 then seen = true end end
+    eq(seen, true, "the shown alt's new cloth")
 end)
 
 test("a damaged offline change time is dropped at load", function()

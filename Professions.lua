@@ -362,6 +362,11 @@ end
 -- checked with GetProfessionInfoByRecipeID: learned ones, and ones already stored
 -- somewhere (so strays saved by 0.2.x can be removed). Unlearned recipes nobody has are
 -- skipped, which keeps this to tens of calls instead of the list's hundreds.
+--
+-- Returns whether it read the profession, and whether all of it: while the game can't say what
+-- some listed recipe is, what's read is only added. Taking away waits for a whole reading, as
+-- an unread recipe would be taken for another profession's and removed from every character
+-- (peer review, 2026-12-22).
 function ns.ScanRecipes(c)
     if not TS.IsTradeSkillReady() or TS.IsTradeSkillLinked() or TS.IsTradeSkillGuild() then return false end
     -- Stored under `prof`; the window's recipes name it `window` (usually the same).
@@ -369,8 +374,10 @@ function ns.ScanRecipes(c)
     if not prof then return false end
     local function Mine(id)
         local n = ProfessionName(TS.GetProfessionInfoByRecipeID(id))
-        return n ~= nil and (n == window or n == prof)
+        if n == nil then return nil end
+        return n == window or n == prof
     end
+    local whole = true
     local stored = StoredNames(prof)
     local ids = TS.GetAllRecipeIDs()
     local mine, found = {}, false
@@ -378,10 +385,14 @@ function ns.ScanRecipes(c)
     local unchecked, cats = nil, {}
     for _, id in ipairs(ids) do
         local r = TS.GetRecipeInfo(id)
-        if r and r.name then
+        if not (r and not issecretvalue(r.name) and r.name) then
+            whole = false
+        else
             local lname = r.name:lower()
             if r.learned or stored[lname] then
-                if Mine(id) then
+                local ours = Mine(id)
+                if ours == nil then whole = false end
+                if ours then
                     found, mine[lname] = true, true
                     RecordCategory(cats, r.categoryID)
                     if r.learned then
@@ -408,8 +419,10 @@ function ns.ScanRecipes(c)
 
     c.recipes, c.crafts = c.recipes or {}, c.crafts or {}
     local known, made = c.recipes[prof] or {}, c.crafts[prof] or {}
-    wipe(known)
-    wipe(made)
+    if whole then
+        wipe(known)
+        wipe(made)
+    end
     local info = InfoTable(prof)
     for lname, r in pairs(learned) do
         known[lname] = Difficulty(r)
@@ -419,7 +432,7 @@ function ns.ScanRecipes(c)
     c.recipes[prof], c.crafts[prof] = known, made
     -- Read under the window's own name before (1.12.0 and earlier, where the names differ):
     -- that copy goes, as the profession now has its recipes under the character's name.
-    if window ~= prof and not (c.profs and c.profs[window]) then
+    if whole and window ~= prof and not (c.profs and c.profs[window]) then
         c.recipes[window], c.crafts[window] = nil, nil
         if c.recipesAt then c.recipesAt[window] = nil end
         -- Cooldowns move rather than go: a recorded one that's ready, or one the game can't
@@ -437,12 +450,14 @@ function ns.ScanRecipes(c)
     -- Read now (a skill-up from crafting may not have been picked up yet).
     ns.ScanSkills(c)
     c.recipesAt = c.recipesAt or {}
-    c.recipesAt[prof] = c.profs and c.profs[prof]
-    Repair(prof, mine)
-    ns.PruneRecipeInfo() -- other professions' strays too (a few hundred lookups, window open only)
-    ns.WatchCooldowns(c, prof, learnedIDs)
+    if whole or not c.recipesAt[prof] then c.recipesAt[prof] = c.profs and c.profs[prof] end
+    if whole then
+        Repair(prof, mine)
+        ns.PruneRecipeInfo() -- other professions' strays too (a few hundred lookups, window open only)
+    end
+    ns.WatchCooldowns(c, prof, learnedIDs, not whole)
     ns.craftVersion = ns.craftVersion + 1
-    return true
+    return true, whole
 end
 
 function ns.RecipeLearned(c, recipeID)
@@ -554,6 +569,7 @@ end
 -- recipe shows only once it has been on cooldown. Not yet seen in game.
 
 local cdChar, cdProf, cdIDs = nil, nil, {} -- whose window is open: recipe ID -> name
+local cdPart = false -- cdIDs may lack some of theirs (the scan couldn't read every recipe)
 
 -- Items with a cooldown of their own that goes with a profession's (a player's request,
 -- 2026-11-27): the Salt Shaker, Leatherworking, about 3 days. Not a recipe, so
@@ -677,7 +693,7 @@ local function ReadCooldowns()
     -- Recipes no longer known (unlearned or renamed) go.
     if t then
         for name in pairs(t) do
-            local still = false
+            local still = cdPart
             for _, n in pairs(cdIDs) do
                 if n == name then still = true break end
             end
@@ -699,8 +715,8 @@ local function CooldownsRead()
 end
 
 -- Called by a recipe scan with its learned recipes (ID -> name); reads them at once.
-function ns.WatchCooldowns(c, prof, ids)
-    cdChar, cdProf = c, prof
+function ns.WatchCooldowns(c, prof, ids, part)
+    cdChar, cdProf, cdPart = c, prof, part or false
     wipe(cdIDs)
     for id, name in pairs(ids) do cdIDs[id] = name end
     CooldownsRead()
@@ -1075,6 +1091,7 @@ function ns.CameReady(since, now)
 end
 
 local readyTick = 0
+local readyDue -- when the check waited for is due; nil with none
 
 function ns.CheckReady()
     local db, now = ns.db, time()
@@ -1102,10 +1119,11 @@ local function Unsaid(c, seen, now)
     return false
 end
 
--- The wait replaces any earlier one, so one that came ready but isn't said yet (the old
--- wait was still to run, or a sync brought it in) gets a check of its own a few seconds on
--- (Codex review 2026-11-30: without it the reminder was lost); before the login check
--- (`seen` nil) that check says them.
+-- One that came ready but isn't said yet (a sync brought it in, say) gets a check a few
+-- seconds on (Codex review 2026-11-30: without it the reminder was lost); before the login
+-- check (`seen` nil) that check says them. A check already due by then is left to do it, as
+-- this runs at every skill-up: a new timer each time piled up for up to a day, and put an
+-- unsaid reminder off again and again (peer review, 2026-12-22).
 local UNSAID_WAIT = 6
 
 -- C_Timer.After refuses a wait of 2^32 ms (49.7 days) or more, with an error each time
@@ -1115,8 +1133,10 @@ local UNSAID_WAIT = 6
 local MAX_WAIT = 86400
 
 function ns.WatchReady()
-    readyTick = readyTick + 1
-    if not (ns.CooldownNoticesOn() and C_Timer and C_Timer.After) then return end
+    if not (ns.CooldownNoticesOn() and C_Timer and C_Timer.After) then
+        readyTick, readyDue = readyTick + 1, nil
+        return
+    end
     local seen = ns.db.cooldownsSeen
     local now, soon, unsaid = time(), nil, false
     for _, c in pairs(ns.db.chars) do
@@ -1128,9 +1148,13 @@ function ns.WatchReady()
     if unsaid and not (wait and wait < UNSAID_WAIT) then wait = UNSAID_WAIT end
     if not wait then return end
     if wait > MAX_WAIT then wait = MAX_WAIT end
+    if readyDue and readyDue <= now + wait then return end
+    readyTick, readyDue = readyTick + 1, now + wait
     local tick = readyTick
     C_Timer.After(wait, function()
-        if tick == readyTick then ns.CheckReady() end
+        if tick ~= readyTick then return end
+        readyDue = nil
+        ns.CheckReady()
     end)
 end
 
@@ -1149,8 +1173,10 @@ function ns.StartProfessions()
     if C_Timer and C_Timer.After then C_Timer.After(6, ns.CheckReady) else ns.CheckReady() end
 
     local function TryScan()
-        if pending and ns.ScanRecipes(char) then
-            pending = false
+        if not pending then return end
+        local read, whole = ns.ScanRecipes(char)
+        if read then
+            pending = not whole -- the rest at the next list update
             Changed()
         end
     end

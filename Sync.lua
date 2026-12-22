@@ -20,7 +20,9 @@
 --   hello  { k = "hello", v = PROTOCOL, reply = true|nil, auto = true|nil, have = { [key] = stamp },
 --            lv = { [key] = { t = when chosen, p = { [profession] = true } } }|nil (professions
 --            not being levelled; taken when later than ours, the logged-in character too) }
---   want   { k = "want", keys = { key, ... } }      the other side's characters we lack or have older
+--   want   { k = "want", keys = { key, ... },       the other side's characters we lack or have older
+--            rl = { [key] = { t = when chosen, r = role|false } }|nil,
+--            ms = { [key] = c.mailSent }|nil }      roles chosen and mail sent here (see Edits)
 --   plan   { k = "plan", n = messages }             how many messages follow, for the progress bar
 --   char   { k = "char", key, c = character, ri = recipe info, fn = faction names, rs = ruleset,
 --            rc = recipe categories, pa = profession icons,
@@ -30,7 +32,10 @@
 --   done   { k = "done", n = characters sent }
 --   asking                                         their player is being asked
 --   no / busy                                      declined / in combat or asking about another
--- A character's stamp is its newest seen/updated time; the one logged in is now.
+-- A character's stamp is its newest seen/updated time; the one logged in is now. What's done
+-- to an offline character here (a role chosen, mail sent to them, professions not levelled)
+-- never counts: it would let an old copy replace the other account's newer one (peer review,
+-- 2026-12-22). Those go by themselves, each with its own time, only once a swap is accepted.
 --
 -- Worked in game between two accounts on 2026-11-06 (Brak Ironhorn and Vespera Ashward): the
 -- sender came as "First Last", every send was Success, though
@@ -62,6 +67,8 @@ local AUTO_MOST = 10        -- characters tried at login
 local HIDE_FOR = 10         -- seconds "no such player" lines stay out of chat after trying someone
 local STRANGER_LIMIT = 4096 -- the most buffered from someone not agreed to yet (a hello)
 local LIMIT = 1048576       -- the most buffered for one payload from anyone
+local MOST_PIECES = 200     -- a buffered payload has at most a piece per this many bytes allowed
+local STRANGERS = 5         -- unfinished payloads kept from people not agreed to, in all
 local MAX_DEPTH = 8
 local MAX_ITEMS = 200000    -- values in one payload
 
@@ -206,6 +213,8 @@ local current       -- the latest session, kept after it ends so the window can 
 local Pump, Refresh -- Refresh: the window's, set when it's made
 local Keep          -- remembers who to swap with again
 local Unwatch       -- lets the "no such player" filter go once nothing needs it
+local Trusted       -- whether a name may swap without asking
+local Unbuffer      -- drops what a name has sent of an unfinished payload
 local partner       -- { name, target }: who we last swapped with; nil once they've gone
 local lastSwap = 0
 local afterCombat = false -- a swap fell due in combat: it runs as soon as the fight ends
@@ -259,6 +268,7 @@ local function Ended(name, why)
         end
     end
     sessions[name] = nil
+    Unbuffer(name)
     Unwatch()
     Notify()
 end
@@ -479,15 +489,23 @@ end
 ---------------------------------------------------------------------------
 -- Characters
 ---------------------------------------------------------------------------
--- `changed` is for changes made while the character is offline, such as mail sent to them:
--- `updated` can't say so, as the rested XP estimate counts from it.
+-- When this copy of a character was last read from the game, never when something was done to
+-- it here while it was offline (see the top of the file).
 local function Stamp(c)
     if c == ns.char then return time() end
-    local seen, updated, changed = c.seen, c.updated, c.changed
+    local seen, updated = c.seen, c.updated
     local t = type(seen) == "number" and seen or 0
     if type(updated) == "number" and updated > t then t = updated end
-    if type(changed) == "number" and changed > t then t = changed end
     return t
+end
+
+-- Whether a received copy should replace ours. Up to 1.20.1 a change made to an offline
+-- character was marked `changed` and went with the whole copy: such a copy is still taken,
+-- but only over one read from the game at the same moment.
+local function Newer(inc, c)
+    local a, b = Stamp(inc), Stamp(c)
+    if a ~= b then return a > b end
+    return (inc.changed or 0) > (c.changed or 0)
 end
 
 local function Stamps()
@@ -565,6 +583,14 @@ local function Remember(name)
     ns.db.syncWith[name] = true
 end
 
+-- The bags window and the search, if open: once for a run of characters coming in.
+local redrawing = false
+local function Redraw()
+    redrawing = false
+    if ns.BagsGuildChanged then ns.BagsGuildChanged() end -- refills whoever it shows
+    if ns.SearchGuildChanged then ns.SearchGuildChanged() end -- looks through everything again
+end
+
 local function Changed()
     -- First, so the redraws below never show what it drops (Codex review).
     if ns.PruneShortCooldowns then ns.PruneShortCooldowns() end -- their short ones (Professions.lua)
@@ -575,14 +601,22 @@ local function Changed()
     if ns.ReputationChanged then ns.ReputationChanged() end -- their standings
     if ns.RecipesChanged then ns.RecipesChanged() end -- their professions
     if ns.WatchReady then ns.WatchReady() end -- their cooldowns
+    if not redrawing then
+        redrawing = true
+        After(0.5, Redraw)
+    end
 end
 
 -- Takes in a character the other side sent, if it's newer than ours; returns true if so.
 local function Merge(msg)
     local key, inc = msg.key, msg.c
-    if type(key) ~= "string" or type(inc) ~= "table" or not Wanted(key, Stamp(inc)) then return false end
+    if type(key) ~= "string" or type(inc) ~= "table" or key == ns.charKey then return false end
     ns.RepairChar(inc)
     inc.name = key
+    -- Forgotten here: only if played since, whatever their roster said.
+    local gone = ns.db.forgotten and ns.db.forgotten[key]
+    if gone and Stamp(inc) <= gone then return false end
+    if ns.db.chars[key] and not Newer(inc, ns.db.chars[key]) then return false end
     if type(inc.class) ~= "string" or ns.BetaRealm(inc.realm) and not ns.BetaRealm(ns.char.realm) then return false end
     local db = ns.db
     local c = db.chars[key]
@@ -593,9 +627,15 @@ local function Merge(msg)
         -- review, 2026-11-28).
         local mark, markAt, theirs = c.notLevelling, c.notLevellingAt, inc.notLevellingAt
         local keepOurs = type(markAt) == "number" and not (type(theirs) == "number" and theirs >= markAt)
+        -- The same for the role chosen, and mail sent to them from here that this copy of
+        -- them hasn't seen is added to it.
+        local role, roleAt, sent = c.role, c.roleAt, c.mailSent
+        local keepRole = roleAt and not (inc.roleAt and inc.roleAt >= roleAt)
         wipe(c)
         for k, v in pairs(inc) do c[k] = v end
         if keepOurs then c.notLevelling, c.notLevellingAt = mark, markAt end
+        if keepRole then c.role, c.roleAt = role, roleAt end
+        ns.TakeMailSent(c, sent)
     else
         db.chars[key] = inc
     end
@@ -673,10 +713,11 @@ end
 
 ---------------------------------------------------------------------------
 -- Who's talking. The game may give "First Last", "First Last-Realm" or perhaps the first name
--- alone; a first name counts only if it matches exactly one character we know or talk to.
+-- alone; a first name counts only as the answer from the one character we're asking, or once
+-- a swap is running with that very sender.
 ---------------------------------------------------------------------------
--- A first name is matched only against characters the player chose to sync with, never
--- against every character we know (a stranger called Bob isn't your Bob Smith).
+-- Never matched against the characters synced with before, nor those we know: another Bob
+-- isn't your Bob Smith, so he's a stranger and the player is asked (peer review, 2026-12-22).
 local function FullName(sender)
     local name = sender:match("^(.-)%-[^%-]+$") or sender
     if find(name, " ", 1, true) or ns.db.chars[name] or sessions[name] then return name end
@@ -688,14 +729,15 @@ local function FullName(sender)
         end
         return true
     end
-    for key in pairs(ns.db.syncWith or {}) do if not Try(key) then return name end end
-    for key in pairs(sessions) do if not Try(key) then return name end end
+    for key, s in pairs(sessions) do
+        if ((s.ours and not s.answered) or s.target == sender) and not Try(key) then return name end
+    end
     return match or name
 end
 
 -- Agreed to: one of our characters (it came from an earlier sync: our own account's can't be
 -- online with us), or one the player synced with or accepted before.
-local function Trusted(name)
+function Trusted(name)
     return name ~= ns.charKey and (ns.db.chars[name] ~= nil or (ns.db.syncWith and ns.db.syncWith[name]) == true)
 end
 
@@ -747,6 +789,51 @@ local function TakeLevelling(lv)
     end
 end
 
+-- What was done here to characters while they were offline: the role chosen and when, and mail
+-- sent to them that they haven't opened their mailbox since. Sent once a swap is agreed to, so
+-- each reaches the other account's copy, the character logged in there too, however much newer
+-- that copy is.
+local function Edits()
+    local rl, ms
+    for key, c in pairs(ns.db.chars) do
+        if c.roleAt then
+            rl = rl or {}
+            rl[key] = { t = c.roleAt, r = ns.ChosenRole(c) or false }
+        end
+        if c.mailSent then
+            ms = ms or {}
+            ms[key] = c.mailSent
+        end
+    end
+    return rl, ms
+end
+
+-- Whether the character's class can have this role (nil = automatic).
+local function RoleFits(c, role)
+    if role == nil then return true end
+    for _, r in ipairs(ns.RoleChoices(c) or {}) do
+        if r == role then return true end
+    end
+    return false
+end
+
+-- Theirs: a role chosen later than ours, and mail we don't know of.
+local function TakeEdits(rl, ms)
+    local changed = false
+    for key, e in pairs(type(rl) == "table" and rl or {}) do
+        local c = type(key) == "string" and ns.db.chars[key]
+        if c and type(e) == "table" and type(e.t) == "number" and not (c.roleAt and c.roleAt >= e.t) then
+            local role = e.r or nil
+            if RoleFits(c, role) then c.role, c.roleAt, changed = role, e.t, true end
+        end
+    end
+    for key, list in pairs(type(ms) == "table" and ms or {}) do
+        local c = type(key) == "string" and ns.db.chars[key]
+        if c and ns.TakeMailSent(c, list) then changed = true end
+    end
+    if changed then Changed() end
+end
+
 local function SendWant(s, name, have, lv)
     TakeLevelling(lv)
     local keys = {}
@@ -757,12 +844,24 @@ local function SendWant(s, name, have, lv)
     end
     table.sort(keys)
     Debug("want %d from %s", #keys, name)
-    Send(name, s.target, { k = "want", keys = keys })
+    -- Only these are taken from them, each once (handle.char).
+    s.asked, s.delivered = {}, 0
+    for _, key in ipairs(keys) do s.asked[key] = true end
+    local rl, ms = Edits()
+    Send(name, s.target, { k = "want", keys = keys, rl = rl, ms = ms })
 end
 
 local function Finish(name)
     local s = sessions[name]
-    if s and s.sent and s.received then Ended(name) end
+    if not (s and s.sent and s.received) then return end
+    if not s.short then return Ended(name) end
+    s.keep = true -- they're there: the 10 minute check tries again
+    Over(name, L["Sync with %s stopped: %s."]:format(name, L["some characters didn't arrive"]))
+end
+
+-- Whether both sides have agreed to this swap: nothing but the answer counts before.
+local function Agreed(s)
+    return s and (not s.ours or s.answered) and true or false
 end
 
 -- An automatic hello that may go unanswered doesn't take over the window until it's answered.
@@ -775,15 +874,21 @@ local function NewSession(name, s)
     return s
 end
 
-local function Hello(reply, auto)
-    return { k = "hello", v = PROTOCOL, reply = reply, auto = auto, have = Stamps(), lv = Levelling() }
+-- `s.offered`: what they're told we have, all they can ask for (SendChars).
+local function Hello(s, reply, auto)
+    s.offered = Stamps()
+    return { k = "hello", v = PROTOCOL, reply = reply, auto = auto, have = s.offered, lv = Levelling() }
 end
 
 -- Every character is cut into pieces first, so the other side can be told how many to expect.
+-- Each one offered goes at most once, however often it's asked for, so what's queued is never
+-- more than what we have.
 local function SendChars(s, name, keys)
     local batches, n = {}, 0
     for _, key in ipairs(type(keys) == "table" and keys or {}) do
-        local c = type(key) == "string" and ns.db.chars[key]
+        local offered = type(key) == "string" and s.offered and s.offered[key]
+        if offered then s.offered[key] = nil end
+        local c = offered and ns.db.chars[key]
         local text = c and ns.SyncEncode(Package(key, c))
         if text then
             batches[#batches + 1] = ns.SyncPieces(text)
@@ -811,7 +916,7 @@ local function Accept(sender, name, have, quiet, lv)
     local s = NewSession(name, { target = sender, quiet = quiet })
     if not quiet then ns.Print(L["Swapping characters with %s..."]:format(name)) end
     Notify()
-    Send(name, sender, Hello(true, quiet))
+    Send(name, sender, Hello(s, true, quiet))
     SendWant(s, name, have, lv)
 end
 
@@ -833,7 +938,7 @@ local function Begin(name, target, quiet)
         Over(name, L["No answer from %s. Both characters need this version of Alts Forever or later, online at the same time on the same ruleset and faction."]:format(name))
     end
     -- The wait starts when the hello really goes: it can sit behind a lockdown or another swap.
-    Send(name, target, Hello(nil, quiet), function()
+    Send(name, target, Hello(s, nil, quiet), function()
         if quiet then HideOffline(name) end -- from when it goes, as the pings
         After(ANSWER_WITHIN, Check)
     end)
@@ -900,7 +1005,7 @@ function handle.hello(msg, sender, name)
             s.answered, s.target, current = true, sender, s
             Remember(name)
             Notify()
-            Send(name, sender, Hello(true, s.quiet))
+            Send(name, sender, Hello(s, true, s.quiet))
             SendWant(s, name, msg.have, msg.lv)
         end
         return
@@ -944,28 +1049,37 @@ end
 
 function handle.want(msg, sender, name)
     local s = sessions[name]
-    if not s or s.wanted then return end
+    if not Agreed(s) or s.wanted then return end
     s.wanted = true
+    TakeEdits(msg.rl, msg.ms)
     SendChars(s, name, msg.keys)
 end
 
 function handle.plan(msg, sender, name)
     local s = sessions[name]
-    if not s or type(msg.n) ~= "number" or msg.n < 1 then return end
+    if not Agreed(s) or type(msg.n) ~= "number" or msg.n < 1 then return end
     s.inDone, s.inTotal = 0, floor(msg.n)
     Notify()
 end
 
 function handle.char(msg, sender, name)
     local s = sessions[name]
-    if s and Merge(msg) then s.got = s.got + 1 end
+    -- One we asked for, once: anything else is left alone.
+    if not (Agreed(s) and s.asked and type(msg.key) == "string" and s.asked[msg.key]) then return end
+    if type(msg.c) ~= "table" then return end
+    s.asked[msg.key] = nil
+    s.delivered = s.delivered + 1
+    if Merge(msg) then s.got = s.got + 1 end
 end
 
 function handle.done(msg, sender, name)
     local s = sessions[name]
-    if not s then return end
+    if not Agreed(s) or s.received then return end
     if not s.quiet then ns.Print(L["Got %d characters from %s."]:format(s.got, name)) end
     s.received = true
+    -- Some we asked for never came: lost on the way, unless they say they sent no more (one
+    -- forgotten there since). One that came but wasn't newer than ours did arrive.
+    if s.asked and next(s.asked) and not (type(msg.n) == "number" and s.delivered >= msg.n) then s.short = true end
     if s.inTotal then s.inDone = s.inTotal end
     Finish(name)
     Notify()
@@ -983,7 +1097,51 @@ function handle.busy(msg, sender, name)
     Over(name, L["%s is busy (in combat, or answering another request). Try again in a moment."]:format(name))
 end
 
-local buffers = {} -- [sender] = { pieces, bytes }
+-- Unfinished payloads: [sender] = { pieces, n = bytes, at = last piece, name, stranger }. One
+-- goes with its swap, or once nothing more of it has come for QUIET.
+local buffers = {}
+local sweeping = false
+
+function Unbuffer(name)
+    for sender, b in pairs(buffers) do
+        if b.name == name then buffers[sender] = nil end
+    end
+end
+
+local function Sweep()
+    sweeping = false
+    local now = time()
+    for sender, b in pairs(buffers) do
+        if now - b.at >= QUIET then buffers[sender] = nil end
+    end
+    if next(buffers) then
+        sweeping = true
+        After(QUIET, Sweep)
+    end
+end
+
+-- Starts keeping a payload; false when too many strangers have one unfinished.
+local function StartBuffer(sender, name, body, stranger)
+    buffers[sender] = nil
+    if stranger then
+        local n = 0
+        for _, b in pairs(buffers) do if b.stranger then n = n + 1 end end
+        if n >= STRANGERS then return end
+    end
+    buffers[sender] = { body, n = #body, at = time(), name = name, stranger = stranger }
+    if not sweeping then
+        sweeping = true
+        After(QUIET, Sweep)
+    end
+end
+
+-- The player forgot this character (Options.lua): nothing more goes to or comes from them
+-- without asking. Any other character of theirs stays trusted.
+function ns.SyncForget(name)
+    if partner and partner.name == name then partner = nil end
+    Stop(name, L["you forgot this character"])
+    Unbuffer(name)
+end
 
 local function OnMessage(prefix, text, channel, sender)
     if prefix ~= PREFIX or channel ~= "WHISPER" then return end
@@ -998,17 +1156,24 @@ local function OnMessage(prefix, text, channel, sender)
             Notify()
         end
     end
-    local limit = (Trusted(name) or s) and LIMIT or STRANGER_LIMIT
+    local stranger = not (Trusted(name) or s)
+    local limit = stranger and STRANGER_LIMIT or LIMIT
     local mark, body = sub(text, 1, 1), sub(text, 2)
     local payload
     if mark == "a" then
         buffers[sender] = nil
         payload = body
     elseif mark == "b" then
-        buffers[sender] = { body, n = #body }
+        if body ~= "" then StartBuffer(sender, name, body, stranger) else buffers[sender] = nil end
     else
         local b = buffers[sender]
         if not b then return end
+        -- Not a piece this addon sends: the payload is spoilt.
+        if (mark ~= "c" and mark ~= "d") or body == "" or #b >= limit / MOST_PIECES + 2 then
+            buffers[sender] = nil
+            return
+        end
+        b.at = time()
         b[#b + 1] = body
         b.n = b.n + #body
         if mark == "d" then
@@ -1057,6 +1222,7 @@ function ns.SyncAutoOn() return not ns.db.syncAutoOff end
 local autoTicking = false
 
 local function SwapNow()
+    if partner and not Trusted(partner.name) then partner = nil end -- forgotten since
     if partner and not sessions[partner.name] then Begin(partner.name, partner.target, true) end
 end
 
