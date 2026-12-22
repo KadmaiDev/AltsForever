@@ -418,6 +418,7 @@ function ns.ScanRecipes(c)
     if not found then return false end -- the wrong list: try again on the next update
 
     c.recipes, c.crafts = c.recipes or {}, c.crafts or {}
+    local first = c.recipes[prof] == nil
     local known, made = c.recipes[prof] or {}, c.crafts[prof] or {}
     if whole then
         wipe(known)
@@ -450,7 +451,13 @@ function ns.ScanRecipes(c)
     -- Read now (a skill-up from crafting may not have been picked up yet).
     ns.ScanSkills(c)
     c.recipesAt = c.recipesAt or {}
-    if whole or not c.recipesAt[prof] then c.recipesAt[prof] = c.profs and c.profs[prof] end
+    -- 0 while no whole reading has been made: a recipe not in the list may just be unread, so
+    -- nobody is told they can learn it (Status; peer review, 2026-12-22).
+    if whole then
+        c.recipesAt[prof] = c.profs and c.profs[prof]
+    elseif first then
+        c.recipesAt[prof] = 0
+    end
     if whole then
         Repair(prof, mine)
         ns.PruneRecipeInfo() -- other professions' strays too (a few hundred lookups, window open only)
@@ -1314,7 +1321,7 @@ local function Status(c, p)
     local known = c.recipes and c.recipes[prof]
     if known and known[p.name] then return KNOWN end
     if skill < p.req then return NEEDS_SKILL, skill end
-    if not known then return NOT_SCANNED end
+    if not known or (c.recipesAt and c.recipesAt[prof] == 0) then return NOT_SCANNED end -- 0: read in part
     return CAN_LEARN
 end
 

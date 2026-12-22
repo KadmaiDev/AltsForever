@@ -96,11 +96,18 @@ local mailOpen = false
 local job          -- the item Take all is working through
 local waiting      -- a take has gone out and nothing shows it came yet
 local tick = 0     -- numbers the timers: only the latest acts
-local sentId       -- the item last taken, and before that take:
-local sentLeft     -- how many of it could be taken
-local sentHave     -- how many were in the bags (nil: unreadable)
-local startHave    -- how many were in the bags when this Take all began
-local gone = 0     -- how many this Take all saw leave the mail
+-- What the takes of an item so far account for, so one's items arriving late never pass for
+-- the next one's (peer review, 2026-12-22): the bags can be behind the inbox and the other way
+-- round. Begun again when nothing has been taken for a while (Ledger).
+local sentId       -- the item
+local sentCount    -- how many the take under way is for
+local credited = 0 -- how many the takes before it brought
+local startHave    -- how many were in the bags before the first (nil: unreadable)
+local dropped = 0  -- how many have been seen to leave the mail
+local lastLeft     -- how many could be taken when last looked
+local sentTotal    -- mails in the inbox, counting those not loaded, when it went
+local sentAt = 0   -- when it went, or came
+local taken = 0    -- how many this Take all has brought
 local status       -- the window's line under the rows
 local scratch, probe = {}, {}
 
@@ -139,14 +146,30 @@ local function Stop(text)
     Refresh()
 end
 
--- Whether the take sent has come: more of the item in the bags, or less of it to take in the
--- mail. Any other inbox update (new mail arriving, say) isn't its answer: taking the same
--- place again then could take what has moved up into it (peer review, 2026-12-22).
+-- Whether the take sent has come: as many have left the mail as the takes so far were for.
+-- Emptying a mail can load another holding the item, which hides that; then the bags must have
+-- gained as many and a mail must be gone. The bags alone are never enough: while the inbox
+-- still shows the stack, taking the next would ask for the same place twice, and get whatever
+-- has moved up into it. Nor is any other inbox update (new mail arriving, say) an answer.
 local function Came()
-    local have = Have(sentId)
-    if have and sentHave and have > sentHave then return true end
-    local _, left = ns.MailStacks(sentId, probe)
-    return left < sentLeft
+    local _, left, _, total = ns.MailStacks(sentId, probe)
+    if left < lastLeft then dropped = dropped + lastLeft - left end
+    lastLeft = left
+    local due = credited + sentCount
+    if dropped < due then
+        local have = Have(sentId)
+        if not (have and startHave and have - startHave >= due and total < sentTotal) then return false end
+    end
+    credited, dropped, sentAt = due, due, time()
+    if job then taken = taken + sentCount end
+    return true
+end
+
+-- Starts the count again for another item, or once the last take's items have had time to
+-- reach the bags (what's sold or used since would throw it out).
+local function Ledger(id)
+    if sentId == id and time() - sentAt <= ANSWER_WAIT then return end
+    sentId, credited, dropped, startHave = id, 0, 0, Have(id)
 end
 
 -- The stack is read again right before it's taken: still that item and that many, in a mail
@@ -155,8 +178,8 @@ local function Send(id, mail, slot, count)
     local _, itemID, _, n = GetInboxItem(mail, slot)
     local _, _, _, _, _, cod = GetInboxHeaderInfo(mail)
     if Plain(itemID) ~= id or Plain(n) ~= count or Plain(cod) ~= 0 then return false end
-    sentId, sentHave = id, Have(id)
-    sentLeft = select(2, ns.MailStacks(id, probe))
+    local _, left, _, total = ns.MailStacks(id, probe)
+    sentCount, lastLeft, sentTotal, sentAt = count, left, total, time()
     waiting = true
     tick = tick + 1
     local mine = tick
@@ -181,12 +204,6 @@ function ns.MailTakeStep()
     if not job or waiting then return end
     if not Open() then return Stop(nil) end
     local list, left, shown, total = ns.MailStacks(job, scratch)
-    -- What has come so far: into the bags, or out of the mail when that says more (the bags
-    -- can be a moment behind, and new mail can hide what left).
-    local have = Have(job)
-    if sentLeft and left < sentLeft then gone = gone + sentLeft - left end
-    sentLeft = nil
-    local taken = max(gone, have and startHave and have - startHave or 0)
     local e
     for _, s in ipairs(list) do
         if not s.cod then e = s; break end
@@ -211,7 +228,8 @@ function ns.TakeAllFromMail(id)
     -- Started from the bags window's menu with another item's list open: that list goes, so
     -- this one's progress isn't shown under its name (peer review 2026-12-13).
     if win and win:IsShown() and win.id ~= id then win:Hide() end
-    job, gone, sentLeft, startHave = id, 0, nil, Have(id)
+    job, taken = id, 0
+    Ledger(id)
     ns.MailTakeStep()
 end
 
@@ -220,6 +238,7 @@ function ns.TakeMailStack(e)
     if not Open() then if win then win:Hide() end return end
     if waiting or job or e.cod then return end
     local id = win and win.id or Plain((select(2, GetInboxItem(e.mail, e.slot))))
+    if id then Ledger(id) end
     if id and Send(id, e.mail, e.slot, e.count) then status = nil end
     Refresh()
 end

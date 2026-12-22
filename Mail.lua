@@ -15,6 +15,8 @@ local MAX_RECEIVE = ATTACHMENTS_MAX_RECEIVE or 16
 local MAX_SEND = ATTACHMENTS_MAX_SEND or 12
 local DAY = 86400
 local SENT_MAIL_DAYS = 30
+local min, max = math.min, math.max
+local sentCount = 0 -- mails sent to your characters this session
 local WARN_WITHIN = 3 * DAY
 
 -- Fills `out` with itemID -> count, and returns when the soonest mail carrying items
@@ -322,20 +324,32 @@ function ns.PrebuildMail()
 end
 
 -- Mail sent to an offline character of yours since their mailbox was last open:
--- c.mailSent = { { at = when, by = sender, items = { [itemID] = n } }, ... } (owner approved the
--- stored data, 2026-12-22). It's counted in c.mail too; the list is what a sync goes by, so
+-- c.mailSent = { { at = when, by = sender, n = which, items = { [itemID] = n } }, ... }, oldest
+-- first (owner approved the stored data, 2026-12-22). `at` is the time it was really sent, so
+-- it can be told from what their mailbox had when it was last read; `n` tells two sent in the
+-- same second apart. At most ns.MAX_MAIL_SENT are kept (Core.lua): once full, anything as old
+-- as the oldest kept may be one already counted and let go, so it's never added. It's counted in c.mail too; the list is what a sync goes by, so
 -- mail sent from this account is added to the other account's newer copy of them, once.
+local function MailID(e) return e.by .. "\n" .. e.at .. "\n" .. e.n end
+local function ByTime(a, b) return a.at < b.at end
+
 local function TakeMailSent(c, list, sentNow)
     if type(list) ~= "table" then return false end
+    local MAX = ns.MAX_MAIL_SENT
     local changed, oldest = false, time() - SENT_MAIL_DAYS * DAY
-    for _, e in ipairs(list) do
-        local good = type(e) == "table" and type(e.at) == "number" and type(e.by) == "string" and type(e.items) == "table"
+    local kept = c.mailSent or {}
+    local had, floor = {}, nil
+    for _, e in ipairs(kept) do had[MailID(e)] = true end
+    if #kept >= MAX and not sentNow then floor = kept[1].at end
+    for i = 1, min(#list, MAX) do
+        local e = list[i]
+        local good = type(e) == "table" and type(e.at) == "number" and type(e.by) == "string"
+            and type(e.n) == "number" and type(e.items) == "table"
         -- Their mailbox opened since: what's in c.mail already says what became of it.
         if good and not sentNow and (e.at <= (c.mailAt or 0) or e.at <= oldest) then good = false end
-        for _, had in ipairs(good and c.mailSent or {}) do
-            if had.at == e.at and had.by == e.by then good = false end
-        end
+        if good and (had[MailID(e)] or (floor and e.at <= floor)) then good = false end
         if good then
+            had[MailID(e)] = true
             local items = {}
             c.mail = c.mail or {}
             for id, n in pairs(e.items) do
@@ -347,15 +361,19 @@ local function TakeMailSent(c, list, sentNow)
             -- Mail you send lasts 30 days, then goes back to you.
             local ends = e.at + SENT_MAIL_DAYS * DAY
             if not c.mailExpires or ends < c.mailExpires then c.mailExpires, c.mailDeletes = ends, nil end
-            c.mailSent = c.mailSent or {}
-            c.mailSent[#c.mailSent + 1] = { at = e.at, by = e.by, items = items }
+            kept[#kept + 1] = { at = e.at, by = e.by, n = e.n, items = items }
             changed = true
         end
     end
-    for i = #(c.mailSent or {}), 1, -1 do
-        if c.mailSent[i].at <= oldest then table.remove(c.mailSent, i) end -- gone back by now
+    table.sort(kept, ByTime)
+    -- Those gone back by now, and the oldest past the most kept.
+    local drop = max(#kept - MAX, 0)
+    while kept[drop + 1] and kept[drop + 1].at <= oldest do drop = drop + 1 end
+    if drop > 0 then
+        local n = #kept
+        for i = 1, n do kept[i] = kept[i + drop] end
     end
-    if c.mailSent and not c.mailSent[1] then c.mailSent = nil end
+    c.mailSent = kept[1] and kept or nil
     return changed
 end
 ns.TakeMailSent = TakeMailSent
@@ -427,12 +445,8 @@ function ns.StartMail()
         local alt = pendingKey and ns.db.chars[pendingKey]
         pendingKey = nil
         if not alt or (next(pending) == nil and pendingMoney <= 0) then return end
-        -- Two in one second are still two: the time is what tells them apart.
-        local at = time()
-        for _, had in ipairs(alt.mailSent or {}) do
-            if had.by == ns.charKey and had.at >= at then at = had.at + 1 end
-        end
-        TakeMailSent(alt, { { at = at, by = ns.charKey, items = pending } }, true)
+        sentCount = sentCount + 1
+        TakeMailSent(alt, { { at = time(), by = ns.charKey, n = sentCount, items = pending } }, true)
         wipe(pending)
         pendingMoney = 0
         ns.InvalidateCache()

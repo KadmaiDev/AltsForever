@@ -607,17 +607,19 @@ local function Changed()
     end
 end
 
--- Takes in a character the other side sent, if it's newer than ours; returns true if so.
+-- Takes in a character the other side sent, if it's newer than ours; returns true if so. The
+-- second value is true if it isn't a character's record at all (one no newer than ours is).
 local function Merge(msg)
     local key, inc = msg.key, msg.c
-    if type(key) ~= "string" or type(inc) ~= "table" or key == ns.charKey then return false end
+    if type(key) ~= "string" or type(inc) ~= "table" or key == ns.charKey then return false, true end
     ns.RepairChar(inc)
+    if type(inc.class) ~= "string" or Stamp(inc) <= 0 then return false, true end
     inc.name = key
     -- Forgotten here: only if played since, whatever their roster said.
     local gone = ns.db.forgotten and ns.db.forgotten[key]
     if gone and Stamp(inc) <= gone then return false end
     if ns.db.chars[key] and not Newer(inc, ns.db.chars[key]) then return false end
-    if type(inc.class) ~= "string" or ns.BetaRealm(inc.realm) and not ns.BetaRealm(ns.char.realm) then return false end
+    if ns.BetaRealm(inc.realm) and not ns.BetaRealm(ns.char.realm) then return false end
     local db = ns.db
     local c = db.chars[key]
     if c then
@@ -712,27 +714,12 @@ local function Merge(msg)
 end
 
 ---------------------------------------------------------------------------
--- Who's talking. The game may give "First Last", "First Last-Realm" or perhaps the first name
--- alone; a first name counts only as the answer from the one character we're asking, or once
--- a swap is running with that very sender.
+-- Who's talking. The game gives "First Last" (seen in game 2026-11-06), perhaps with a realm.
 ---------------------------------------------------------------------------
--- Never matched against the characters synced with before, nor those we know: another Bob
--- isn't your Bob Smith, so he's a stranger and the player is asked (peer review, 2026-12-22).
+-- A first name alone is never taken for anyone longer, not even the character being asked:
+-- another Bob isn't your Bob Smith, so he's a stranger (peer review, 2026-12-22).
 local function FullName(sender)
-    local name = sender:match("^(.-)%-[^%-]+$") or sender
-    if find(name, " ", 1, true) or ns.db.chars[name] or sessions[name] then return name end
-    local first, match = name:lower() .. " ", nil
-    local function Try(key)
-        if key:lower():sub(1, #first) == first then
-            if match and match ~= key then return false end
-            match = key
-        end
-        return true
-    end
-    for key, s in pairs(sessions) do
-        if ((s.ours and not s.answered) or s.target == sender) and not Try(key) then return name end
-    end
-    return match or name
+    return sender:match("^(.-)%-[^%-]+$") or sender
 end
 
 -- Agreed to: one of our characters (it came from an earlier sync: our own account's can't be
@@ -1066,10 +1053,11 @@ function handle.char(msg, sender, name)
     local s = sessions[name]
     -- One we asked for, once: anything else is left alone.
     if not (Agreed(s) and s.asked and type(msg.key) == "string" and s.asked[msg.key]) then return end
-    if type(msg.c) ~= "table" then return end
+    local taken, bad = Merge(msg)
+    if bad then return end -- not a character: still waited for
     s.asked[msg.key] = nil
     s.delivered = s.delivered + 1
-    if Merge(msg) then s.got = s.got + 1 end
+    if taken then s.got = s.got + 1 end
 end
 
 function handle.done(msg, sender, name)
@@ -1077,9 +1065,9 @@ function handle.done(msg, sender, name)
     if not Agreed(s) or s.received then return end
     if not s.quiet then ns.Print(L["Got %d characters from %s."]:format(s.got, name)) end
     s.received = true
-    -- Some we asked for never came: lost on the way, unless they say they sent no more (one
-    -- forgotten there since). One that came but wasn't newer than ours did arrive.
-    if s.asked and next(s.asked) and not (type(msg.n) == "number" and s.delivered >= msg.n) then s.short = true end
+    -- As many must have arrived as they say they sent. Fewer than we asked for is fine then
+    -- (one forgotten there since), and one that came but wasn't newer than ours did arrive.
+    if msg.n ~= (s.delivered or 0) then s.short = true end
     if s.inTotal then s.inDone = s.inTotal end
     Finish(name)
     Notify()

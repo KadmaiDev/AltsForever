@@ -247,6 +247,8 @@ local function FoldFirstNames(chars)
     end
 end
 
+ns.MAX_MAIL_SENT = 200 -- entries kept in a character's mailSent (Mail.lua)
+
 -- Repairs a damaged save in place (hand-edited, or from an older or another copy): a value of
 -- the wrong type is dropped, which reads as "not known yet" and is recorded again in play,
 -- and everything valid is kept (never reset saved data: owner, 2026-09-25). Once, at load;
@@ -393,12 +395,14 @@ local function RepairChar(c)
     if c.mailSent then
         local kept = {}
         for _, e in pairs(c.mailSent) do
-            if type(e) == "table" and type(e.at) == "number" and type(e.by) == "string" and type(e.items) == "table" then
+            if type(e) == "table" and type(e.at) == "number" and type(e.by) == "string"
+                and type(e.n) == "number" and type(e.items) == "table" then
                 KeepOnly(e.items, "number", "number")
                 kept[#kept + 1] = e
             end
         end
         table.sort(kept, function(a, b) return a.at < b.at end)
+        for i = 1, #kept - ns.MAX_MAIL_SENT do table.remove(kept, 1) end
         c.mailSent = kept[1] and kept or nil
     end
     if c.recipesAt then KeepOnly(c.recipesAt, "string", "number") end

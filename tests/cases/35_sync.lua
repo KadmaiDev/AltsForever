@@ -245,13 +245,12 @@ test("a character already known from an earlier sync is answered without asking"
     wow.inCombat = nil
 end)
 
-test("a first name alone is matched only to the character you asked, never to one of yours", function()
+test("a first name alone is nobody else's: not the character you asked, nor one of yours", function()
     local ns = syncStart()
     SlashCmdList.ALTSFOREVER("sync Bob Smith")
     syncFrom(ns, "Bob", { k = "hello", v = 1, reply = true, have = { ["Bob Smith"] = NOW } })
-    syncPump()
-    eq(syncKinds(syncSent(ns, "Bob")), "want")
-    eq(syncSent(ns, "Bob")[1].keys[1], "Bob Smith")
+    eq(#syncSent(ns, "Bob"), 0, "not taken for Bob Smith's answer")
+    eq(ns.db.syncWith, nil)
     -- "Tarn" isn't your Tarn Moon: a stranger, so the player is asked.
     syncFrom(ns, "Tarn", { k = "hello", v = 1, have = {} })
     eq(wow.popup.text, "Tarn")
@@ -1266,8 +1265,8 @@ test("mail sent to an older copy of an alt never replaces the other account's ne
     ns = syncStart()
     tarn = ns.db.chars["Tarn Moon"]
     tarn.mail, tarn.mailAt = { [100] = 1 }, NOW - DAY
-    local ms = { ["Tarn Moon"] = { { at = NOW - 60, by = "Bob Smith", items = { [100] = 5 } },
-        { at = NOW - 2 * DAY, by = "Bob Smith", items = { [100] = 50 } }, "junk", { at = "x" } }, Nobody = {} }
+    local ms = { ["Tarn Moon"] = { { at = NOW - 60, by = "Bob Smith", n = 1, items = { [100] = 5 } },
+        { at = NOW - 2 * DAY, by = "Bob Smith", n = 2, items = { [100] = 50 } }, "junk", { at = "x" } }, Nobody = {} }
     local function swap()
         SlashCmdList.ALTSFOREVER("sync Bob Smith")
         syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["Tarn Moon"] = NOW - 2 * DAY } })
@@ -1293,7 +1292,7 @@ test("the list of mail sent goes when their mailbox is opened, and a damaged one
     local ns = wow.load(FILES)
     wow.now = NOW
     wow.login({ v = 2, chars = { Aldric = alt("Aldric", "MAGE", { roleAt = "x",
-        mailSent = { "junk", { at = NOW, by = "Bob", items = { [5] = 1, x = 2 } }, { at = NOW } } }) } })
+        mailSent = { "junk", { at = NOW, by = "Bob", n = 1, items = { [5] = 1, x = 2 } }, { at = NOW } } }) } })
     eq(ns.char.roleAt, nil)
     eq(#ns.char.mailSent, 1); eq(ns.char.mailSent[1].items[5], 1); eq(ns.char.mailSent[1].items.x, nil)
     wow.fire("MAIL_SHOW"); wow.fire("MAIL_INBOX_UPDATE")
@@ -1349,6 +1348,19 @@ test("a bare first name isn't taken for someone synced with before", function()
     eq(wow.popup and wow.popup.text, "Bob", "the player is asked")
     syncPump()
     eq(syncKinds(syncSent(ns, "Bob")), "asking")
+    -- The same while the 10 minute swap's own hello is still unanswered.
+    for _, auto in ipairs({ true, false }) do
+        ns = syncStart()
+        ns.db.syncWith = { ["Bob Smith"] = true }
+        syncFrom(ns, "Bob Smith", { k = "ping" })
+        eq(syncKinds(syncSent(ns, "Bob Smith")), "hello")
+        syncFrom(ns, "Bob", { k = "hello", v = 1, auto = auto, have = {} })
+        syncFrom(ns, "Bob", { k = "want", keys = { "Aldric" } })
+        syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+        syncPump()
+        eq(syncKinds(syncSent(ns, "Bob")), auto and "no" or "asking", "nothing of ours to Bob")
+        eq(syncKinds(syncSent(ns, "Bob Smith")), "hello,want", "Bob Smith's own answer still counts")
+    end
 end)
 
 test("only characters asked for are taken, each once, and none before the other side has answered", function()
@@ -1391,6 +1403,90 @@ test("a character lost on the way ends the swap as failed; one they no longer ha
     eq(swap(2, true), "Sync with Bob Smith stopped: some characters didn't arrive.")
     eq(swap(1, false), "Sync with Bob Smith stopped: some characters didn't arrive.")
     eq(swap(1, true), "Got 1 characters from Bob Smith. Sent 0 characters to Bob Smith.", "forgotten there since")
+end)
+
+test("a record that isn't a character's is still waited for, and the count must match", function()
+    local failed = "Sync with Bob Smith stopped: some characters didn't arrive."
+    local function swap(n, ...)
+        local ns = syncStart()
+        SlashCmdList.ALTSFOREVER("sync Bob Smith")
+        syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["New Alt"] = NOW } })
+        syncFrom(ns, "Bob Smith", { k = "want", keys = {} })
+        for _, c in ipairs({ ... }) do syncFrom(ns, "Bob Smith", { k = "char", key = "New Alt", c = c }) end
+        syncFrom(ns, "Bob Smith", { k = "done", n = n })
+        syncPump()
+        return ns, (select(3, ns.SyncProgress()))
+    end
+    local ns, status = swap(1, {})
+    eq(status, failed, "an empty record"); eq(ns.db.chars["New Alt"], nil)
+    ns, status = swap(1, {}, { class = 5, updated = NOW }, { class = "MAGE" }, alt("New Alt", "MAGE", { updated = NOW }))
+    eq(ns.db.chars["New Alt"].class, "MAGE", "the good copy after it is taken")
+    eq(status, "Got 1 characters from Bob Smith. Sent 0 characters to Bob Smith.")
+    ns, status = swap(3, alt("New Alt", "MAGE", { updated = NOW }))
+    eq(status, failed, "they say they sent more")
+    ns, status = swap("x", alt("New Alt", "MAGE", { updated = NOW }))
+    eq(status, failed)
+    -- One no newer than ours by the time it comes did arrive.
+    ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["Tarn Moon"] = NOW } })
+    syncFrom(ns, "Bob Smith", { k = "want", keys = {} })
+    syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW - 2 * DAY }) })
+    syncFrom(ns, "Bob Smith", { k = "done", n = 1 })
+    syncPump()
+    eq((select(3, ns.SyncProgress())), "Got 0 characters from Bob Smith. Sent 0 characters to Bob Smith.")
+end)
+
+test("two mails sent in the second their mailbox is read aren't counted again by a sync", function()
+    local ns = syncStart()
+    local tarn = ns.db.chars["Tarn Moon"]
+    for _ = 1, 2 do
+        wow.outbox = { { 100, 20 } }
+        SendMail("Tarn Moon", "subject", "")
+        wow.fire("MAIL_SEND_SUCCESS")
+    end
+    eq(tarn.mail[100], 40)
+    eq(#tarn.mailSent, 2); eq(tarn.mailSent[1].at, NOW); eq(tarn.mailSent[2].at, NOW, "when it was really sent")
+    assert(tarn.mailSent[1].n ~= tarn.mailSent[2].n)
+    -- Both reach a copy that hasn't seen them, once.
+    local copy = { mailAt = NOW - 5 }
+    ns.TakeMailSent(copy, tarn.mailSent); ns.TakeMailSent(copy, tarn.mailSent)
+    eq(copy.mail[100], 40)
+    -- Their other account read the mailbox that same second, with both in it.
+    ns.db.syncWith = { ["Bob Smith"] = true }
+    syncOffer(ns, "Bob Smith", { ["Tarn Moon"] = NOW + 5 })
+    syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID",
+        { updated = NOW + 5, mailAt = NOW, mail = { [100] = 40 } }) })
+    eq(tarn.mail[100], 40)
+end)
+
+test("a long list of sent mail is bounded, and replaying it costs little and adds nothing", function()
+    local ns = syncStart()
+    local MAX = ns.MAX_MAIL_SENT
+    local function list(first, last)
+        local out = {}
+        for i = first, last do out[#out + 1] = { at = NOW - 5000 + i, by = "Bob Smith", n = 1, items = { [100] = 1 } } end
+        return out
+    end
+    local c = {}
+    for _ = 1, 3 do ns.TakeMailSent(c, list(1, MAX)) end
+    eq(c.mail[100], MAX); eq(#c.mailSent, MAX)
+    -- More: the oldest go from the list, stay counted, and aren't added again.
+    ns.TakeMailSent(c, list(MAX + 1, MAX + 50))
+    eq(c.mail[100], MAX + 50); eq(#c.mailSent, MAX); eq(c.mailSent[1].at, NOW - 5000 + 51)
+    ns.TakeMailSent(c, list(1, 50))
+    eq(c.mail[100], MAX + 50)
+    -- However long theirs is, only so many are looked at.
+    local long, reads = list(1, 1000), 0
+    for i, e in ipairs(long) do
+        long[i] = setmetatable({}, { __index = function(_, k) reads = reads + 1 return e[k] end })
+    end
+    ns.TakeMailSent(c, long)
+    assert(reads <= MAX * 20, reads .. " reads")
+    -- A long one saved or received as part of a character is cut to the newest.
+    local d = { mailSent = list(1, 1000) }
+    ns.RepairChar(d)
+    eq(#d.mailSent, MAX); eq(d.mailSent[MAX].at, NOW - 4000)
 end)
 
 test("a character asked for again and again is sent once, and only what was offered goes", function()

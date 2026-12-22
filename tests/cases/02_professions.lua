@@ -344,3 +344,30 @@ test("a recipe list only partly readable adds what it can and takes nothing away
     eq(ns.char.recipes.Engineering["ez-thro dynamite"], nil, "unlearned: goes now")
     eq(brakka["shadow goggles"], nil, "really another profession's: goes now")
 end)
+
+test("a profession first read in part tells nobody they can learn what's unread, until it's whole", function()
+    local ns = wow.load(FILES)
+    local text = wow.recipeItem(SQUIRREL, "Schematic: Mechanical Squirrel", "Engineering", 75)
+    wow.profs = { { "Engineering", 107 } }
+    wow.login(nil)
+    local real = C_TradeSkillUI.GetRecipeInfo
+    C_TradeSkillUI.GetRecipeInfo = function(id)
+        local r = real(id)
+        if r and r.name == "Mechanical Squirrel" then return nil end
+        return r
+    end
+    engineeringWindow({ ["Mechanical Squirrel"] = true, ["Rough Dynamite"] = true })
+    eq(ns.char.recipes.Engineering["rough dynamite"], true)
+    local function line()
+        return wow.hover(GameTooltip, SQUIRREL, text)[3][2]
+    end
+    -- Closed before the rest could be read: the same after a login.
+    wow.fire("TRADE_SKILL_CLOSE")
+    assert(line():find("Not scanned", 1, true), line())
+    wow.fire("TRADE_SKILL_SHOW")
+    assert(line():find("Not scanned", 1, true), line())
+    C_TradeSkillUI.GetRecipeInfo = real
+    wow.fire("TRADE_SKILL_LIST_UPDATE")
+    assert(line():find("Known", 1, true), line())
+    eq(ns.char.recipesAt.Engineering, 107)
+end)
