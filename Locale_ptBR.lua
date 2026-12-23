@@ -723,3 +723,9 @@ L["Account"] = "Conta"
 L["Name their account..."] = "Nomear a conta..."
 L["A name for the game account %s is on. Leave it empty to use its most played character's name."] = "Um nome para a conta de jogo em que %s está. Deixe vazio para usar o nome do personagem mais jogado dela."
 L["The game account each character is on, by its most played character until you name it: right-click a character and choose Name their account."] = "A conta de jogo de cada personagem, pelo personagem mais jogado dela até você dar um nome: clique com o botão direito num personagem e escolha Nomear a conta."
+
+-- What's new in 1.21.0
+L["Done levelling: right-click a bank or profession alt in the overview and tick it, and their rested XP no longer shows or counts in the sorting."] = "Evolução concluída: clique com o botão direito em um personagem de banco ou de profissão na visão geral e marque-a; a experiência descansada dele deixa de aparecer e de contar na ordenação."
+L["Which account is each character on? After a sync with another account, the overview has an Account column. Right-click a character to name their account."] = "Em qual conta está cada personagem? Depois de sincronizar com outra conta, a visão geral tem uma coluna Conta. Clique com o botão direito em um personagem para dar nome à conta dele."
+L["Faster mail: far less work at the mailbox, most of all with a full inbox."] = "Correio mais rápido: muito menos trabalho na caixa de correio, principalmente com ela cheia."
+L["Fixes: a sync keeps the newer copy of a character, with roles you chose and mail you sent on the other account, and Take all waits for each item to arrive. Update both accounts."] = "Correções: uma sincronização mantém a cópia mais recente de um personagem, com as funções escolhidas e o correio enviado na outra conta, e pegar tudo espera cada item chegar. Atualize as duas contas."

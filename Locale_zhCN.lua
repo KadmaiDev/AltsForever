@@ -723,3 +723,9 @@ L["Account"] = "账号"
 L["Name their account..."] = "为账号命名..."
 L["A name for the game account %s is on. Leave it empty to use its most played character's name."] = "为%s所在的游戏账号取一个名称。留空则使用该账号中游戏时间最长的角色名。"
 L["The game account each character is on, by its most played character until you name it: right-click a character and choose Name their account."] = "每个角色所在的游戏账号，命名之前以该账号中游戏时间最长的角色表示：右键点击角色并选择“为账号命名”。"
+
+-- What's new in 1.21.0
+L["Done levelling: right-click a bank or profession alt in the overview and tick it, and their rested XP no longer shows or counts in the sorting."] = "不再练级：在总览中右键点击银行或专业小号并勾选，其休息经验便不再显示，也不参与排序。"
+L["Which account is each character on? After a sync with another account, the overview has an Account column. Right-click a character to name their account."] = "哪个角色在哪个账号上？与另一个账号同步后，总览会出现“账号”一栏。右键点击角色即可为其账号命名。"
+L["Faster mail: far less work at the mailbox, most of all with a full inbox."] = "邮件更快：邮箱处的运算大幅减少，收件箱满时尤其明显。"
+L["Fixes: a sync keeps the newer copy of a character, with roles you chose and mail you sent on the other account, and Take all waits for each item to arrive. Update both accounts."] = "修复：同步会保留角色较新的记录，以及在另一账号上选择的职责和寄出的邮件；全部取出会等每件物品到达后再继续。请更新两个账号。"
