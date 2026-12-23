@@ -115,6 +115,7 @@ local lastHave     -- how many were in the bags before the last take (nil: unrea
 local taken = 0    -- taken by this Take all
 local status       -- the window's line under the rows
 local scratch = {}
+local stale = false -- the inbox has changed since the list was filled (ns.InboxWaits)
 
 -- At a mailbox: MAIL_SHOW came and the game's mail window still shows. The window is checked
 -- too: a player could still press Take all after walking away from the mailbox (owner,
@@ -216,8 +217,10 @@ end
 function ns.TakeMailStack(e)
     if not Open() then if win then win:Hide() end return end
     if waiting or job or e.cod then return end
-    -- The list can be half a second behind the inbox (Mail.lua's SCAN_GAP): the stack there now
-    -- must be the one shown, and still free.
+    -- The mails may have moved up since: the row could be another sender's stack by now (peer
+    -- review, 2026-12-23). The list as it is, and the player picks again.
+    if stale then return Refresh() end
+    -- The stack there now must be the one shown, and still free.
     local _, itemID, _, count = GetInboxItem(e.mail, e.slot)
     local cod = Plain((select(6, GetInboxHeaderInfo(e.mail))))
     if Plain(itemID) ~= (win and win.id or itemID) or Plain(count) ~= e.count or (cod and cod > 0) then
@@ -305,6 +308,7 @@ Fill = function()
     if not win then return end
     local id = win.id
     local _, left, shown, total = ns.MailStacks(id, list)
+    stale = false
     local title, missing = ItemTitle(id)
     win.icon:SetTexture(C_Item.GetItemIconByID(id) or "Interface\\Icons\\INV_Misc_QuestionMark")
     win.name:SetText(title)
@@ -595,8 +599,10 @@ function ns.StartMailTake()
         Refresh()
     end)
     function ns.InboxRead()
-        if mailOpen then Refresh() end
+        -- With a take waiting, its answer (above) or the wait's end shows it.
+        if mailOpen and not waiting then Refresh() end
     end
+    function ns.InboxWaits() stale = true end
     -- Bags full, or no room for another of a unique item: the game says so; stop there.
     ns.On("UI_ERROR_MESSAGE", function(_, message)
         if not waiting or issecretvalue(message) then return end

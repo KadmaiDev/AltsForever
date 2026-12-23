@@ -359,6 +359,7 @@ function ns.StartMail()
         local wait = readAt and readAt + SCAN_GAP - GetTime() or 0
         -- An emptied inbox costs nothing to read, and later it can't be told from a closed one.
         if wait <= 0 or not C_Timer or GetInboxNumItems() == 0 then return ReadNow() end
+        if ns.InboxWaits then ns.InboxWaits() end -- the take list is behind until then (MailTake.lua)
         if due then return end
         due, tick = true, tick + 1
         local mine = tick
