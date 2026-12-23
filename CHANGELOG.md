@@ -1,3 +1,14 @@
+## Alts Forever 1.21.0
+
+- **Done levelling:** right-click a character in the overview and tick Done levelling for a bank or profession alt you won't level further. Their Rested and Full in columns then look as they do at the maximum level, so they sort last, and they leave the XP bar's list. Untick it any time; the choice follows a sync to your other account. Thanks to the player who asked.
+- **Which account is each character on?** Once Alts Forever knows characters from two or more of your game accounts (after a sync), the overview has an Account column, which you can sort by. An account goes by its most played character until you name it: right-click one of its characters and choose Name their account. The Lockouts window and the overview's instance count use that name too. Thanks to the player who asked.
+- **Faster mail:** Alts Forever now does far less work at the mailbox, most of all with a full inbox or when opening one mail after another. It stops looking through a mail once it has found everything in it, and groups the inbox's many updates into one reading every half second. Thanks to the player who reported it and found the cause.
+- **Sync between accounts:** sending mail to a character, or choosing their upgrade role, no longer lets an older copy of them replace the newer one on your other account; the mail and the role now go across by themselves. Forgetting the character you sync with stops the sync at once. A character lost on the way is no longer reported as a finished sync, and open bags and search windows show what came in.
+- **Taking items from mail:** Take all waits for each item to really arrive before asking for the next, stops if the mailbox doesn't answer, and never takes mail whose cash on delivery it can't read.
+- **Professions:** opening a profession before the game has loaded every recipe no longer removes recipes already recorded for your characters.
+- **Guild banks:** a tab the game answers late is no longer lost or mistaken for another being empty, and a stack moved and split at once is noticed.
+- **Smaller fixes:** upgrades no longer show an arrow when losing a set bonus outweighs the item, mail rules follow the first item still attached, world buffs are read again if the game held them back after a fight, cooldown reminders no longer pile up timers, mailbox parts are never made inside the open mailbox with a controller, and damaged recipe lists are repaired when the game loads.
+
 ## Alts Forever 1.20.1
 
 - **Might of Stormwind:** the Alliance's world buff, the counterpart to Warchief's Blessing, now shows in the overview's World buffs column and its tooltips, listed after Warchief's Blessing.

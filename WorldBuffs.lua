@@ -38,6 +38,7 @@ ns.WORLD_BUFFS = BUFFS
 
 local PAUSED_OFFLINE = true
 local SETTLE = 1 -- seconds after a buff change before reading: UNIT_AURA comes in bursts
+local RETRIES, RETRY_WAIT = 5, 2 -- goes at buffs the game would not say, and seconds between
 local CELL_ICONS = 4
 
 local byName, namesDone = {}, false
@@ -259,14 +260,26 @@ end
 function ns.StartWorldBuffs()
     local char = ns.char
     local waiting, again, pending, first = false, false, false, true
-    local function Read()
+    local tries, retrying = 0, false
+    local Read
+    -- The game wouldn't say, out of combat (auras can stay secret a moment after a fight):
+    -- asked again a few times, then left until the next change.
+    local function Retry()
+        if retrying or tries >= RETRIES or not (C_UnitAuras and C_Timer and C_Timer.After) then return end
+        retrying, tries = true, tries + 1
+        C_Timer.After(RETRY_WAIT, function()
+            retrying = false
+            Read()
+        end)
+    end
+    function Read()
         if InCombatLockdown and InCombatLockdown() then
             pending = true -- read when the fight ends
             return
         end
         pending = false
         local changed, read = ns.ScanWorldBuffs(char, first)
-        if read then first = false end
+        if read then first, tries = false, 0 else Retry() end
         if changed and ns.RefreshOverview then ns.RefreshOverview() end
     end
     -- Read at once (a player who takes a buff and logs out straight away keeps it: auras
@@ -284,6 +297,7 @@ function ns.StartWorldBuffs()
             again = true
             return
         end
+        tries = 0
         Read()
         if C_Timer and C_Timer.After then
             waiting = true

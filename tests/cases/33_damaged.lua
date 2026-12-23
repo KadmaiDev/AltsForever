@@ -109,3 +109,26 @@ test("one damaged XP value: level kept, XP unknown, nothing breaks", function()
     end)
     assert(ok, err)
 end)
+
+-- Peer review, 2026-12-22.
+test("damaged entries inside a recipe list go, at load and from a sync, and the book still opens", function()
+    local function bad()
+        return { recipes = { Tailoring = { ["bolt of linen cloth"] = true, ["silk bag"] = 2, [7] = true, junk = "x", no = false } },
+            crafts = { Tailoring = { [2996] = "bolt of linen cloth", [4245] = true, x = "silk bag", [5] = 5 } }, updated = NOW }
+    end
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login({ v = 2, syncWith = { ["Bob Smith"] = true }, chars = { ["Tarn Moon"] = alt("Tarn Moon", "DRUID", bad()) } })
+    syncOffer(ns, "Bob Smith", { ["New Alt"] = NOW })
+    syncFrom(ns, "Bob Smith", { k = "char", key = "New Alt", c = alt("New Alt", "MAGE", bad()) })
+    for _, key in ipairs({ "Tarn Moon", "New Alt" }) do
+        local c = ns.db.chars[key]
+        local n = 0
+        for _ in pairs(c.recipes.Tailoring) do n = n + 1 end
+        eq(n, 2, key); eq(c.recipes.Tailoring["silk bag"], 2)
+        eq(c.crafts.Tailoring[4245], true, "true from before 0.3.0 kept")
+        eq(c.crafts.Tailoring.x, nil); eq(c.crafts.Tailoring[5], nil)
+        eq(#ns.RecipeBook(c, "Tailoring")[1].recipes, 2)
+        eq(#ns.RecipeBook(c, "Tailoring", "bolt")[1].recipes, 1)
+    end
+end)

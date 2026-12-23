@@ -764,12 +764,15 @@ function M.load(files)
     -- A mail is its attachments by slot, plus optional money, days (left), returned,
     -- canReply (false for auction house / NPC mail), sender and cod (cash on delivery).
     GetInboxHeaderInfo = function(i)
+        if M.blankInbox or M.blankMail == i then return end -- the count still there, the mails (or one) gone
         local mail, n = M.inbox[i], 0
         for k in pairs(mail) do if type(k) == "number" then n = n + 1 end end
         return nil, nil, mail.sender or "Sender", "Subject", mail.money or 0, mail.cod or 0, mail.days or 30, n,
             nil, mail.returned, nil, mail.canReply ~= false
     end
+    M.inboxReads = 0 -- GetInboxItem calls
     GetInboxItem = function(i, a)
+        M.inboxReads = M.inboxReads + 1
         local item = M.inbox[i] and M.inbox[i][a]
         if item then return "Item", item[1], nil, item[2] end
     end

@@ -284,6 +284,7 @@ test("inbox scan sums attachments across mails while the mailbox is open", funct
     eq(ns.char.mail[100], 7)
     eq(ns.char.mail[200], 1)
     wow.inbox = { { { 200, 1 } } }
+    wow.gameTime = wow.gameTime + 1
     wow.fire("MAIL_INBOX_UPDATE")
     eq(ns.char.mail[100], nil, "taken out of the mail")
     wow.fire("MAIL_CLOSED")

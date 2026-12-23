@@ -637,3 +637,43 @@ test("guild bank: while the world is still unknown, no record is made or left; r
     eq(n, 1)
     wow.player.faction = nil
 end)
+
+-- Peer review, 2026-12-22.
+test("guild bank: an answer after the wait is still read, and isn't put down to the next tab", function()
+    gbStart()
+    gbVisit()
+    local rec = gbRecord()
+    wow.guild.tabs[1].slots[50] = { 4306, 6 }
+    wow.guild.tabs[3].slots = { [2] = { 2589, 5 } }
+    gbOpen()
+    eq(wow.guildQueries[1], 1)
+    gbRun(3.1)
+    eq(wow.guildQueries[2], 3, "tab 1 given up on, tab 3 asked")
+    wow.answerGuildTab(1)
+    gbRun(0.3)
+    eq(rec.tabs[1].items[4306], 10, "the late answer read")
+    eq(#wow.guildQueries, 2, "tab 3 isn't taken as having answered empty")
+    wow.answerGuildTab(3)
+    gbRun(0.5)
+    eq(rec.tabs[3].items[2589], 5)
+    -- Never answered, then opened by the player later in the visit.
+    wow.guild.tabs[1].slots[51] = { 4306, 1 }
+    gbVisit(false)
+    gbRun(20)
+    eq(rec.tabs[1].items[4306], 10)
+    wow.answerGuildTab(1)
+    gbRun(0.5)
+    eq(rec.tabs[1].items[4306], 11)
+end)
+
+test("guild bank: a stack moved a slot on and made smaller at once is noticed", function()
+    gbStart()
+    wow.guild.tabs[3].slots = { [1] = { 2589, 10 } }
+    gbVisit()
+    local rec = gbRecord()
+    eq(rec.tabs[3].items[2589], 10)
+    wow.guild.tabs[3].slots = { [2] = { 2589, 3 } }
+    wow.fire("GUILDBANKBAGSLOTS_CHANGED")
+    gbRun(0.5)
+    eq(rec.tabs[3].items[2589], 3)
+end)

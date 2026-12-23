@@ -86,10 +86,25 @@ end
 
 -- Returns rested XP now, the cap, and seconds until full, or nil at max level.
 -- For characters that are logged out it adds what they've gained since.
+-- A character the player is done levelling, short of the maximum (bank alts, a profession alt
+-- parked at 35; a player's request, 2026-12-23): their rested XP is left out as at the
+-- maximum level, which also sorts them last, and so is their row on the XP bar.
+-- c.doneLevelling = true|nil; c.doneLevellingAt = when the player last chose, so a sync keeps
+-- the later choice (Sync.lua), as c.notLevellingAt does for a profession.
+function ns.DoneLevelling(c) return c.doneLevelling == true end
+
+function ns.SetDoneLevelling(key, on)
+    local c = ns.db.chars[key]
+    if not c or ns.DoneLevelling(c) == (on and true or false) then return end
+    c.doneLevelling = on and true or nil
+    c.doneLevellingAt = time()
+    if ns.RefreshOverview then ns.RefreshOverview() end
+end
+
 function ns.RestedNow(c, now)
     local xpMax = c.xpMax
     if not xpMax or xpMax == 0 or not c.rested then return nil end
-    if c.level and c.level >= ns.MaxLevel() then return nil end
+    if c.level and c.level >= ns.MaxLevel() or ns.DoneLevelling(c) then return nil end
     local bonus = 1 + WELL_RESTED_STEP * ns.WellRestedRank(c)
     local cap = xpMax * RESTED_CAP * bonus
     local rate = xpMax * RESTED_PER_SECOND * bonus * (c.resting and 1 or AWAY_RATE)

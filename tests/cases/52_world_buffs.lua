@@ -243,3 +243,28 @@ test("world buffs: Might of Stormwind (Forever's own ID) is read, listed after W
     rows = ns.WorldBuffRows(ns.charKey, c, NOW)
     eq(rows[1][1], WCB, "Warchief's Blessing first"); eq(rows[2][1], MOS)
 end)
+
+-- Peer review, 2026-12-22: auras can stay secret a moment after the fight, with nothing after.
+test("world buffs: a reading the game refuses out of combat is tried again, a few times", function()
+    local ns, c = buffStart()
+    wow.inCombat = true
+    wow.auras = { { RALLY, "Rallying Cry of the Dragonslayer", wow.gameTime + HOUR, 1 } }
+    wow.fire("UNIT_AURA", "player")
+    runTimers()
+    wow.timers = {}
+    wow.inCombat = nil
+    wow.aurasFail = true
+    wow.fire("PLAYER_REGEN_ENABLED")
+    eq(c.wbuffs, nil)
+    eq(#wow.timers, 2, "the burst's own second look, and one more try")
+    wow.aurasFail = nil
+    runTimers()
+    eq(c.wbuffs[RALLY], NOW + HOUR)
+    -- Never readable: left alone after five, until something changes again.
+    wow.timers = {}
+    wow.aurasFail = true
+    wow.fire("PLAYER_ENTERING_WORLD")
+    for _ = 1, 20 do runTimers() end
+    eq(#wow.timers, 0)
+    wow.aurasFail = nil
+end)

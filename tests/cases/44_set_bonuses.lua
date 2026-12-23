@@ -365,3 +365,13 @@ test("set bonus: an item worse on its stats that brings a bonus says so, without
     -- Worse and bringing nothing: still no row.
     eq(upHover(7012, items.plain), "")
 end)
+
+-- Peer review, 2026-12-22: with nothing worn scoring, a set bonus lost still showed as NEW.
+test("set bonus: with gear that scores nothing, only a real gain is an upgrade", function()
+    local ns, items = sbStart({ [5] = "chest", [7] = "legs", [10] = "gauntlets" })
+    ns.SetWeight("tank", "sta", 0)
+    -- +2 Defense (3 points) for the loss of Defense +5 (7.5).
+    eq(upHover(7010, items.warder), "[WARRIOR]Vesp Ash = Hands · set bonus worth more")
+    -- No points either way.
+    eq(upHover(7012, items.plain):find("^^^", 1, true), nil)
+end)

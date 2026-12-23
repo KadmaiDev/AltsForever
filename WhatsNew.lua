@@ -14,6 +14,12 @@ local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
 -- Newest first. Each release adds its highlights here: three to five short lines, each
 -- translated like any other text. Older entries can go once a few newer ones are listed.
 ns.WHATS_NEW = {
+    { "1.21.0", {
+        L["Done levelling: right-click a bank or profession alt in the overview and tick it, and their rested XP no longer shows or counts in the sorting."],
+        L["Which account is each character on? After a sync with another account, the overview has an Account column. Right-click a character to name their account."],
+        L["Faster mail: far less work at the mailbox, most of all with a full inbox."],
+        L["Fixes: a sync keeps the newer copy of a character, with roles you chose and mail you sent on the other account, and Take all waits for each item to arrive. Update both accounts."],
+    } },
     { "1.20.1", {
         L["World buffs: Might of Stormwind, the Alliance's counterpart to Warchief's Blessing, now shows in the World buffs column."],
     } },

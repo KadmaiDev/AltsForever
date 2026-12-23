@@ -192,6 +192,7 @@ local queue, loaded, retried, sigs, seen = {}, {}, {}, {}, {}
 -- not, so a tab already seen emptied (waiting to be confirmed) explains no later burst
 local waiting                -- the tab asked for and not yet answered
 local settling, pacing = false, false
+local late = {}              -- tabs whose question went unanswered: a reading of something still counts
 local expired                -- the question whose wait ran out while a burst was settling
 local moneySeen = false      -- the bank's gold came this visit (a 0 then is real)
 local scratch = {}
@@ -211,11 +212,26 @@ local function Look(t)
                 count = Num(count) or 1
                 scratch[id] = (scratch[id] or 0) + count
                 any = true
-                sig = (sig * 31 + slot * 7 + id * 1000 + count) % 2147483647
+                -- Each in turn, with a multiplier bigger than any of them, so one can't make
+                -- up for another (a stack moved a slot along and smaller read the same).
+                sig = (sig * 1000003 + slot) % 2147483647
+                sig = (sig * 1000003 + id) % 2147483647
+                sig = (sig * 1000003 + count) % 2147483647
             end
         end
     end
     return any, sig
+end
+
+-- Whether what Look just read is what's kept, item by item.
+local function Same(items)
+    for id, n in pairs(scratch) do
+        if items[id] ~= n then return false end
+    end
+    for id in pairs(items) do
+        if scratch[id] == nil then return false end
+    end
+    return true
 end
 
 -- Keeps what Look just read as the tab's contents.
@@ -225,7 +241,7 @@ local function Store(t, sig)
     for id, n in pairs(scratch) do tab.items[id] = n end
     tab.at = time()
     rec.at, rec.by = tab.at, ns.charKey
-    loaded[t], sigs[t], seen[t] = true, sig, sig
+    loaded[t], sigs[t], seen[t], late[t] = true, sig, sig, nil
 end
 
 local function AskAgain(t)
@@ -266,6 +282,7 @@ function Next()
             return
         end
         waiting, retried[t] = nil, nil
+        if not loaded[t] then late[t] = true end
         Next()
     end)
 end
@@ -324,6 +341,7 @@ local function Stop()
     wipe(retried)
     wipe(sigs)
     wipe(seen)
+    wipe(late)
 end
 ns.GuildBankStop = Stop
 
@@ -356,7 +374,7 @@ local function Settled()
             local now = sig ~= seen[tab]
             seen[tab] = sig
             if now then explained = true end
-            if sig ~= sigs[tab] then
+            if sig ~= sigs[tab] or not Same(rec.tabs[tab].items) then
                 -- Emptied: confirmed only by its own question's answer (below).
                 if any or not next(rec.tabs[tab].items) then
                     Store(tab, sig)
@@ -365,6 +383,16 @@ local function Settled()
                     retried[tab] = true
                     AskAgain(tab)
                 end
+            end
+        end
+    end
+    -- A tab given up on whose slots came after all (a slow answer, or the player opened it).
+    for tab in pairs(late) do
+        if tab ~= t and rec.tabs[tab] then
+            local any, sig = Look(tab)
+            if any then
+                Store(tab, sig)
+                explained, changed = true, true
             end
         end
     end
@@ -388,6 +416,7 @@ local function Settled()
     -- Its wait ran out during the burst, which wasn't its answer: given up, as kept.
     if waiting and expired == query then
         retried[waiting] = nil
+        if not loaded[waiting] then late[waiting] = true end
         waiting = nil
     end
     expired = nil

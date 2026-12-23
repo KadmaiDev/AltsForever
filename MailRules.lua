@@ -28,7 +28,7 @@ if ns.disabled then return end -- another copy of Alts Forever is running (Core.
 local L = ns.L
 
 local pairs, ipairs, next, wipe, type, tonumber, min, max = pairs, ipairs, next, wipe, type, tonumber, math.min, math.max
-local tremove, sort = table.remove, table.sort
+local sort = table.sort
 local issecretvalue = issecretvalue or function() return false end
 local GetSendMailItem = GetSendMailItem
 
@@ -284,8 +284,11 @@ end
 ---------------------------------------------------------------------------
 -- At the mailbox
 ---------------------------------------------------------------------------
-local order, inOrder = {}, {} -- attached item IDs, in the order they were first attached
-local nowList, nowSet, names = {}, {}, {} -- scratch; names[itemID] = name from the attachment
+local order = {} -- attached item IDs, in the order of the first stack of each still attached
+-- What each attachment slot holds and when it was filled (a running number): two stacks of an
+-- item count one by one, so taking the first off leaves its place to what came next.
+local slotItem, slotSeq, seq, slotList = {}, {}, 0, {}
+local nowSet, names = {}, {} -- scratch; names[itemID] = name from the attachment
 local filled -- the name our rules put in the To box (nil once it says something else)
 local manual -- the player changed what we filled in; cleared when the attachments empty
 local note, pack, busy
@@ -302,32 +305,33 @@ local function ToText()
 end
 
 -- Reads the attachments into `order`; returns how many slots are used.
+local function BySeq(a, b) return slotSeq[a] < slotSeq[b] end
+
 local function ReadAttachments()
-    wipe(nowList)
+    wipe(slotList)
     wipe(nowSet)
+    wipe(order)
     local used = 0
     for i = 1, MAX_SEND do
         local name, id = GetSendMailItem(i)
         if not issecretvalue(id) and id then
             used = used + 1
-            if not nowSet[id] then
-                nowSet[id] = true
-                nowList[#nowList + 1] = id
+            if slotItem[i] ~= id then
+                seq = seq + 1
+                slotItem[i], slotSeq[i] = id, seq
             end
+            slotList[used] = i
             if not issecretvalue(name) and name then names[id] = name end
+        else
+            slotItem[i] = nil
         end
     end
-    for i = #order, 1, -1 do
-        local id = order[i]
+    sort(slotList, BySeq)
+    for _, i in ipairs(slotList) do
+        local id = slotItem[i]
         if not nowSet[id] then
-            tremove(order, i)
-            inOrder[id] = nil
-        end
-    end
-    for _, id in ipairs(nowList) do
-        if not inOrder[id] then
+            nowSet[id] = true
             order[#order + 1] = id
-            inOrder[id] = true
         end
     end
     return used
@@ -692,6 +696,7 @@ end
 
 local function CreateMailParts()
     if note or not (SendMailFrame and SendMailNameEditBox) then return end
+    if ns.InsideOpenMail() then return end -- made once the mailbox has closed (Mail.lua)
     local bar = SendMailHorizontalBarLeft2 -- the line above the attachments (Blizzard_MailFrame)
     note = CreateFrame("Button", nil, SendMailFrame)
     note:SetSize(200, 16)
@@ -1042,7 +1047,7 @@ ns.PrebuildMailParts = function() CreateMailParts() end -- Mail.lua's ns.Prebuil
 function ns.StartMailRules()
     ns.On("MAIL_SHOW", function()
         wipe(order)
-        wipe(inOrder)
+        wipe(slotItem)
         filled, manual, auto, restore, replying = nil, nil, nil, nil, nil
         CreateMailParts()
         RaiseMailParts()

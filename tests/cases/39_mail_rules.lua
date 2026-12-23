@@ -701,3 +701,18 @@ test("mail rules: right-click Pack lists everyone it could pack for, and a pick 
     eq(wow.menu.items[2].text, "[DRUID]Tarn Moon|cffc0c0c0 · 1 stack|r")
     eq(#wow.menu.items, 2)
 end)
+
+-- Peer review, 2026-12-22.
+test("mail rules: with two stacks of an item, taking the first off lets the next attached decide", function()
+    atMailbox({ ["i:2589"] = { ["Tarn Moon"] = LINEN }, ["i:2770"] = { ["Brak Stone"] = COPPER } })
+    attach(1, LINEN); attach(2, COPPER); attach(3, LINEN)
+    eq(SendMailNameEditBox:GetText(), "Tarn Moon")
+    attach(1, nil)
+    eq(mailNS.MailFirstItem(), COPPER)
+    eq(SendMailNameEditBox:GetText(), "Brak Stone")
+    -- Another item in the emptied slot comes last.
+    attach(1, SILK)
+    eq(mailNS.MailFirstItem(), COPPER)
+    attach(2, nil)
+    eq(mailNS.MailFirstItem(), LINEN)
+end)

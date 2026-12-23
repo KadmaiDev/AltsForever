@@ -84,7 +84,7 @@ test("A on an overview row opens that character's menu: Gear, Bags, Bank, Profes
     row:OnSmartNavClick()
     local texts = {}
     for _, item in ipairs(wow.menu.items) do texts[#texts + 1] = item.text end
-    eq(table.concat(texts, " | "), "[DRUID]Tarn Moon | Character | Reputation | Skills | Currency | Talents | Bags | Bank | Mail | Professions | Upgrade role | Upgrade weights... | Pin to top | Hide Tarn Moon | Forget Tarn Moon...")
+    eq(table.concat(texts, " | "), "[DRUID]Tarn Moon | Character | Reputation | Skills | Currency | Talents | Bags | Bank | Mail | Professions | Done levelling | Upgrade role | Upgrade weights... | Pin to top | Hide Tarn Moon | Forget Tarn Moon...")
     wow.menuItem("Character").fn()
     eq(AltsForeverCharacterFrame:IsShown(), true)
 end)
@@ -404,4 +404,24 @@ test("the Options page's window size: - and + buttons step it 5% (a D-pad can't 
     page.smaller.scripts.OnClick(page.smaller)
     eq(AltsForeverDB.scale, 0.95)
     eq(page.scaleText.text, "95%")
+end)
+
+-- Peer review, 2026-12-22.
+test("with the Gamepad UI on, mailbox parts not made at login are never made inside the open mailbox", function()
+    local ns = wow.load(FILES)
+    wow.gamepadUI, wow.inCombat = true, true
+    SendMailFrame:Hide()
+    wow.login(nil)
+    wow.timers = {}
+    -- The mailbox opened before the fight's end could make them.
+    wow.inCombat = nil
+    MailFrame:Show(); SendMailFrame:Show()
+    wow.fire("MAIL_SHOW"); wow.fire("MAIL_SEND_INFO_UPDATE")
+    eq(altsButton(), nil); eq(mailNote(), nil); eq(packButton(), nil)
+    ns.PrebuildMail()
+    eq(altsButton(), nil, "nor by the prebuild while it's open")
+    MailFrame:Hide(); SendMailFrame:Hide()
+    wow.fire("MAIL_CLOSED")
+    runTimers()
+    assert(altsButton() and mailNote() and packButton(), "made once it has closed")
 end)

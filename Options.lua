@@ -255,6 +255,7 @@ function ns.ForgetCharacter(key)
     ns.db.forgotten = ns.db.forgotten or {}
     ns.db.forgotten[key] = time()
     if ns.db.syncWith then ns.db.syncWith[key] = nil end
+    if ns.SyncForget then ns.SyncForget(key) end -- a swap running with them, and the next
     if ns.db.pinned then ns.SetPinned(key, false) end
     if ns.db.hiddenChars then
         ns.db.hiddenChars[key] = nil
@@ -961,6 +962,38 @@ function ns.ShowOptionsMenu(owner, fromOverview)
 end
 
 -- A character row's right-click menu in the overview.
+-- Naming a character's game account (Lockouts.lua AccountName). Added on first use, as above.
+local function PopupBox(dialog)
+    return dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox or dialog.EditBox
+end
+
+local function AccountDialog()
+    if StaticPopupDialogs.ALTSFOREVER_ACCOUNT then return end
+    StaticPopupDialogs.ALTSFOREVER_ACCOUNT = {
+        text = L["A name for the game account %s is on. Leave it empty to use its most played character's name."],
+        button1 = ACCEPT or "Accept",
+        button2 = CANCEL or "Cancel",
+        hasEditBox = true,
+        maxLetters = 24,
+        OnShow = function(self, id)
+            local box = PopupBox(self)
+            box:SetText(ns.AccountName(id, true) or "")
+            box:HighlightText()
+            box:SetFocus()
+        end,
+        OnAccept = function(self, id) ns.SetAccountName(id, PopupBox(self):GetText()) end,
+        EditBoxOnEnterPressed = function(box, id)
+            ns.SetAccountName(id, box:GetText())
+            box:GetParent():Hide()
+        end,
+        EditBoxOnEscapePressed = function(box) box:GetParent():Hide() end,
+        timeout = 0,
+        whileDead = true,
+        hideOnEscape = true,
+        preferredIndex = 3,
+    }
+end
+
 function ns.ShowCharacterMenu(owner, key)
     local c = ns.db.chars[key]
     if not (c and MenuUtil and MenuUtil.CreateContextMenu) then return end
@@ -989,6 +1022,11 @@ function ns.ShowCharacterMenu(owner, key)
                 levelling:CreateCheckbox(name, function() return not ns.NotLevelling(c, name) end,
                     function() ns.SetLevelling(key, name, ns.NotLevelling(c, name)) end)
             end
+        end
+        -- Done levelling short of the maximum: no rested XP (Character.lua).
+        if (c.level or 0) < ns.MaxLevel() then
+            root:CreateCheckbox(L["Done levelling"], function() return ns.DoneLevelling(c) end,
+                function() ns.SetDoneLevelling(key, not ns.DoneLevelling(c)) end)
         end
         -- The stats their upgrades are judged by: from talents, or the player's choice.
         local choices = ns.RoleChoices(c)
@@ -1021,6 +1059,12 @@ function ns.ShowCharacterMenu(owner, key)
             root:CreateButton(L["Show %s again"]:format(c.name or key), function() ns.SetCharHidden(key, false) end)
         else
             root:CreateButton(L["Hide %s"]:format(c.name or key), function() ns.SetCharHidden(key, true) end)
+        end
+        if c.account and ns.ManyAccounts() then
+            root:CreateButton(L["Name their account..."], function()
+                AccountDialog()
+                StaticPopup_Show("ALTSFOREVER_ACCOUNT", c.name or key, nil, c.account)
+            end)
         end
         local forget = root:CreateButton(L["Forget %s..."]:format(c.name or key), function()
             ForgetDialog()

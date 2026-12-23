@@ -96,12 +96,19 @@ test("what's new: in the options menu, and damaged values are dropped at load", 
     eq(AltsForeverWhatsNewFrame:IsShown(), true)
 end)
 
-test("what's new: 1.20.1's notes, told to a player coming from 1.20.0, listed first", function()
+test("what's new: 1.21.0's notes, told to a player coming from 1.20.1, listed first", function()
+    local ns = wnLogin({ v = 2, chars = { ["Brak Stone"] = alt("Brak Stone", "WARRIOR", {}) }, versionSeen = "1.20.1" }, "1.21.0")
+    assert(wnSaid():find("Updated to 1.21.0.", 1, true), wnSaid())
+    eq(ns.WHATS_NEW[1][1], "1.21.0")
+    eq(#ns.WHATS_NEW[1][2], 4)
+end)
+
+test("what's new: 1.20.1's notes, told to a player coming from 1.20.0, before older ones", function()
     local ns = wnLogin({ v = 2, chars = { ["Brak Stone"] = alt("Brak Stone", "WARRIOR", {}) }, versionSeen = "1.20.0" }, "1.20.1")
     assert(wnSaid():find("Updated to 1.20.1.", 1, true), wnSaid())
     ns.ShowWhatsNew()
     local text = AltsForeverWhatsNewFrame.body.text
-    assert(text:find("Version 1.20.1", 1, true) == 11, text) -- after the colour code: first
+    assert(text:find("Version 1.20.1", 1, true), text) -- after the colour code: first
     assert(text:find("Might of Stormwind", 1, true), text)
     assert(text:find("Guild banks:", 1, true), text)
     assert(text:find("Version 1.20.0", 1, true) > text:find("Version 1.20.1", 1, true), "older notes follow")

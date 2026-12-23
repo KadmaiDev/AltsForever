@@ -247,6 +247,8 @@ local function FoldFirstNames(chars)
     end
 end
 
+ns.MAX_MAIL_SENT = 200 -- entries kept in a character's mailSent (Mail.lua)
+
 -- Repairs a damaged save in place (hand-edited, or from an older or another copy): a value of
 -- the wrong type is dropped, which reads as "not known yet" and is recorded again in play,
 -- and everything valid is kept (never reset saved data: owner, 2026-09-25). Once, at load;
@@ -262,8 +264,10 @@ local CHAR_FIELDS = {
     layout = "table", profs = "table", profMax = "table", recipes = "table", crafts = "table",
     reps = "table", duraSlots = "table", saves = "table", saveKills = "table",
     account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table", wbuffs = "table",
-    skills = "table", notLevelling = "table", notLevellingAt = "number", currencies = "table",
+    skills = "table", notLevelling = "table", notLevellingAt = "number",
+    doneLevelling = "boolean", doneLevellingAt = "number", currencies = "table",
     spec1 = "number", spec2 = "number", specGroup = "number", talents = "table", respecs = "table",
+    roleAt = "number", mailSent = "table",
 }
 local DB_FIELDS = {
     icons = "table", goldDays = "table", goldDaysBy = "table", factions = "table",
@@ -282,6 +286,7 @@ local DB_FIELDS = {
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
     currencyGroups = "table", currencyHeadings = "table", hiddenChars = "table", hideHintSeen = "boolean", openAtLogin = "boolean", specArt = "table", talentTrees = "table",
     guildBanks = "table", guildBankOff = "boolean",
+    accountNames = "table",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -373,8 +378,38 @@ local function RepairChar(c)
     if c.respecs then KeepOnly(c.respecs, "string", "string") end
     if c.profs then KeepOnly(c.profs, "string", "number") end
     if c.profMax then KeepOnly(c.profMax, "string", "number") end
-    if c.recipes then KeepOnly(c.recipes, "string", "table") end
-    if c.crafts then KeepOnly(c.crafts, "string", "table") end
+    if c.recipes then
+        KeepOnly(c.recipes, "string", "table")
+        for _, known in pairs(c.recipes) do -- a colour, or true (known) in older saves
+            for name, v in pairs(known) do
+                if type(name) ~= "string" or (v ~= true and type(v) ~= "number") then known[name] = nil end
+            end
+        end
+    end
+    if c.crafts then
+        KeepOnly(c.crafts, "string", "table")
+        for _, made in pairs(c.crafts) do -- a recipe's name, or true in saves before 0.3.0
+            for id, v in pairs(made) do
+                if type(id) ~= "number" or (v ~= true and type(v) ~= "string") then made[id] = nil end
+            end
+        end
+    end
+    if c.mailSent then
+        local kept = {}
+        for _, e in pairs(c.mailSent) do
+            if type(e) == "table" and type(e.at) == "number" and type(e.by) == "string"
+                and type(e.n) == "number" and type(e.items) == "table" then
+                KeepOnly(e.items, "number", "number")
+                kept[#kept + 1] = e
+            end
+        end
+        table.sort(kept, function(a, b) return a.at < b.at end)
+        -- The newest of them, copied once: taking the first out of a long list again and
+        -- again moves all the rest each time (peer review, 2026-12-23).
+        local newest = {}
+        for i = math.max(#kept - ns.MAX_MAIL_SENT, 0) + 1, #kept do newest[#newest + 1] = kept[i] end
+        c.mailSent = newest[1] and newest or nil
+    end
     if c.recipesAt then KeepOnly(c.recipesAt, "string", "number") end
     if c.skills then KeepOnly(c.skills, "number", "number") end
     if c.notLevelling then
@@ -434,6 +469,10 @@ end
 local function Repair(saved)
     for field, kind in pairs(DB_FIELDS) do
         if saved[field] ~= nil and type(saved[field]) ~= kind then saved[field] = nil end
+    end
+    if saved.accountNames then
+        KeepOnly(saved.accountNames, "string", "string")
+        if next(saved.accountNames) == nil then saved.accountNames = nil end
     end
     if saved.icons then
         for place, icon in pairs(saved.icons) do
@@ -1264,7 +1303,7 @@ function commands.columns(arg)
     end
     local id, title = ns.ColumnId(word)
     if not id then
-        return Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, zone, played or lastseen hides or shows that column."])
+        return Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, zone, played or lastseen hides or shows that column."])
     end
     local on = not ns.ColumnShown(id)
     ns.SetColumnShown(id, on)
@@ -1481,7 +1520,7 @@ function commands.help()
     Print(L["/af scale 150 makes Alts Forever's windows one and a half times their size (any size from 50 to 300), on top of the game's UI scale."])
     Print(L["/af pin and a character's name pins them to the top of the overview, or unpins them."])
     Print(L["/af hide and a character's name hides them; /af unhide and the name shows them again."])
-    Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, zone, played or lastseen hides or shows that column."])
+    Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, zone, played or lastseen hides or shows that column."])
     Print(L["/af atlogin opens the overview by itself when you start playing, or stops it."])
     Print(L["/af largetext uses the game's normal text size in Alts Forever's windows instead of the small one, or goes back."])
     Print(L["/af resetwindows puts Alts Forever's windows back where they open by default."])

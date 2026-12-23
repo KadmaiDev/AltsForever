@@ -314,7 +314,7 @@ local function RankTooltip(bar)
     local now = c.profs and c.profs[bar.prof]
     GameTooltip:SetOwner(bar, "ANCHOR_BOTTOM")
     GameTooltip:AddLine(bar.text:GetText() or "")
-    if at and now and at ~= now then
+    if at and at > 0 and now and at ~= now then -- 0: only read in part so far
         GameTooltip:AddLine(L["Recipe colours are from when %s last opened it, at skill %d."]:format(c.name or shownKey, at), 1, 1, 1, true)
     end
     GameTooltip:Show()

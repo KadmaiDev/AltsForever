@@ -15,7 +15,18 @@ local MAX_RECEIVE = ATTACHMENTS_MAX_RECEIVE or 16
 local MAX_SEND = ATTACHMENTS_MAX_SEND or 12
 local DAY = 86400
 local SENT_MAIL_DAYS = 30
+local min, max = math.min, math.max
+local sentCount = 0 -- mails sent to your characters this session
 local WARN_WITHIN = 3 * DAY
+local SCAN_GAP = 0.5 -- seconds between two readings of the inbox while its updates keep coming
+
+-- How many attachments a mail's header says it has. A reader stops once it has met that many:
+-- asking about all 16 slots of every mail made some 1,700 calls per update with a full inbox
+-- (a player's report of slow mail, 2026-12-23). They can sit in any slots (taking one leaves a
+-- gap), and one the game says nothing about yet isn't counted, so the reading goes on past it.
+function ns.AttachmentCount(attached)
+    return type(attached) == "number" and attached or MAX_RECEIVE
+end
 
 -- Fills `out` with itemID -> count, and returns when the soonest mail carrying items
 -- or gold expires, and whether that mail will then be deleted rather than returned
@@ -26,10 +37,15 @@ function ns.ScanInbox(out)
     for i = 1, GetInboxNumItems() do
         local _, _, _, _, money, _, daysLeft, attached, _, wasReturned, _, canReply = GetInboxHeaderInfo(i)
         if attached and attached ~= 0 then
+            local left = ns.AttachmentCount(attached)
             for a = 1, MAX_RECEIVE do
                 local _, id, _, count = GetInboxItem(i, a)
                 if id and not issecretvalue(count) and count then
                     out[id] = (out[id] or 0) + count
+                end
+                if id then
+                    left = left - 1
+                    if left <= 0 then break end
                 end
             end
         end
@@ -273,10 +289,19 @@ local function PlaceAltsButton()
     altsButton:SetPoint("LEFT", anchor, "RIGHT", altsButton.elvArrow and 3 or 0, y)
 end
 
+-- Whether making a frame now would put it inside the open mailbox with the Gamepad UI on: the
+-- cause of the error in ns.PrebuildMail's note. A login in combat, say, can leave our parts
+-- unmade until the mailbox opens; they're then made as it closes.
+function ns.InsideOpenMail()
+    return ns.GamepadUI() and ((MailFrame and MailFrame:IsVisible())
+        or (SendMailFrame and SendMailFrame:IsVisible())) and true or false
+end
+
 -- `early`: made before the mailbox opens (Gamepad UI, ns.PrebuildMail), so even with "Send
 -- mail to alts" off; it's hidden then, and SetSendToAlt shows it.
 local function CreateAltsButton(early)
     if altsButton or not (early or ns.SendToAltOn()) or not (SendMailFrame and SendMailNameEditBox) then return end
+    if ns.InsideOpenMail() then return end
     -- A small dropdown arrow just right of the To box. It fits the gap before "Postage"
     -- (a 52 px button there covered it).
     local b = CreateFrame("Button", nil, SendMailFrame)
@@ -312,28 +337,135 @@ function ns.PrebuildMail()
     if ns.PrebuildMailGlows then ns.PrebuildMailGlows() end
 end
 
+-- Mail sent to an offline character of yours since their mailbox was last open:
+-- c.mailSent = { { at = when, by = sender, n = which, items = { [itemID] = n } }, ... }, oldest
+-- first (owner approved the stored data, 2026-12-22). `at` is the time it was really sent, so
+-- it can be told from what their mailbox had when it was last read; `n` tells two sent in the
+-- same second apart. At most ns.MAX_MAIL_SENT are kept (Core.lua): once full, anything as old
+-- as the oldest kept may be one already counted and let go, so it's never added. It's counted in c.mail too; the list is what a sync goes by, so
+-- mail sent from this account is added to the other account's newer copy of them, once.
+local function MailID(e) return e.by .. "\n" .. e.at .. "\n" .. e.n end
+local function ByTime(a, b) return a.at < b.at end
+
+local function TakeMailSent(c, list, sentNow)
+    if type(list) ~= "table" then return false end
+    local MAX = ns.MAX_MAIL_SENT
+    local changed, oldest = false, time() - SENT_MAIL_DAYS * DAY
+    local kept = c.mailSent or {}
+    local had, floor = {}, nil
+    for _, e in ipairs(kept) do had[MailID(e)] = true end
+    if #kept >= MAX and not sentNow then floor = kept[1].at end
+    for i = 1, min(#list, MAX) do
+        local e = list[i]
+        local good = type(e) == "table" and type(e.at) == "number" and type(e.by) == "string"
+            and type(e.n) == "number" and type(e.items) == "table"
+        -- Their mailbox opened since: what's in c.mail already says what became of it.
+        if good and not sentNow and (e.at <= (c.mailAt or 0) or e.at <= oldest) then good = false end
+        if good and (had[MailID(e)] or (floor and e.at <= floor)) then good = false end
+        if good then
+            had[MailID(e)] = true
+            local items = {}
+            c.mail = c.mail or {}
+            for id, n in pairs(e.items) do
+                if type(id) == "number" and type(n) == "number" then
+                    items[id] = n
+                    c.mail[id] = (c.mail[id] or 0) + n
+                end
+            end
+            -- Mail you send lasts 30 days, then goes back to you.
+            local ends = e.at + SENT_MAIL_DAYS * DAY
+            if not c.mailExpires or ends < c.mailExpires then c.mailExpires, c.mailDeletes = ends, nil end
+            kept[#kept + 1] = { at = e.at, by = e.by, n = e.n, items = items }
+            changed = true
+        end
+    end
+    table.sort(kept, ByTime)
+    -- Those gone back by now, and the oldest past the most kept.
+    local drop = max(#kept - MAX, 0)
+    while kept[drop + 1] and kept[drop + 1].at <= oldest do drop = drop + 1 end
+    if drop > 0 then
+        local n = #kept
+        for i = 1, n do kept[i] = kept[i + drop] end
+    end
+    c.mailSent = kept[1] and kept or nil
+    return changed
+end
+ns.TakeMailSent = TakeMailSent
+
 function ns.StartMail()
     local char = ns.char
     local pendingKey, pending, pendingMoney = nil, {}, 0
 
-    local function ScanInbox()
+    local function ScanInbox(later)
         char.mail = char.mail or {}
         char.mailExpires, char.mailDeletes = ns.ScanInbox(char.mail)
         char.mailAt = time() -- the bags window's Mail view says how old its list is
+        char.mailSent = nil -- read from the mailbox itself now
         ns.version = ns.version + 1
         if ns.RefreshOverview then ns.RefreshOverview() end -- its Mail column, if open
         if ns.BagsWindowChanged then ns.BagsWindowChanged() end -- its Mail view, if open
+        if ns.InboxRead then ns.InboxRead(later) end -- the take list and the glows (MailTake.lua)
     end
 
-    -- The inbox can only be read while the mailbox is open.
+    -- The inbox can only be read while the mailbox is open. It updates for every item taken and
+    -- several times as it opens, so it's read at once, then at most every SCAN_GAP: updates in
+    -- between wait for one reading at the end of it.
     local mailOpen = false
+    local readAt, due, tick = nil, false, 0 -- tick numbers the waits: only the latest acts
+    local function ReadNow(later) -- `later`: from a wait, not during an update
+        due, tick = false, tick + 1
+        readAt = GetTime()
+        ScanInbox(later)
+    end
+    -- Whether the game still has the inbox: letting go of it, it gives no mails or blank ones,
+    -- which must not be taken for an emptied inbox.
+    local function Readable()
+        return GetInboxNumItems() > 0 and select(7, GetInboxHeaderInfo(1)) ~= nil
+    end
+    local function InboxChanged()
+        local wait = readAt and readAt + SCAN_GAP - GetTime() or 0
+        -- An emptied inbox costs nothing to read, and later it can't be told from a closed one.
+        if wait <= 0 or not C_Timer or GetInboxNumItems() == 0 then return ReadNow() end
+        if ns.InboxWaits then ns.InboxWaits() end -- the take list is behind until then (MailTake.lua)
+        if due then return end
+        due, tick = true, tick + 1
+        local mine = tick
+        C_Timer.After(wait, function()
+            if tick ~= mine then return end
+            due = false
+            if Readable() then ReadNow(true) end
+        end)
+    end
+    -- Closing with a reading still waiting: read now, so what was just taken isn't kept as mail
+    -- too, unless the game has already let go of the inbox.
+    local function Settle()
+        if due and Readable() then ReadNow() end
+        due, tick, readAt = false, tick + 1, nil
+    end
+    local hookedHide = false
     ns.On("MAIL_SHOW", function()
         mailOpen = true
+        -- The mail window can go without MAIL_CLOSED reaching us (MailTake.lua's Open): settled
+        -- then too. Updates after it still count, as an addon with a mail window of its own may
+        -- have put the game's away.
+        if not hookedHide and MailFrame and MailFrame.HookScript then
+            hookedHide = true
+            MailFrame:HookScript("OnHide", Settle)
+        end
         ns.ResetMailSubject()
         CreateAltsButton()
         PlaceAltsButton()
     end)
-    ns.On("MAIL_CLOSED", function() mailOpen = false end)
+    ns.On("MAIL_CLOSED", function()
+        if mailOpen then Settle() end
+        mailOpen = false
+        -- A moment later, once the game's window has gone.
+        if ns.GamepadUI() and C_Timer then
+            C_Timer.After(0.1, function()
+                if ns.GamepadUI() and not InCombatLockdown() then ns.PrebuildMail() end
+            end)
+        end
+    end)
     ns.On("MAIL_SEND_INFO_UPDATE", function() ns.FillMailSubject() end)
     ns.On("GET_ITEM_INFO_RECEIVED", function(id, ok)
         if not subjectWait[id] then return end
@@ -345,7 +477,7 @@ function ns.StartMail()
         if SendMailFrame and SendMailFrame:IsVisible() then ns.FillMailSubject() end
     end)
     ns.On("MAIL_INBOX_UPDATE", function()
-        if mailOpen then ScanInbox() end
+        if mailOpen then InboxChanged() end
     end)
 
     -- Remember what's attached when you press Send; the attachments are only
@@ -370,14 +502,8 @@ function ns.StartMail()
         local alt = pendingKey and ns.db.chars[pendingKey]
         pendingKey = nil
         if not alt or (next(pending) == nil and pendingMoney <= 0) then return end
-        alt.mail = alt.mail or {}
-        for id, count in pairs(pending) do
-            alt.mail[id] = (alt.mail[id] or 0) + count
-        end
-        -- Mail you send lasts 30 days, then goes back to you.
-        local at = time() + SENT_MAIL_DAYS * DAY
-        if not alt.mailExpires or at < alt.mailExpires then alt.mailExpires, alt.mailDeletes = at, nil end
-        alt.changed = time() -- so a sync with another account picks it up
+        sentCount = sentCount + 1
+        TakeMailSent(alt, { { at = time(), by = ns.charKey, n = sentCount, items = pending } }, true)
         wipe(pending)
         pendingMoney = 0
         ns.InvalidateCache()

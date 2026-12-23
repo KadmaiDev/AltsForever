@@ -291,6 +291,64 @@ local function ByAccount(a, b)
     return a.main < b.main
 end
 
+-- Game accounts by name (a player's request, 2026-12-23: who is on which account): the name
+-- the player gave it (db.accountNames[account id], owner approved the stored data), else its
+-- most played character's first name, or their full name when another account goes by that
+-- first name too. Worked out for every account at once by ns.ReadAccounts, into the same
+-- tables each time: once per overview refresh (ns.InstanceCounts) or ordering by account.
+local mains, most, labels, used = {}, {}, {}, {}
+
+function ns.ReadAccounts()
+    wipe(mains) wipe(most) wipe(labels) wipe(used)
+    for key, c in pairs(ns.db.chars) do
+        local id = c.account
+        if id then
+            local played, main = c.played or 0, mains[id]
+            if not main or played > most[id] or (played == most[id] and key < main) then
+                mains[id], most[id] = key, played
+            end
+        end
+    end
+    local chosen = ns.db.accountNames
+    for id, main in pairs(mains) do
+        local label = chosen and chosen[id] or FirstName(main)
+        labels[id], used[label] = label, (used[label] or 0) + 1
+    end
+    for id, main in pairs(mains) do
+        if used[labels[id]] > 1 and not (chosen and chosen[id]) then labels[id] = main end
+    end
+end
+
+-- As of the latest ns.ReadAccounts. nil for a character whose account isn't known (not logged
+-- in or synced since 1.2.0). `chosen`: only the name the player gave it, always current.
+function ns.AccountName(id, chosen)
+    if not id then return nil end
+    if chosen then return ns.db.accountNames and ns.db.accountNames[id] end
+    return labels[id]
+end
+
+-- Empty or only spaces: back to the automatic name.
+function ns.SetAccountName(id, name)
+    if not id then return end
+    name = type(name) == "string" and name:match("^%s*(.-)%s*$"):gsub("|", "") or ""
+    local names = ns.db.accountNames or {}
+    names[id] = name ~= "" and name or nil
+    ns.db.accountNames = next(names) ~= nil and names or nil
+    if ns.RefreshOverview then ns.RefreshOverview() end
+    if ns.LockoutsChanged then ns.LockoutsChanged() end
+end
+
+-- Whether characters of two or more accounts are known: only then is there anything to tell.
+function ns.ManyAccounts()
+    local first
+    for _, c in pairs(ns.db.chars) do
+        local id = c.account
+        if id and first and id ~= first then return true end
+        first = first or id
+    end
+    return false
+end
+
 -- Every known account (by its characters' c.account): { id, main = its most played
 -- character, n = instances counting now, free = when the first of them stops }, this account
 -- first. Built when asked (the overview refreshing, /af lockouts), into the same tables each
@@ -299,6 +357,7 @@ end
 local list, by, spare, parts = {}, {}, {}, {}
 
 function ns.InstanceCounts(now)
+    ns.ReadAccounts()
     wipe(by)
     for i = #list, 1, -1 do
         spare[#spare + 1], list[i] = list[i], nil
@@ -309,12 +368,8 @@ function ns.InstanceCounts(now)
             local a = by[id]
             if not a then
                 a = tremove(spare) or {}
-                a.id, a.n, a.main, a.played, a.free = id, 0, nil, nil, nil
+                a.id, a.n, a.main, a.free = id, 0, mains[id], nil
                 by[id], list[#list + 1] = a, a
-            end
-            local played = c.played or 0
-            if not a.main or played > a.played or (played == a.played and key < a.main) then
-                a.main, a.played = key, played
             end
             for _, run in ipairs(c.runs or EMPTY) do
                 local ends = RunEnds(run, now)
@@ -338,7 +393,7 @@ function ns.InstanceText(now)
     for _, a in ipairs(list) do
         if a.n > 0 then
             local text = CountText(a.n, a.free, now)
-            if #list > 1 then text = FirstName(a.main) .. " " .. text end
+            if #list > 1 then text = labels[a.id] .. " " .. text end
             parts[#parts + 1] = text
         end
     end
@@ -567,7 +622,7 @@ function FillPanel()
         if a.n > 0 then
             any = true
             row = Next()
-            Place(row.a, row, 4, whenX, L["%s's account"]:format(FirstName(a.main)))
+            Place(row.a, row, 4, whenX, ns.AccountName(a.id, true) or L["%s's account"]:format(labels[a.id]))
             Place(row.c, row, whenX, WHEN_WIDTH, CountText(a.n), "RIGHT")
             for _, visit in ipairs(Visits(now, a.id)) do
                 delay = NextChange(delay, visit.ends, now)
