@@ -518,6 +518,75 @@ test("another stack of the item leaving the mail isn't the take's answer (peer r
     eq(#wow.takes, 1)
 end)
 
+test("a neighbour told apart by its other attachments (peer review, 2026-12-23)", function()
+    local ns = mtStart()
+    wow.inbox = { { { CLAM, 5 } }, { { CLAM, 5 }, { LINEN, 9 } }, { { LINEN, 1 } } }
+    ns.TakeAllFromMail(CLAM)
+    outOfMail(2) -- sent back
+    intoBags(5); mtRun(1) -- the first one's, before the inbox shows it gone
+    eq(table.concat(wow.takes, " "), "1:1")
+    eq(select(2, ns.MailTaking()), true)
+    wow.fromMail[CLAM] = nil
+    wow.deliverMail(); mtRun(1)
+    eq(#wow.takes, 1); eq(wow.inbox[1][1][1], LINEN, "untouched")
+    assert(wow.printed[#wow.printed]:find("Took 5.", 1, true), wow.printed[#wow.printed])
+    -- Ours goes and that one moves up: it holds more than ours did, so no need of the bags.
+    ns = mtStart()
+    wow.inbox = { { { CLAM, 5 } }, { { CLAM, 5 }, { LINEN, 9 } }, { { LINEN, 1 } } }
+    ns.TakeAllFromMail(CLAM)
+    outOfMail(1); mtRun(1)
+    eq(table.concat(wow.takes, " "), "1:1 1:1")
+    -- The same above it.
+    ns = mtStart()
+    wow.inbox = { { { LINEN, 1 } }, { { CLAM, 5 }, { LINEN, 9 } }, { { CLAM, 5 } } }
+    ns.ShowMailTake(CLAM)
+    ns.TakeMailStack(ns.MailStacks(CLAM)[2])
+    outOfMail(2); intoBags(5)
+    eq(select(2, ns.MailTaking()), true)
+    outOfMail(2)
+    eq(select(2, ns.MailTaking()), false)
+    -- Only worth it to say a stack is there: its own mail lost something else and a neighbour
+    -- left, which isn't it gone.
+    ns = mtStart()
+    wow.inbox = { { { CLAM, 5 }, { LINEN, 9 } }, { { CLAM, 5 } } }
+    ns.TakeAllFromMail(CLAM)
+    wow.inbox[1][2] = nil
+    outOfMail(2)
+    eq(select(2, ns.MailTaking()), true)
+    -- Its own stack leaving is no mark against its mail.
+    ns = mtStart()
+    wow.inbox = { { { CLAM, 5 }, { LINEN, 9 } } }
+    ns.TakeAllFromMail(CLAM)
+    wow.deliverMail()
+    eq(select(2, ns.MailTaking()), false)
+    -- Nor when one like it as it was turns up beside it.
+    ns = mtStart()
+    wow.inbox = { { { CLAM, 5 } } }
+    ns.ShowMailTake(CLAM)
+    ns.TakeMailStack(ns.MailStacks(CLAM)[1])
+    wow.inbox = { {}, { { CLAM, 5 } } }
+    wow.fire("MAIL_INBOX_UPDATE")
+    eq(select(2, ns.MailTaking()), true, "that one, or a new one?")
+    intoBags(5)
+    eq(select(2, ns.MailTaking()), false)
+end)
+
+test("a stack replaced by one just like it, time left and all, can't be told from one still there: Take all stops", function()
+    local ns = mtStart()
+    wow.inboxTotal = 200
+    wow.inbox = { { { CLAM, 5 }, days = 20 } }
+    ns.TakeAllFromMail(CLAM)
+    wow.inboxTotal = 199
+    wow.fire("MAIL_INBOX_UPDATE")
+    intoBags(5)
+    eq(select(2, ns.MailTaking()), true)
+    mtRun(); mtRun()
+    eq(#wow.takes, 1, "never asked for twice"); eq(ns.MailTaking(), nil)
+    assert(wow.printed[#wow.printed]:find("didn't hand it over", 1, true), wow.printed[#wow.printed])
+    ns.TakeAllFromMail(CLAM)
+    eq(#wow.takes, 2, "it can be pressed again")
+end)
+
 test("two mails too alike to tell apart: the bags decide, and with no sign from them it stops", function()
     local ns = mtStart()
     wow.inbox = { { { CLAM, 5 }, days = 20 }, { { CLAM, 5 }, days = 20 }, { { LINEN, 1 } } }

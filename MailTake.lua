@@ -14,7 +14,7 @@ local L = ns.L
 
 local GetInboxNumItems, GetInboxHeaderInfo, GetInboxItem = GetInboxNumItems, GetInboxHeaderInfo, GetInboxItem
 local issecretvalue = issecretvalue or function() return false end
-local ceil, max, min, type, tostring = math.ceil, math.max, math.min, type, tostring
+local ceil, floor, max, min, type, tostring = math.ceil, math.floor, math.max, math.min, type, tostring
 
 local MAX_RECEIVE = ATTACHMENTS_MAX_RECEIVE or 16
 local PER_PAGE = INBOXITEMS_TO_DISPLAY or 7
@@ -174,8 +174,10 @@ for _, s in ipairs({ before, now }) do s.sender, s.subject, s.days, s.stacks = {
 
 -- Whether mail `j` now can be mail `i` from before: the same sender, subject and time left
 -- (within the seconds a take may be waited for; what isn't known fits anything), and nothing
--- in it that wasn't there.
+-- in it that wasn't there. Returns what that's worth: MAIL, and one more if nothing else has
+-- left it either (the stack asked for aside).
 local NEAR = (ANSWER_WAIT + 2) / DAY
+local MAIL = 1000 -- more than the mails the game loads
 local function SameMail(i, j)
     local d, e = before.days[i], now.days[j]
     if d and e and (d - e > NEAR or e - d > NEAR) then return false end
@@ -183,14 +185,18 @@ local function SameMail(i, j)
     if x and y and x ~= y then return false end
     x, y = before.subject[i], now.subject[j]
     if x and y and x ~= y then return false end
+    local worth = MAIL + 1
     for a = 1, MAX_RECEIVE do
         local was, is = before.stacks[(i - 1) * MAX_RECEIVE + a], now.stacks[(j - 1) * MAX_RECEIVE + a]
-        if is ~= 0 and is ~= was and is ~= -1 and was ~= -1 then return false end
+        if is ~= was and is ~= -1 and was ~= -1 then
+            if is ~= 0 then return false end
+            if not (i == sentMail and a == sentSlot) then worth = MAIL end
+        end
     end
-    return true
+    return worth
 end
 
--- above[j]: the most mails before the one taken from that can be matched, in order, with the
+-- above[j]: the most (as SameMail counts) mails before the one taken from that can be matched, in order, with the
 -- first j there are now; below[j]: the same for those after it with the ones from j on.
 local above, below = {}, {}
 local function Match()
@@ -200,7 +206,7 @@ local function Match()
         local diagonal = 0
         for j = 1, n do
             local was = above[j]
-            above[j] = max(was, above[j - 1], SameMail(i, j) and diagonal + 1 or 0)
+            above[j] = max(was, above[j - 1], diagonal + (SameMail(i, j) or 0))
             diagonal = was
         end
     end
@@ -208,7 +214,7 @@ local function Match()
         local diagonal = 0
         for j = n, 1, -1 do
             local was = below[j]
-            below[j] = max(was, below[j + 1], SameMail(i, j) and diagonal + 1 or 0)
+            below[j] = max(was, below[j + 1], diagonal + (SameMail(i, j) or 0))
             diagonal = was
         end
     end
@@ -218,19 +224,25 @@ end
 -- lined up with the inbox as it is, once taking the stack as still there and once as gone;
 -- whichever leaves more mails in place is what happened. Another stack of the item leaving
 -- (its mail expired or sent back, say) is so never taken for this one (peer review,
--- 2026-12-23). Neither better: mails too alike to tell apart, next to each other.
+-- 2026-12-23). Neither better: mails too alike to tell apart, next to each other. As many
+-- either way, but only with it gone must other attachments have left too: it's there. The
+-- other way round isn't enough to say it's gone. One that leaves as another just like it,
+-- time left and all, loads in its place reads as still there: Take all then stops, taking
+-- nothing wrong, and can be pressed again.
 local function Fate()
     Match()
     local stack = sentId * 1000 + sentCount
-    local there, gone, vanished = -1, -1, -1
+    local there, gone, vanished = -1, -1, -1 -- no such mail
     for j = 0, now.n do
         vanished = max(vanished, above[j] + below[j + 1])
-        if j > 0 and SameMail(sentMail, j) then
-            local is, fit = now.stacks[(j - 1) * MAX_RECEIVE + sentSlot], above[j - 1] + 1 + below[j + 1]
+        local worth = j > 0 and SameMail(sentMail, j)
+        if worth then
+            local is, fit = now.stacks[(j - 1) * MAX_RECEIVE + sentSlot], above[j - 1] + worth + below[j + 1]
             if is == stack or is == -1 then there = max(there, fit) else gone = max(gone, fit) end
         end
     end
     if there > gone and there > vanished then return "there" end
+    there, gone, vanished = floor(there / MAIL), floor(gone / MAIL), floor(vanished / MAIL)
     if gone > there and gone >= vanished then return "gone" end
     -- The whole mail gone: then there are fewer in all. If not, it may only have been pushed
     -- out of those the game has loaded.
