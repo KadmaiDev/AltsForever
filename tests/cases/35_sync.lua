@@ -424,6 +424,93 @@ test("not-levelling choices from a hello count only once the swap is accepted", 
     eq(ns.db.chars["Tarn Moon"].notLevellingAt, NOW + 5)
 end)
 
+test("done levelling: the later choice wins in a sync, whatever the age of the rest", function()
+    local ns = syncStart()
+    ns.SetDoneLevelling("Tarn Moon", true)
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    eq(syncSent(ns, "Bob Smith")[1].lv, nil, "not in the hello")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+    syncPump()
+    local want = syncSent(ns, "Bob Smith")[2]
+    eq(want.k, "want"); eq(want.dl["Tarn Moon"].on, true); eq(want.dl["Tarn Moon"].t, NOW)
+    eq(want.dl.Aldric, nil, "only characters with a choice")
+    -- Theirs for the character you're on: taken; an older one for Tarn: not; junk: not.
+    syncFrom(ns, "Bob Smith", { k = "want", keys = {}, dl = {
+        Aldric = { t = NOW - 5, on = true }, ["Tarn Moon"] = { t = NOW - 5, on = false },
+        ["Mira Vale"] = { t = NOW, on = true }, ["Zed Iron"] = "junk" } })
+    eq(ns.char.doneLevelling, true); eq(ns.char.doneLevellingAt, NOW - 5)
+    eq(ns.db.chars["Mira Vale"], nil, "nothing made up")
+    local tarn = ns.db.chars["Tarn Moon"]
+    eq(tarn.doneLevelling, true)
+    -- A newer copy of her without it keeps ours; one with a later choice replaces it.
+    for _, later in ipairs({ false, true }) do
+        ns = syncStart()
+        ns.SetDoneLevelling("Tarn Moon", true)
+        SlashCmdList.ALTSFOREVER("sync Bob Smith")
+        syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["Tarn Moon"] = NOW + HOUR } })
+        syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID",
+            { updated = NOW + HOUR, money = 7, doneLevellingAt = later and NOW + 9 or nil }) })
+        tarn = ns.db.chars["Tarn Moon"]
+        eq(tarn.money, 7, "the rest taken")
+        eq(tarn.doneLevelling, not later or nil, later and "unticked over there, later" or "ours kept")
+        eq(tarn.doneLevellingAt, later and NOW + 9 or NOW)
+    end
+end)
+
+-- Codex review, 2026-12-23: a stranger's hello past 4 KB is dropped without the pop-up, so a
+-- first sync would only have said "No answer".
+test("a role chosen and a done levelling mark go in the same message, each taken by its own time", function()
+    local ns = syncStart()
+    local role = ns.RoleChoices(ns.db.chars["Tarn Moon"])[1]
+    ns.SetRole("Tarn Moon", role)
+    ns.SetDoneLevelling("Tarn Moon", true)
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+    syncPump()
+    local want = syncSent(ns, "Bob Smith")[2]
+    eq(want.rl["Tarn Moon"].r, role); eq(want.dl["Tarn Moon"].on, true)
+    syncFrom(ns, "Bob Smith", { k = "want", keys = {}, rl = { ["Tarn Moon"] = { t = NOW + 5, r = false } },
+        dl = { ["Tarn Moon"] = { t = NOW - 5, on = false } } })
+    local tarn = ns.db.chars["Tarn Moon"]
+    eq(tarn.role, nil, "their later role"); eq(tarn.doneLevelling, true, "our later mark")
+end)
+
+test("done levelling marks never make the first hello to another account too big to be read", function()
+    local function big(marks)
+        local ns = wow.load(FILES)
+        wow.now = NOW
+        local chars = {}
+        for i = 1, 49 do
+            local name = ("Abcdef Ghij%02d"):format(i)
+            chars[name] = alt(name, "ROGUE", { updated = NOW, notLevelling = { Cooking = true }, notLevellingAt = NOW,
+                doneLevelling = marks and true or nil, doneLevellingAt = marks and NOW or nil })
+        end
+        wow.login({ v = 2, chars = chars })
+        runTimers()
+        wow.printed, wow.sent = {}, {}
+        SlashCmdList.ALTSFOREVER("sync Bob Smith")
+        syncPump()
+        return ns
+    end
+    big(true)
+    local pieces, bytes = wow.sent, 0
+    for _, m in ipairs(pieces) do bytes = bytes + #m[2] - 1 end
+    assert(bytes > 3000 and bytes <= 4096, bytes)
+    -- What the other account sees: a stranger's pieces, as they came.
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login({ v = 2, chars = { ["Abcdef Ghij07"] = alt("Abcdef Ghij07", "ROGUE", { updated = NOW }) } })
+    runTimers()
+    for _, m in ipairs(pieces) do wow.fire("CHAT_MSG_ADDON", "AltsForever", m[2], "WHISPER", "Aldric Two") end
+    eq(wow.popup and wow.popup.text, "Aldric Two", "their player is asked")
+    StaticPopupDialogs.ALTSFOREVER_SYNC.OnAccept(nil, wow.popup.data)
+    -- Then the marks, whatever their size.
+    local dl = {}
+    for i = 1, 400 do dl[("Abcdef Ghij%02d"):format(i)] = { t = NOW, on = true } end
+    syncFrom(ns, "Aldric Two", { k = "want", keys = {}, dl = dl })
+    eq(ns.db.chars["Abcdef Ghij07"].doneLevelling, true)
+end)
+
 test("other addons' messages, other channels and broken pieces are ignored", function()
     local ns = syncStart()
     wow.fire("CHAT_MSG_ADDON", "DBMv4-Ver", "ahello", "WHISPER", "Cara Lin")

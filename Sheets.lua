@@ -43,7 +43,7 @@ function ns.CharacterFacts(key, c, now)
         if value and value ~= "" then rows[#rows + 1] = { label, value } end
     end
     Add(L["Level"], c.level and ns.LevelText(c))
-    if c.level and c.level < ns.MaxLevel() then
+    if c.level and c.level < ns.MaxLevel() and not ns.DoneLevelling(c) then
         Add(L["Rested"], ns.RestedText(c, now))
         Add(L["Full in"], ns.RestedFullText(c, now))
     end

@@ -750,3 +750,34 @@ test("a take's answer fills the list once, and the next row can be clicked strai
         eq(#wow.takes, 2, gap)
     end
 end)
+
+-- The reading of the inbox (Mail.lua, at most twice a second) and the watch on a take, together.
+test("while a take waits, other inbox changes show in the list, and are checked without reading every slot", function()
+    local ns = mtStart()
+    wow.itemNames[CLAM] = "Clam Meat"
+    wow.inbox = {}
+    for i = 1, 100 do wow.inbox[i] = { { CLAM, i }, days = 30 - i / 10 } end
+    ns.ShowMailTake(CLAM)
+    local f = AltsForeverMailTakeFrame
+    f.rows[1].scripts.OnClick(f.rows[1])
+    eq(#wow.takes, 1)
+    wow.gameTime = wow.gameTime + 1
+    wow.inbox[2][1][2] = 77 -- changed under us; the take hasn't come
+    wow.inboxReads = 0
+    wow.fire("MAIL_INBOX_UPDATE")
+    eq(select(2, ns.MailTaking()), true)
+    assert(mtRows():find("77 ", 1, true), mtRows())
+    assert(wow.inboxReads <= 600, wow.inboxReads)
+    -- Again at once: only the watch on the take reads, each attachment once.
+    wow.inboxReads = 0
+    wow.fire("MAIL_INBOX_UPDATE")
+    assert(wow.inboxReads <= 100, wow.inboxReads)
+    -- What changed in between shows when the waiting reading comes, though no update follows it.
+    wow.inbox[3][1][2] = 88
+    wow.fire("MAIL_INBOX_UPDATE")
+    assert(not mtRows():find("88 ", 1, true), "not yet")
+    wow.gameTime = wow.gameTime + 0.5
+    mtRun(1)
+    eq(select(2, ns.MailTaking()), true)
+    assert(mtRows():find("88 ", 1, true), mtRows())
+end)

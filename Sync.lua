@@ -22,7 +22,9 @@
 --            not being levelled; taken when later than ours, the logged-in character too) }
 --   want   { k = "want", keys = { key, ... },       the other side's characters we lack or have older
 --            rl = { [key] = { t = when chosen, r = role|false } }|nil,
---            ms = { [key] = c.mailSent }|nil }      roles chosen and mail sent here (see Edits)
+--            ms = { [key] = c.mailSent }|nil,       roles chosen and mail sent here (see Edits)
+--            dl = { [key] = { t = when chosen, on = true|false } }|nil }  done levelling. Here,
+--            once both sides have agreed, as a stranger's hello is dropped past 4 KB
 --   plan   { k = "plan", n = messages }             how many messages follow, for the progress bar
 --   char   { k = "char", key, c = character, ri = recipe info, fn = faction names, rs = ruleset,
 --            rc = recipe categories, pa = profession icons,
@@ -628,6 +630,8 @@ local function Merge(msg)
         -- on their account is always newer there, and ours never reaches them (Codex
         -- review, 2026-11-28).
         local mark, markAt, theirs = c.notLevelling, c.notLevellingAt, inc.notLevellingAt
+        local done, doneAt, theirsDone = c.doneLevelling, c.doneLevellingAt, inc.doneLevellingAt
+        local keepDone = type(doneAt) == "number" and not (type(theirsDone) == "number" and theirsDone >= doneAt)
         local keepOurs = type(markAt) == "number" and not (type(theirs) == "number" and theirs >= markAt)
         -- The same for the role chosen, and mail sent to them from here that this copy of
         -- them hasn't seen is added to it.
@@ -638,6 +642,7 @@ local function Merge(msg)
         if keepOurs then c.notLevelling, c.notLevellingAt = mark, markAt end
         if keepRole then c.role, c.roleAt = role, roleAt end
         ns.TakeMailSent(c, sent)
+        if keepDone then c.doneLevelling, c.doneLevellingAt = done, doneAt end -- (Character.lua)
     else
         db.chars[key] = inc
     end
@@ -822,6 +827,33 @@ local function TakeEdits(rl, ms)
     if changed then Changed() end
 end
 
+-- Characters marked done levelling (Character.lua) or unmarked again, the same way.
+local function DoneMarks()
+    local out
+    for key, c in pairs(ns.db.chars) do
+        local at = c.doneLevellingAt
+        if type(at) == "number" then
+            out = out or {}
+            out[key] = { t = at, on = c.doneLevelling == true }
+        end
+    end
+    return out
+end
+
+local function TakeDoneMarks(dl)
+    if type(dl) ~= "table" then return end
+    local changed = false
+    for key, e in pairs(dl) do
+        local c = type(key) == "string" and ns.db.chars[key]
+        local at = type(e) == "table" and e.t
+        if c and type(at) == "number"
+            and not (type(c.doneLevellingAt) == "number" and c.doneLevellingAt >= at) then
+            c.doneLevelling, c.doneLevellingAt, changed = e.on == true or nil, at, true
+        end
+    end
+    if changed then Changed() end
+end
+
 local function SendWant(s, name, have, lv)
     TakeLevelling(lv)
     local keys = {}
@@ -836,7 +868,7 @@ local function SendWant(s, name, have, lv)
     s.asked, s.delivered = {}, 0
     for _, key in ipairs(keys) do s.asked[key] = true end
     local rl, ms = Edits()
-    Send(name, s.target, { k = "want", keys = keys, rl = rl, ms = ms })
+    Send(name, s.target, { k = "want", keys = keys, rl = rl, ms = ms, dl = DoneMarks() })
 end
 
 local function Finish(name)
@@ -1040,6 +1072,7 @@ function handle.want(msg, sender, name)
     if not Agreed(s) or s.wanted then return end
     s.wanted = true
     TakeEdits(msg.rl, msg.ms)
+    TakeDoneMarks(msg.dl)
     SendChars(s, name, msg.keys)
 end
 

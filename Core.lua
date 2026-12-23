@@ -264,7 +264,8 @@ local CHAR_FIELDS = {
     layout = "table", profs = "table", profMax = "table", recipes = "table", crafts = "table",
     reps = "table", duraSlots = "table", saves = "table", saveKills = "table",
     account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table", wbuffs = "table",
-    skills = "table", notLevelling = "table", notLevellingAt = "number", currencies = "table",
+    skills = "table", notLevelling = "table", notLevellingAt = "number",
+    doneLevelling = "boolean", doneLevellingAt = "number", currencies = "table",
     spec1 = "number", spec2 = "number", specGroup = "number", talents = "table", respecs = "table",
     roleAt = "number", mailSent = "table",
 }
@@ -285,6 +286,7 @@ local DB_FIELDS = {
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
     currencyGroups = "table", currencyHeadings = "table", hiddenChars = "table", hideHintSeen = "boolean", openAtLogin = "boolean", specArt = "table", talentTrees = "table",
     guildBanks = "table", guildBankOff = "boolean",
+    accountNames = "table",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -467,6 +469,10 @@ end
 local function Repair(saved)
     for field, kind in pairs(DB_FIELDS) do
         if saved[field] ~= nil and type(saved[field]) ~= kind then saved[field] = nil end
+    end
+    if saved.accountNames then
+        KeepOnly(saved.accountNames, "string", "string")
+        if next(saved.accountNames) == nil then saved.accountNames = nil end
     end
     if saved.icons then
         for place, icon in pairs(saved.icons) do
@@ -1297,7 +1303,7 @@ function commands.columns(arg)
     end
     local id, title = ns.ColumnId(word)
     if not id then
-        return Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, zone, played or lastseen hides or shows that column."])
+        return Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, zone, played or lastseen hides or shows that column."])
     end
     local on = not ns.ColumnShown(id)
     ns.SetColumnShown(id, on)
@@ -1514,7 +1520,7 @@ function commands.help()
     Print(L["/af scale 150 makes Alts Forever's windows one and a half times their size (any size from 50 to 300), on top of the game's UI scale."])
     Print(L["/af pin and a character's name pins them to the top of the overview, or unpins them."])
     Print(L["/af hide and a character's name hides them; /af unhide and the name shows them again."])
-    Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, zone, played or lastseen hides or shows that column."])
+    Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, zone, played or lastseen hides or shows that column."])
     Print(L["/af atlogin opens the overview by itself when you start playing, or stops it."])
     Print(L["/af largetext uses the game's normal text size in Alts Forever's windows instead of the small one, or goes back."])
     Print(L["/af resetwindows puts Alts Forever's windows back where they open by default."])
