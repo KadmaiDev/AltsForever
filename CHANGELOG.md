@@ -1,5 +1,6 @@
 ## Alts Forever (not yet released)
 
+- **Faster mail:** Alts Forever now does far less work at the mailbox, most of all with a full inbox or when opening one mail after another. It stops looking through a mail once it has found everything in it, and reads the inbox at most twice a second however often it changes. Thanks to the player who reported it and found the cause.
 - **Sync between accounts:** sending mail to a character, or choosing their upgrade role, no longer lets an older copy of them replace the newer one on your other account; the mail and the role now go across by themselves. Forgetting the character you sync with stops the sync at once. A character lost on the way is no longer reported as a finished sync, and open bags and search windows show what came in.
 - **Taking items from mail:** Take all waits for each item to really arrive before asking for the next, stops if the mailbox doesn't answer, and never takes mail whose cash on delivery it can't read.
 - **Professions:** opening a profession before the game has loaded every recipe no longer removes recipes already recorded for your characters.

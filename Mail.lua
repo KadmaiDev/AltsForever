@@ -18,6 +18,15 @@ local SENT_MAIL_DAYS = 30
 local min, max = math.min, math.max
 local sentCount = 0 -- mails sent to your characters this session
 local WARN_WITHIN = 3 * DAY
+local SCAN_GAP = 0.5 -- seconds between two readings of the inbox while its updates keep coming
+
+-- How many attachments a mail's header says it has. A reader stops once it has met that many:
+-- asking about all 16 slots of every mail made some 1,700 calls per update with a full inbox
+-- (a player's report of slow mail, 2026-12-23). They can sit in any slots (taking one leaves a
+-- gap), and one the game says nothing about yet isn't counted, so the reading goes on past it.
+function ns.AttachmentCount(attached)
+    return type(attached) == "number" and attached or MAX_RECEIVE
+end
 
 -- Fills `out` with itemID -> count, and returns when the soonest mail carrying items
 -- or gold expires, and whether that mail will then be deleted rather than returned
@@ -28,10 +37,15 @@ function ns.ScanInbox(out)
     for i = 1, GetInboxNumItems() do
         local _, _, _, _, money, _, daysLeft, attached, _, wasReturned, _, canReply = GetInboxHeaderInfo(i)
         if attached and attached ~= 0 then
+            local left = ns.AttachmentCount(attached)
             for a = 1, MAX_RECEIVE do
                 local _, id, _, count = GetInboxItem(i, a)
                 if id and not issecretvalue(count) and count then
                     out[id] = (out[id] or 0) + count
+                end
+                if id then
+                    left = left - 1
+                    if left <= 0 then break end
                 end
             end
         end
@@ -382,7 +396,7 @@ function ns.StartMail()
     local char = ns.char
     local pendingKey, pending, pendingMoney = nil, {}, 0
 
-    local function ScanInbox()
+    local function ScanInbox(later)
         char.mail = char.mail or {}
         char.mailExpires, char.mailDeletes = ns.ScanInbox(char.mail)
         char.mailAt = time() -- the bags window's Mail view says how old its list is
@@ -390,17 +404,60 @@ function ns.StartMail()
         ns.version = ns.version + 1
         if ns.RefreshOverview then ns.RefreshOverview() end -- its Mail column, if open
         if ns.BagsWindowChanged then ns.BagsWindowChanged() end -- its Mail view, if open
+        if ns.InboxRead then ns.InboxRead(later) end -- the take list and the glows (MailTake.lua)
     end
 
-    -- The inbox can only be read while the mailbox is open.
+    -- The inbox can only be read while the mailbox is open. It updates for every item taken and
+    -- several times as it opens, so it's read at once, then at most every SCAN_GAP: updates in
+    -- between wait for one reading at the end of it.
     local mailOpen = false
+    local readAt, due, tick = nil, false, 0 -- tick numbers the waits: only the latest acts
+    local function ReadNow(later) -- `later`: from a wait, not during an update
+        due, tick = false, tick + 1
+        readAt = GetTime()
+        ScanInbox(later)
+    end
+    -- Whether the game still has the inbox: letting go of it, it gives no mails or blank ones,
+    -- which must not be taken for an emptied inbox.
+    local function Readable()
+        return GetInboxNumItems() > 0 and select(7, GetInboxHeaderInfo(1)) ~= nil
+    end
+    local function InboxChanged()
+        local wait = readAt and readAt + SCAN_GAP - GetTime() or 0
+        -- An emptied inbox costs nothing to read, and later it can't be told from a closed one.
+        if wait <= 0 or not C_Timer or GetInboxNumItems() == 0 then return ReadNow() end
+        if ns.InboxWaits then ns.InboxWaits() end -- the take list is behind until then (MailTake.lua)
+        if due then return end
+        due, tick = true, tick + 1
+        local mine = tick
+        C_Timer.After(wait, function()
+            if tick ~= mine then return end
+            due = false
+            if Readable() then ReadNow(true) end
+        end)
+    end
+    -- Closing with a reading still waiting: read now, so what was just taken isn't kept as mail
+    -- too, unless the game has already let go of the inbox.
+    local function Settle()
+        if due and Readable() then ReadNow() end
+        due, tick, readAt = false, tick + 1, nil
+    end
+    local hookedHide = false
     ns.On("MAIL_SHOW", function()
         mailOpen = true
+        -- The mail window can go without MAIL_CLOSED reaching us (MailTake.lua's Open): settled
+        -- then too. Updates after it still count, as an addon with a mail window of its own may
+        -- have put the game's away.
+        if not hookedHide and MailFrame and MailFrame.HookScript then
+            hookedHide = true
+            MailFrame:HookScript("OnHide", Settle)
+        end
         ns.ResetMailSubject()
         CreateAltsButton()
         PlaceAltsButton()
     end)
     ns.On("MAIL_CLOSED", function()
+        if mailOpen then Settle() end
         mailOpen = false
         -- A moment later, once the game's window has gone.
         if ns.GamepadUI() and C_Timer then
@@ -420,7 +477,7 @@ function ns.StartMail()
         if SendMailFrame and SendMailFrame:IsVisible() then ns.FillMailSubject() end
     end)
     ns.On("MAIL_INBOX_UPDATE", function()
-        if mailOpen then ScanInbox() end
+        if mailOpen then InboxChanged() end
     end)
 
     -- Remember what's attached when you press Send; the attachments are only

@@ -48,10 +48,11 @@ function ns.MailStacks(id, out)
         if attached and attached ~= 0 then
             -- Free only if the game says so: a charge it won't tell is taken for one.
             local free = Plain(cod) == 0
+            local left = ns.AttachmentCount(attached) -- stop once they're all met (Mail.lua)
             for a = 1, MAX_RECEIVE do
                 local _, itemID, _, count = GetInboxItem(i, a)
-                count = Plain(count)
-                if Plain(itemID) == id and count then
+                itemID, count = Plain(itemID), Plain(count)
+                if itemID == id and count then
                     n = n + 1
                     local e = out[n] or {}
                     out[n] = e
@@ -59,6 +60,10 @@ function ns.MailStacks(id, out)
                     e.sender, e.days = Plain(sender), Plain(days)
                     e.cod = not free or nil
                     if not e.cod then takeable = takeable + count end
+                end
+                if itemID then
+                    left = left - 1
+                    if left <= 0 then break end
                 end
             end
         end
@@ -81,9 +86,17 @@ end
 
 -- Whether mail `index` holds `id`.
 local function MailHas(index, id)
+    local attached = Plain((select(8, GetInboxHeaderInfo(index))))
+    if not attached or attached == 0 then return false end
+    local left = ns.AttachmentCount(attached)
     for a = 1, MAX_RECEIVE do
         local _, itemID = GetInboxItem(index, a)
-        if Plain(itemID) == id then return true end
+        itemID = Plain(itemID)
+        if itemID == id then return true end
+        if itemID then
+            left = left - 1
+            if left <= 0 then return false end
+        end
     end
     return false
 end
@@ -109,6 +122,7 @@ local taken = 0    -- how many this Take all has brought
 local status       -- the window's line under the rows
 local scratch = {}
 local before, now = {}, {} -- the inbox when the take went, and as it is (Snapshot)
+local stale = false -- the inbox has changed since the list was filled (ns.InboxWaits)
 
 -- At a mailbox: MAIL_SHOW came and the game's mail window still shows. The window is checked
 -- too: a player could still press Take all after walking away from the mailbox (owner,
@@ -156,14 +170,16 @@ local function Snapshot(s)
         local _, _, sender, subject, _, _, days, attached = GetInboxHeaderInfo(i)
         s.sender[i], s.subject[i], s.days[i] = Plain(sender) or false, Plain(subject) or false, Plain(days) or false
         local any = issecretvalue(attached) or (attached and attached ~= 0)
+        -- Stops asking once every attachment is met, as the other readers (Mail.lua).
+        local left = any and ns.AttachmentCount(Plain(attached)) or 0
         for a = 1, MAX_RECEIVE do
             local stack = 0
-            if any then
+            if left > 0 then
                 local _, itemID, _, count = GetInboxItem(i, a)
                 if issecretvalue(itemID) or issecretvalue(count) then
                     stack = -1
                 elseif itemID and count then
-                    stack = itemID * 1000 + count
+                    stack, left = itemID * 1000 + count, left - 1
                 end
             end
             s.stacks[(i - 1) * MAX_RECEIVE + a] = stack
@@ -340,6 +356,9 @@ end
 function ns.TakeMailStack(e)
     if not Open() then if win then win:Hide() end return end
     if waiting or job or e.cod then return end
+    -- The mails may have moved up since: the row could be another sender's stack by now (peer
+    -- review, 2026-12-23). The list as it is, and the player picks again.
+    if stale then return Refresh() end
     local id = win and win.id or Plain((select(2, GetInboxItem(e.mail, e.slot))))
     if id then Ledger(id) end
     if id and Send(id, e.mail, e.slot, e.count) then status = nil end
@@ -423,6 +442,7 @@ Fill = function()
     if not win then return end
     local id = win.id
     local _, left, shown, total = ns.MailStacks(id, list)
+    stale = false
     local title, missing = ItemTitle(id)
     win.icon:SetTexture(C_Item.GetItemIconByID(id) or "Interface\\Icons\\INV_Misc_QuestionMark")
     win.name:SetText(title)
@@ -698,11 +718,14 @@ function ns.StartMailTake()
         if ns.BagsWindowChanged then ns.BagsWindowChanged() end
     end)
     ns.On("MAIL_CLOSED", Closed)
-    -- The inbox or the bags changed: if that was the take, on to the next.
-    local function Changed(always)
-        if not mailOpen then return end
-        if waiting and Came() then
-            waiting, always = false, true
+    -- The inbox or the bags changed: if that was the take, it shows at once, and on to the
+    -- next. Any other change to the inbox shows with Mail.lua's own reading of it
+    -- (ns.InboxRead), not at every update of a burst.
+    local unshown = false -- read while a take waits, before it's known whether that's its answer
+    local function Changed()
+        if not mailOpen or not waiting then return end
+        if Came() then
+            waiting, unshown = false, true
             if job and C_Timer then
                 tick = tick + 1
                 local mine = tick
@@ -711,10 +734,16 @@ function ns.StartMailTake()
                 end)
             end
         end
-        if always then Refresh() end
+        if unshown then unshown = false Refresh() end
     end
-    ns.On("MAIL_INBOX_UPDATE", function() Changed(true) end)
-    ns.On("BAG_UPDATE_DELAYED", function() if waiting then Changed(false) end end)
+    ns.On("MAIL_INBOX_UPDATE", Changed)
+    ns.On("BAG_UPDATE_DELAYED", Changed)
+    -- `later`: read once its turn came, not in the middle of an update Changed is about to see.
+    function ns.InboxRead(later)
+        if not mailOpen then return end
+        if waiting and not later then unshown = true else Refresh() end
+    end
+    function ns.InboxWaits() stale = true end
     -- Bags full, or no room for another of a unique item: the game says so; stop there.
     ns.On("UI_ERROR_MESSAGE", function(_, message)
         if not waiting or issecretvalue(message) then return end
