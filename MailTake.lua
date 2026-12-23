@@ -216,8 +216,13 @@ end
 function ns.TakeMailStack(e)
     if not Open() then if win then win:Hide() end return end
     if waiting or job or e.cod then return end
+    -- The list can be half a second behind the inbox (Mail.lua's SCAN_GAP): the stack there now
+    -- must be the one shown, and still free.
     local _, itemID, _, count = GetInboxItem(e.mail, e.slot)
-    if Plain(itemID) ~= (win and win.id or itemID) or Plain(count) ~= e.count then return Refresh() end
+    local cod = Plain((select(6, GetInboxHeaderInfo(e.mail))))
+    if Plain(itemID) ~= (win and win.id or itemID) or Plain(count) ~= e.count or (cod and cod > 0) then
+        return Refresh()
+    end
     status = nil
     Send(e)
     Refresh()
@@ -575,20 +580,23 @@ function ns.StartMailTake()
         if ns.BagsWindowChanged then ns.BagsWindowChanged() end
     end)
     ns.On("MAIL_CLOSED", Closed)
+    -- A take answered: shown at once, and on to the next. Any other change to the inbox shows
+    -- with Mail.lua's own reading of it (ns.InboxRead), not at every update of a burst.
     ns.On("MAIL_INBOX_UPDATE", function()
-        if not mailOpen then return end
-        if waiting then
-            waiting = false
-            if job and C_Timer then
-                tick = tick + 1
-                local mine = tick
-                C_Timer.After(STEP_DELAY, function()
-                    if tick == mine then ns.MailTakeStep() end
-                end)
-            end
+        if not mailOpen or not waiting then return end
+        waiting = false
+        if job and C_Timer then
+            tick = tick + 1
+            local mine = tick
+            C_Timer.After(STEP_DELAY, function()
+                if tick == mine then ns.MailTakeStep() end
+            end)
         end
         Refresh()
     end)
+    function ns.InboxRead()
+        if mailOpen then Refresh() end
+    end
     -- Bags full, or no room for another of a unique item: the game says so; stop there.
     ns.On("UI_ERROR_MESSAGE", function(_, message)
         if not waiting or issecretvalue(message) then return end

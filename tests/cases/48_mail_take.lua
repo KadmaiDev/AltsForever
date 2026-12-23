@@ -400,3 +400,44 @@ test("marking mails reads each only until its attachments are met", function()
     ns.MarkMail()
     eq(wow.inboxReads, 1 + 2 + 3)
 end)
+
+test("a burst of inbox updates fills the open list once at once and once at its end", function()
+    local ns = wow.load(FILES)
+    wow.ns = ns
+    wow.itemNames[CLAM] = "Clam Meat" -- known, so the list doesn't look again for it
+    wow.login(nil)
+    for i = 1, 100 do wow.inbox[i] = { { i == 100 and CLAM or 1, 1 } } end
+    wow.openMailbox()
+    ns.ShowMailTake(CLAM)
+    eq(mtRows(), "1 Sender")
+    local scans, stacks = 0, ns.MailStacks
+    ns.MailStacks = function(...) scans = scans + 1 return stacks(...) end
+    wow.gameTime = wow.gameTime + 1
+    local from = #wow.timers
+    wow.inboxReads = 0
+    wow.inbox[1][1][1] = CLAM
+    for _ = 1, 20 do wow.fire("MAIL_INBOX_UPDATE") end
+    eq(scans, 1, "the first at once")
+    eq(mtRows(), "1 Sender | 1 Sender")
+    wow.inbox[2][1] = { CLAM, 7 }
+    wow.fire("MAIL_INBOX_UPDATE")
+    eq(scans, 1)
+    wow.gameTime = wow.gameTime + 0.5
+    for i = from + 1, #wow.timers do wow.timers[i]() end
+    eq(scans, 2)
+    eq(mtRows(), "1 Sender | 7 Sender | 1 Sender", "the last change shows")
+end)
+
+test("a row of a list behind the inbox takes nothing that has become something else", function()
+    local ns = wow.load(FILES)
+    wow.ns = ns
+    wow.login(nil)
+    wow.inbox = { { { CLAM, 5 } }, { { CLAM, 5 }, cod = 100 } }
+    wow.openMailbox()
+    ns.ShowMailTake(CLAM)
+    local row = AltsForeverMailTakeFrame.rows[1]
+    table.remove(wow.inbox, 1) -- the cash on delivery mail moves up
+    wow.fire("MAIL_INBOX_UPDATE")
+    row.scripts.OnClick(row)
+    eq(#wow.takes, 0)
+end)

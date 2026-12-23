@@ -187,6 +187,7 @@ test("a burst of inbox updates is read at once, then once more at its end", func
     table.remove(wow.inbox, 1)
     eq(reads(function() for _ = 1, 20 do inboxUpdate() end end), 0, "the rest wait")
     eq(#wow.timers, from + 1, "for one reading")
+    eq(wow.delays[wow.timers[from + 1]], 0.5)
     eq(ns.char.mail[100], 5)
     wow.gameTime = wow.gameTime + 0.5
     eq(reads(function() runSince(from) end), 1)
@@ -197,6 +198,41 @@ test("a burst of inbox updates is read at once, then once more at its end", func
     wow.inbox = {}
     inboxUpdate()
     eq(ns.char.mail[200], nil, "an emptied inbox doesn't wait")
+end)
+
+test("a waiting reading comes half a second after the last one, not after the update", function()
+    wow.load(FILES)
+    wow.login(nil)
+    wow.inbox = { { { 100, 5 } } }
+    wow.fire("MAIL_SHOW")
+    inboxUpdate()
+    wow.gameTime = wow.gameTime + 0.25
+    local from = #wow.timers
+    inboxUpdate()
+    eq(wow.delays[wow.timers[from + 1]], 0.25)
+end)
+
+test("the mail window gone without MAIL_CLOSED: a waiting reading never wipes the mail", function()
+    for _, gone in ipairs({ "none", "blank" }) do
+        local ns = wow.load(FILES)
+        wow.login(nil)
+        wow.inbox = { { { 100, 5 }, days = 3 }, { { 200, 1 }, days = 9 } }
+        wow.openMailbox()
+        table.remove(wow.inbox, 1)
+        local from = #wow.timers
+        inboxUpdate()
+        MailFrame:Hide()
+        eq(ns.char.mail[100], nil, "settled as it hides")
+        local expires = ns.char.mailExpires
+        -- An update after it, then the inbox let go of before the wait ends.
+        inboxUpdate() inboxUpdate()
+        if gone == "none" then wow.inbox = {} else wow.blankInbox = true end
+        wow.gameTime = wow.gameTime + 0.5
+        runSince(from)
+        eq(ns.char.mail[200], 1, gone)
+        eq(ns.char.mailExpires, expires)
+        wow.blankInbox = nil
+    end
 end)
 
 test("closing the mailbox in a burst reads what was still waiting", function()
@@ -213,13 +249,12 @@ test("closing the mailbox in a burst reads what was still waiting", function()
     eq(ns.char.mail[200], 1)
     eq(reads(function() wow.fire("MAIL_CLOSED") end), 0, "nothing left waiting")
     -- Opened again straight away, before the game has the inbox: the old wait reads nothing.
-    wow.inbox = {}
     wow.fire("MAIL_SHOW")
-    runSince(from)
-    eq(ns.char.mail[200], 1)
+    eq(reads(function() runSince(from) end), 0)
     wow.inbox = { { { 300, 1 } } }
     inboxUpdate()
     eq(ns.char.mail[300], 1, "a new visit reads at once")
+    eq(reads(function() wow.fire("MAIL_CLOSED") end), 0, "nothing waiting, nothing read")
 end)
 
 test("an inbox the game has let go of by closing isn't taken for an empty one", function()

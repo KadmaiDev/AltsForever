@@ -337,6 +337,7 @@ function ns.StartMail()
         ns.version = ns.version + 1
         if ns.RefreshOverview then ns.RefreshOverview() end -- its Mail column, if open
         if ns.BagsWindowChanged then ns.BagsWindowChanged() end -- its Mail view, if open
+        if ns.InboxRead then ns.InboxRead() end -- the take list and the glows (MailTake.lua)
     end
 
     -- The inbox can only be read while the mailbox is open. It updates for every item taken and
@@ -349,25 +350,40 @@ function ns.StartMail()
         readAt = GetTime()
         ScanInbox()
     end
+    -- Whether the game still has the inbox: letting go of it, it gives no mails or blank ones,
+    -- which must not be taken for an emptied inbox.
+    local function Readable()
+        return GetInboxNumItems() > 0 and select(7, GetInboxHeaderInfo(1)) ~= nil
+    end
     local function InboxChanged()
         local wait = readAt and readAt + SCAN_GAP - GetTime() or 0
-        -- An emptied inbox costs nothing to read, and Settle can't tell it from a closed one.
+        -- An emptied inbox costs nothing to read, and later it can't be told from a closed one.
         if wait <= 0 or not C_Timer or GetInboxNumItems() == 0 then return ReadNow() end
         if due then return end
         due, tick = true, tick + 1
         local mine = tick
         C_Timer.After(wait, function()
-            if tick == mine and due and mailOpen then ReadNow() end
+            if tick ~= mine then return end
+            due = false
+            if Readable() then ReadNow() end
         end)
     end
     -- Closing with a reading still waiting: read now, so what was just taken isn't kept as mail
     -- too, unless the game has already let go of the inbox.
     local function Settle()
-        if due and GetInboxNumItems() > 0 and select(7, GetInboxHeaderInfo(1)) then ReadNow() end
+        if due and Readable() then ReadNow() end
         due, tick, readAt = false, tick + 1, nil
     end
+    local hookedHide = false
     ns.On("MAIL_SHOW", function()
         mailOpen = true
+        -- The mail window can go without MAIL_CLOSED reaching us (MailTake.lua's Open): settled
+        -- then too. Updates after it still count, as an addon with a mail window of its own may
+        -- have put the game's away.
+        if not hookedHide and MailFrame and MailFrame.HookScript then
+            hookedHide = true
+            MailFrame:HookScript("OnHide", Settle)
+        end
         ns.ResetMailSubject()
         CreateAltsButton()
         PlaceAltsButton()
