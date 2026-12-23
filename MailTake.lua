@@ -48,10 +48,11 @@ function ns.MailStacks(id, out)
         attached = Plain(attached)
         if attached and attached ~= 0 then
             cod = Plain(cod)
+            local left = ns.AttachmentCount(attached) -- stop once they're all met (Mail.lua)
             for a = 1, MAX_RECEIVE do
                 local _, itemID, _, count = GetInboxItem(i, a)
-                count = Plain(count)
-                if Plain(itemID) == id and count then
+                itemID, count = Plain(itemID), Plain(count)
+                if itemID == id and count then
                     n = n + 1
                     local e = out[n] or {}
                     out[n] = e
@@ -59,6 +60,10 @@ function ns.MailStacks(id, out)
                     e.sender, e.days = Plain(sender), Plain(days)
                     e.cod = (cod and cod > 0) or nil
                     if not e.cod then takeable = takeable + count end
+                end
+                if itemID then
+                    left = left - 1
+                    if left <= 0 then break end
                 end
             end
         end
@@ -81,9 +86,17 @@ end
 
 -- Whether mail `index` holds `id`.
 local function MailHas(index, id)
+    local attached = Plain((select(8, GetInboxHeaderInfo(index))))
+    if not attached or attached == 0 then return false end
+    local left = ns.AttachmentCount(attached)
     for a = 1, MAX_RECEIVE do
         local _, itemID = GetInboxItem(index, a)
-        if Plain(itemID) == id then return true end
+        itemID = Plain(itemID)
+        if itemID == id then return true end
+        if itemID then
+            left = left - 1
+            if left <= 0 then return false end
+        end
     end
     return false
 end

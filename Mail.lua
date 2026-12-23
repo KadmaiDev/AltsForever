@@ -16,6 +16,15 @@ local MAX_SEND = ATTACHMENTS_MAX_SEND or 12
 local DAY = 86400
 local SENT_MAIL_DAYS = 30
 local WARN_WITHIN = 3 * DAY
+local SCAN_GAP = 0.5 -- seconds between two readings of the inbox while its updates keep coming
+
+-- How many attachments a mail's header says it has. A reader stops once it has met that many:
+-- asking about all 16 slots of every mail made some 1,700 calls per update with a full inbox
+-- (a player's report of slow mail, 2026-12-23). They can sit in any slots (taking one leaves a
+-- gap), and one the game says nothing about yet isn't counted, so the reading goes on past it.
+function ns.AttachmentCount(attached)
+    return type(attached) == "number" and attached or MAX_RECEIVE
+end
 
 -- Fills `out` with itemID -> count, and returns when the soonest mail carrying items
 -- or gold expires, and whether that mail will then be deleted rather than returned
@@ -26,10 +35,15 @@ function ns.ScanInbox(out)
     for i = 1, GetInboxNumItems() do
         local _, _, _, _, money, _, daysLeft, attached, _, wasReturned, _, canReply = GetInboxHeaderInfo(i)
         if attached and attached ~= 0 then
+            local left = ns.AttachmentCount(attached)
             for a = 1, MAX_RECEIVE do
                 local _, id, _, count = GetInboxItem(i, a)
                 if id and not issecretvalue(count) and count then
                     out[id] = (out[id] or 0) + count
+                end
+                if id then
+                    left = left - 1
+                    if left <= 0 then break end
                 end
             end
         end
@@ -325,15 +339,43 @@ function ns.StartMail()
         if ns.BagsWindowChanged then ns.BagsWindowChanged() end -- its Mail view, if open
     end
 
-    -- The inbox can only be read while the mailbox is open.
+    -- The inbox can only be read while the mailbox is open. It updates for every item taken and
+    -- several times as it opens, so it's read at once, then at most every SCAN_GAP: updates in
+    -- between wait for one reading at the end of it.
     local mailOpen = false
+    local readAt, due, tick = nil, false, 0 -- tick numbers the waits: only the latest acts
+    local function ReadNow()
+        due, tick = false, tick + 1
+        readAt = GetTime()
+        ScanInbox()
+    end
+    local function InboxChanged()
+        local wait = readAt and readAt + SCAN_GAP - GetTime() or 0
+        -- An emptied inbox costs nothing to read, and Settle can't tell it from a closed one.
+        if wait <= 0 or not C_Timer or GetInboxNumItems() == 0 then return ReadNow() end
+        if due then return end
+        due, tick = true, tick + 1
+        local mine = tick
+        C_Timer.After(wait, function()
+            if tick == mine and due and mailOpen then ReadNow() end
+        end)
+    end
+    -- Closing with a reading still waiting: read now, so what was just taken isn't kept as mail
+    -- too, unless the game has already let go of the inbox.
+    local function Settle()
+        if due and GetInboxNumItems() > 0 and select(7, GetInboxHeaderInfo(1)) then ReadNow() end
+        due, tick, readAt = false, tick + 1, nil
+    end
     ns.On("MAIL_SHOW", function()
         mailOpen = true
         ns.ResetMailSubject()
         CreateAltsButton()
         PlaceAltsButton()
     end)
-    ns.On("MAIL_CLOSED", function() mailOpen = false end)
+    ns.On("MAIL_CLOSED", function()
+        if mailOpen then Settle() end
+        mailOpen = false
+    end)
     ns.On("MAIL_SEND_INFO_UPDATE", function() ns.FillMailSubject() end)
     ns.On("GET_ITEM_INFO_RECEIVED", function(id, ok)
         if not subjectWait[id] then return end
@@ -345,7 +387,7 @@ function ns.StartMail()
         if SendMailFrame and SendMailFrame:IsVisible() then ns.FillMailSubject() end
     end)
     ns.On("MAIL_INBOX_UPDATE", function()
-        if mailOpen then ScanInbox() end
+        if mailOpen then InboxChanged() end
     end)
 
     -- Remember what's attached when you press Send; the attachments are only

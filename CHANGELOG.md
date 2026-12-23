@@ -1,3 +1,7 @@
+## Alts Forever (not yet released)
+
+- **Faster mail:** Alts Forever now does far less work at the mailbox, most of all with a full inbox or when opening one mail after another. It stops looking through a mail once it has found everything in it, and reads the inbox at most twice a second however often it changes. Thanks to the player who reported it and found the cause.
+
 ## Alts Forever 1.20.1
 
 - **Might of Stormwind:** the Alliance's world buff, the counterpart to Warchief's Blessing, now shows in the overview's World buffs column and its tooltips, listed after Warchief's Blessing.

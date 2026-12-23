@@ -387,3 +387,16 @@ test("right-click an item in your Mail view: Take some opens the list, Take all 
     if silk then silk.scripts.OnClick(silk, "RightButton") end
     eq(wow.menu, nil)
 end)
+
+test("marking mails reads each only until its attachments are met", function()
+    local ns = wow.load(FILES)
+    wow.ns = ns
+    wow.login(nil)
+    wow.inbox = { { { 1, 1 } }, { [2] = { CLAM, 1 }, [4] = { 1, 1 } }, { { 1, 1 }, [3] = { 2, 1 } }, { money = 5 } }
+    wow.openMailbox()
+    ns.ShowMailTake(CLAM)
+    eq((mtGlows()), "2")
+    wow.inboxReads = 0
+    ns.MarkMail()
+    eq(wow.inboxReads, 1 + 2 + 3)
+end)
