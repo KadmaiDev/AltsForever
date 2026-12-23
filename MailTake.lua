@@ -184,6 +184,14 @@ local function Snapshot(s)
             end
             s.stacks[(i - 1) * MAX_RECEIVE + a] = stack
         end
+        -- Fewer met than the header says it has: the empty ones may only be unreadable for a
+        -- moment, which mustn't pass for the stack having left (peer review, 2026-12-23). The
+        -- same for a header with nothing in it, not even the days left.
+        if left > 0 and type(Plain(attached)) == "number" or days == nil then
+            for a = (i - 1) * MAX_RECEIVE + 1, i * MAX_RECEIVE do
+                if s.stacks[a] == 0 then s.stacks[a] = -1 end
+            end
+        end
     end
 end
 for _, s in ipairs({ before, now }) do s.sender, s.subject, s.days, s.stacks = {}, {}, {}, {} end

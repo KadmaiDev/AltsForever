@@ -781,3 +781,25 @@ test("while a take waits, other inbox changes show in the list, and are checked 
     eq(select(2, ns.MailTaking()), true)
     assert(mtRows():find("88 ", 1, true), mtRows())
 end)
+
+test("a stack unreadable for a moment isn't gone while the header still counts it (peer review, 2026-12-23)", function()
+    for _, hide in ipairs({ "id", "count", "both", "header" }) do
+        local ns = mtStart()
+        wow.inbox = { { { CLAM, 5 } }, { { LINEN, 1 } } }
+        ns.TakeAllFromMail(CLAM)
+        eq(#wow.takes, 1)
+        -- Hidden for one update, still counted in the header.
+        if hide == "header" then
+            wow.blankMail = 1
+        else
+            wow.inbox[1][1] = { hide == "count" and CLAM or nil, hide == "id" and 5 or nil }
+        end
+        wow.fire("MAIL_INBOX_UPDATE")
+        wow.blankMail = nil
+        wow.inbox[1][1] = { CLAM, 5 }
+        mtRun(1)
+        eq(#wow.takes, 1, "asked for once"); eq(select(2, ns.MailTaking()), true)
+        wow.deliverMail(); mtRun(1)
+        eq(#wow.takes, 1); eq(wow.inbox[1][1][1], LINEN, "untouched")
+    end
+end)

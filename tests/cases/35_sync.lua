@@ -459,6 +459,20 @@ end)
 
 -- Codex review, 2026-12-23: a stranger's hello past 4 KB is dropped without the pop-up, so a
 -- first sync would only have said "No answer".
+test("a done levelling choice that says neither on nor off is passed over", function()
+    for _, on in ipairs({ "none", "junk", false }) do
+        local ns = syncStart()
+        ns.SetDoneLevelling("Tarn Moon", true)
+        SlashCmdList.ALTSFOREVER("sync Bob Smith")
+        syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+        local sent = on
+        if on == "none" then sent = nil end
+        syncFrom(ns, "Bob Smith", { k = "want", keys = {}, dl = { ["Tarn Moon"] = { t = NOW + 5, on = sent } } })
+        local tarn = ns.db.chars["Tarn Moon"]
+        eq(tarn.doneLevelling, on ~= false or nil); eq(tarn.doneLevellingAt, on == false and NOW + 5 or NOW)
+    end
+end)
+
 test("a role chosen and a done levelling mark go in the same message, each taken by its own time", function()
     local ns = syncStart()
     local role = ns.RoleChoices(ns.db.chars["Tarn Moon"])[1]

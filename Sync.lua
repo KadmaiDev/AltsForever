@@ -846,9 +846,9 @@ local function TakeDoneMarks(dl)
     for key, e in pairs(dl) do
         local c = type(key) == "string" and ns.db.chars[key]
         local at = type(e) == "table" and e.t
-        if c and type(at) == "number"
+        if c and type(at) == "number" and type(e.on) == "boolean"
             and not (type(c.doneLevellingAt) == "number" and c.doneLevellingAt >= at) then
-            c.doneLevelling, c.doneLevellingAt, changed = e.on == true or nil, at, true
+            c.doneLevelling, c.doneLevellingAt, changed = e.on or nil, at, true
         end
     end
     if changed then Changed() end
