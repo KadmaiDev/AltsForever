@@ -18,9 +18,11 @@
 -- each led by a marker: "a" whole, "b" first, "c" middle, "d" last.
 --   ping   { k = "ping" }                           anyone there? (at login; see above)
 --   hello  { k = "hello", v = PROTOCOL, reply = true|nil, auto = true|nil, have = { [key] = stamp },
---            lv = { [key] = { t = when chosen, p = { [profession] = true }, dt, d } }|nil (professions
+--            lv = { [key] = { t = when chosen, p = { [profession] = true } } }|nil (professions
 --            not being levelled; taken when later than ours, the logged-in character too) }
---   want   { k = "want", keys = { key, ... } }      the other side's characters we lack or have older
+--   want   { k = "want", keys = { key, ... },       the other side's characters we lack or have older
+--            dl = { [key] = { t = when chosen, on = true|false } }|nil (done levelling, taken like
+--            lv; here, once both sides have agreed, as a stranger's hello is dropped past 4 KB) }
 --   plan   { k = "plan", n = messages }             how many messages follow, for the progress bar
 --   char   { k = "char", key, c = character, ri = recipe info, fn = faction names, rs = ruleset,
 --            rc = recipe categories, pa = profession icons,
@@ -708,9 +710,7 @@ end
 -- Professions not being levelled, as chosen on either account (Professions.lua): every
 -- character's choice and when it was made, sent with the hello, so a choice reaches a
 -- character logged in on the other side, whose record is never replaced (Codex review,
--- 2026-11-28). Only characters with a choice; nil when none. With them, whether the character
--- is done being levelled (Character.lua): d, chosen at dt; older versions pass over an entry
--- without t.
+-- 2026-11-28). Only characters with a choice; nil when none.
 local function Levelling()
     local out
     for key, c in pairs(ns.db.chars) do
@@ -722,12 +722,6 @@ local function Levelling()
             end
             out = out or {}
             out[key] = { t = at, p = p }
-        end
-        at = c.doneLevellingAt
-        if type(at) == "number" then
-            out = out or {}
-            out[key] = out[key] or {}
-            out[key].dt, out[key].d = at, c.doneLevelling == true
         end
     end
     return out
@@ -751,16 +745,38 @@ local function TakeLevelling(lv)
             end
             c.notLevelling, c.notLevellingAt, changed = marks, at, true
         end
-        local doneAt = type(e) == "table" and e.dt
-        if c and type(doneAt) == "number"
-            and not (type(c.doneLevellingAt) == "number" and c.doneLevellingAt >= doneAt) then
-            c.doneLevelling, c.doneLevellingAt, changed = e.d == true or nil, doneAt, true
-        end
     end
     if changed then
         ns.craftVersion = ns.craftVersion + 1
         Changed()
     end
+end
+
+-- Characters marked done levelling (Character.lua) or unmarked again, the same way.
+local function DoneMarks()
+    local out
+    for key, c in pairs(ns.db.chars) do
+        local at = c.doneLevellingAt
+        if type(at) == "number" then
+            out = out or {}
+            out[key] = { t = at, on = c.doneLevelling == true }
+        end
+    end
+    return out
+end
+
+local function TakeDoneMarks(dl)
+    if type(dl) ~= "table" then return end
+    local changed = false
+    for key, e in pairs(dl) do
+        local c = type(key) == "string" and ns.db.chars[key]
+        local at = type(e) == "table" and e.t
+        if c and type(at) == "number"
+            and not (type(c.doneLevellingAt) == "number" and c.doneLevellingAt >= at) then
+            c.doneLevelling, c.doneLevellingAt, changed = e.on == true or nil, at, true
+        end
+    end
+    if changed then Changed() end
 end
 
 local function SendWant(s, name, have, lv)
@@ -773,7 +789,7 @@ local function SendWant(s, name, have, lv)
     end
     table.sort(keys)
     Debug("want %d from %s", #keys, name)
-    Send(name, s.target, { k = "want", keys = keys })
+    Send(name, s.target, { k = "want", keys = keys, dl = DoneMarks() })
 end
 
 local function Finish(name)
@@ -962,6 +978,7 @@ function handle.want(msg, sender, name)
     local s = sessions[name]
     if not s or s.wanted then return end
     s.wanted = true
+    TakeDoneMarks(msg.dl)
     SendChars(s, name, msg.keys)
 end
 

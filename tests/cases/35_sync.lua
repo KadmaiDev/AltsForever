@@ -420,22 +420,63 @@ test("done levelling: the later choice wins in a sync, whatever the age of the r
     local ns = syncStart()
     ns.SetDoneLevelling("Tarn Moon", true)
     SlashCmdList.ALTSFOREVER("sync Bob Smith")
-    local lv = syncSent(ns, "Bob Smith")[1].lv
-    eq(lv["Tarn Moon"].d, true); eq(lv["Tarn Moon"].dt, NOW)
-    eq(lv["Tarn Moon"].t, nil, "older versions pass it over")
-    -- For the character you're on: taken; an older one for Tarn: not.
-    syncFrom(ns, "Bob Smith-Realm", { k = "hello", v = 1, reply = true, have = {}, lv = {
-        Aldric = { dt = NOW - 5, d = true }, ["Tarn Moon"] = { dt = NOW - 5, d = false }, ["Mira Vale"] = { dt = "x", d = true } } })
+    eq(syncSent(ns, "Bob Smith")[1].lv, nil, "not in the hello")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+    syncPump()
+    local want = syncSent(ns, "Bob Smith")[2]
+    eq(want.k, "want"); eq(want.dl["Tarn Moon"].on, true); eq(want.dl["Tarn Moon"].t, NOW)
+    eq(want.dl.Aldric, nil, "only characters with a choice")
+    -- Theirs for the character you're on: taken; an older one for Tarn: not; junk: not.
+    syncFrom(ns, "Bob Smith", { k = "want", keys = {}, dl = {
+        Aldric = { t = NOW - 5, on = true }, ["Tarn Moon"] = { t = NOW - 5, on = false },
+        ["Mira Vale"] = { t = NOW, on = true }, ["Zed Iron"] = "junk" } })
     eq(ns.char.doneLevelling, true); eq(ns.char.doneLevellingAt, NOW - 5)
-    eq(ns.char.notLevellingAt, nil)
+    eq(ns.db.chars["Mira Vale"], nil, "nothing made up")
     local tarn = ns.db.chars["Tarn Moon"]
     eq(tarn.doneLevelling, true)
     -- A newer copy of her without it keeps ours; one with a later choice replaces it.
-    ns.db.syncWith = { ["Bob Smith"] = true }
     syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW + HOUR, money = 7 }) })
     eq(tarn.money, 7, "the rest taken"); eq(tarn.doneLevelling, true, "ours kept"); eq(tarn.doneLevellingAt, NOW)
     syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW + 2 * HOUR, doneLevellingAt = NOW + 9 }) })
     eq(tarn.doneLevelling, nil, "unticked over there, later"); eq(tarn.doneLevellingAt, NOW + 9)
+end)
+
+-- Codex review, 2026-12-23: a stranger's hello past 4 KB is dropped without the pop-up, so a
+-- first sync would only have said "No answer".
+test("done levelling marks never make the first hello to another account too big to be read", function()
+    local function big(marks)
+        local ns = wow.load(FILES)
+        wow.now = NOW
+        local chars = {}
+        for i = 1, 49 do
+            local name = ("Abcdef Ghij%02d"):format(i)
+            chars[name] = alt(name, "ROGUE", { updated = NOW, notLevelling = { Cooking = true }, notLevellingAt = NOW,
+                doneLevelling = marks and true or nil, doneLevellingAt = marks and NOW or nil })
+        end
+        wow.login({ v = 2, chars = chars })
+        runTimers()
+        wow.printed, wow.sent = {}, {}
+        SlashCmdList.ALTSFOREVER("sync Bob Smith")
+        syncPump()
+        return ns
+    end
+    big(true)
+    local pieces, bytes = wow.sent, 0
+    for _, m in ipairs(pieces) do bytes = bytes + #m[2] - 1 end
+    assert(bytes > 3000 and bytes <= 4096, bytes)
+    -- What the other account sees: a stranger's pieces, as they came.
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login({ v = 2, chars = { ["Abcdef Ghij07"] = alt("Abcdef Ghij07", "ROGUE", { updated = NOW }) } })
+    runTimers()
+    for _, m in ipairs(pieces) do wow.fire("CHAT_MSG_ADDON", "AltsForever", m[2], "WHISPER", "Aldric Two") end
+    eq(wow.popup and wow.popup.text, "Aldric Two", "their player is asked")
+    StaticPopupDialogs.ALTSFOREVER_SYNC.OnAccept(nil, wow.popup.data)
+    -- Then the marks, whatever their size.
+    local dl = {}
+    for i = 1, 400 do dl[("Abcdef Ghij%02d"):format(i)] = { t = NOW, on = true } end
+    syncFrom(ns, "Aldric Two", { k = "want", keys = {}, dl = dl })
+    eq(ns.db.chars["Abcdef Ghij07"].doneLevelling, true)
 end)
 
 test("other addons' messages, other channels and broken pieces are ignored", function()

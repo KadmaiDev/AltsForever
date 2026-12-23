@@ -125,6 +125,51 @@ test("the Account column shows itself with two accounts known, named by the most
     eq(cell(rowFor("Brak Iron"), 22), "Brak")
 end)
 
+test("two accounts whose most played characters share a first name go by the full names", function()
+    local saved = { v = 2, account = "aaa", chars = {
+        ["Kuro Don"] = alt("Kuro Don", "ROGUE", { account = "aaa", played = 500, level = 9 }),
+        ["Ann Low"] = alt("Ann Low", "ROGUE", { account = "aaa", level = 3 }),
+        ["Kuro Longbraid"] = alt("Kuro Longbraid", "WARRIOR", { account = "bbb", played = 900, level = 8 }),
+        ["Zed Iron"] = alt("Zed Iron", "WARRIOR", { account = "bbb", played = 10, level = 7 }) } }
+    saved.chars["Zed Iron"].runs = { { at = NOW - 60, map = 389, name = "Ragefire Chasm" } }
+    local ns = accountStart(saved)
+    SlashCmdList.ALTSFOREVER("")
+    eq(cell(rowFor("Ann Low"), 22), "Kuro Don"); eq(cell(rowFor("Zed Iron"), 22), "Kuro Longbraid")
+    ns.SortOverview("account")
+    eq(order(), "Aldric, Kuro Don, Ann Low, Kuro Longbraid, Zed Iron", "each account together")
+    assert(ns.InstanceText(NOW):find("Kuro Longbraid 1", 1, true), ns.InstanceText(NOW))
+    ns.ToggleLockouts()
+    local seen = false
+    for _, line in ipairs(AltsForeverLockoutsFrame.lines) do seen = seen or line.a.text == "Kuro Longbraid's account" end
+    eq(seen, true)
+    -- One named: the other can have the first name to itself, unless that's the name given.
+    ns.SetAccountName("bbb", "Bank")
+    eq(cell(rowFor("Ann Low"), 22), "Kuro")
+    ns.SetAccountName("bbb", "Kuro")
+    eq(cell(rowFor("Ann Low"), 22), "Kuro Don"); eq(cell(rowFor("Zed Iron"), 22), "Kuro")
+end)
+
+test("the accounts are read once per overview refresh, not once per row", function()
+    local ns = accountStart()
+    SlashCmdList.ALTSFOREVER("")
+    local n, read = 0, ns.ReadAccounts
+    ns.ReadAccounts = function() n = n + 1 return read() end
+    ns.RefreshOverview()
+    eq(n, 1)
+    SlashCmdList.ALTSFOREVER("columns account")
+    eq(ns.ColumnShown("account"), false)
+    wow.printed = {}
+    SlashCmdList.ALTSFOREVER("columns nonsense")
+    assert(table.concat(wow.printed, " "):find("account", 1, true), "the column list names it")
+end)
+
+test("a saved sort by account holds from the first opening after login", function()
+    local ns = accountStart({ v = 2, account = "aaa", overviewSort = "account", accountNames = { aaa = "Zoo", bbb = "Bank" }, chars = {
+        ["Main Two"] = alt("Main Two", "ROGUE", { account = "aaa", level = 60 }),
+        ["Zed Iron"] = alt("Zed Iron", "WARRIOR", { account = "bbb", level = 7 }) } })
+    eq(table.concat(ns.OverviewOrder(), ", "), "Zed Iron, Main Two, Aldric")
+end)
+
 test("with one account there's no Account column, tooltip line or menu entry", function()
     local ns = accountStart({ v = 2, account = "aaa", chars = {
         ["Main Two"] = alt("Main Two", "ROGUE", { account = "aaa", level = 9 }), ["Old Timer"] = alt("Old Timer", "PRIEST", { level = 6 }) } })

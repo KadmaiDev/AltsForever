@@ -350,7 +350,7 @@ local SORTS = {
     cooldowns = { up = true, value = function(_, c, now) return ns.CooldownSortValue(c, now) end },
     -- The most world buffs first.
     worldbuffs = { up = true, value = function(key, c, now) return ns.WorldBuffSortValue(key, c, now) end },
-    account = { up = true, value = function(_, c) return ns.AccountName(c.account) end },
+    account = { up = true, read = function() ns.ReadAccounts() end, value = function(_, c) return ns.AccountName(c.account) end },
     zone = { up = true, value = function(_, c) return c.zone end },
     played = { value = function(_, c, now) return ns.PlayedNow(c, now) end },
     seen = { value = function(key, c, now) return key == ns.charKey and now or c.updated or c.seen end },
@@ -520,6 +520,7 @@ function ns.OverviewOrder()
     if by then
         local now = time()
         for key in pairs(values) do values[key] = nil end
+        if by.read then by.read() end
         for _, key in ipairs(order) do values[key] = by.value(key, chars[key], now) end
     end
     parts[1], parts[2] = ns.GroupParts()
