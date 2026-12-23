@@ -76,6 +76,11 @@ local COLUMNS = {
     { title = L["World buffs"], width = 70, center = true, sort = "worldbuffs", id = "worldbuffs", hover = "worldbuffs",
         auto = function() return ns.AnyWorldBuffs() end,
         tip = L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Might of Stormwind, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] },
+    -- Which game account they're on; shown only once two are known (a player's request,
+    -- 2026-12-23).
+    { title = L["Account"], width = 80, sort = "account", id = "account",
+        auto = function() return ns.ManyAccounts() end,
+        tip = L["The game account each character is on, by its most played character until you name it: right-click a character and choose Name their account."] },
     { title = L["Zone"], width = 140, sort = "zone", id = "zone" },
     { title = L["Played"], width = 70, right = true, sort = "played", id = "played" },
     { title = L["Last seen"], width = 80, right = true, sort = "seen", id = "lastseen" },
@@ -345,6 +350,7 @@ local SORTS = {
     cooldowns = { up = true, value = function(_, c, now) return ns.CooldownSortValue(c, now) end },
     -- The most world buffs first.
     worldbuffs = { up = true, value = function(key, c, now) return ns.WorldBuffSortValue(key, c, now) end },
+    account = { up = true, value = function(_, c) return ns.AccountName(c.account) end },
     zone = { up = true, value = function(_, c) return c.zone end },
     played = { value = function(_, c, now) return ns.PlayedNow(c, now) end },
     seen = { value = function(key, c, now) return key == ns.charKey and now or c.updated or c.seen end },
@@ -571,6 +577,9 @@ local function RowTooltip(row)
         end
         tt:AddLine(line, 1, 1, 1)
     end
+    if ns.DoneLevelling(c) then tt:AddLine(GREY .. L["Done levelling"] .. "|r") end
+    local account = ns.ManyAccounts() and ns.AccountName(c.account)
+    if account then tt:AddDoubleLine(L["Account"], account, 1, 0.82, 0, 1, 1, 1) end
     local rested, cap, toFull = ns.RestedNow(c, now)
     if rested then
         local where = c.resting and L["logged out in an inn or city"] or L["logged out in the world"]
@@ -1473,9 +1482,10 @@ function Refresh()
         cells[19]:SetText(ns.LockoutText(c, now))
         cells[20]:SetText(ns.CooldownCell(c, now))
         cells[21]:SetText(ns.WorldBuffCell(key, c, now))
-        cells[22]:SetText(c.zone or (GREY .. "?|r"))
-        cells[23]:SetText(ns.PlayedText(c, now))
-        cells[24]:SetText(ns.SeenText(key, c, now))
+        cells[22]:SetText(ns.AccountName(c.account) or (GREY .. "?|r"))
+        cells[23]:SetText(c.zone or (GREY .. "?|r"))
+        cells[24]:SetText(ns.PlayedText(c, now))
+        cells[25]:SetText(ns.SeenText(key, c, now))
         played = played + (ns.PlayedNow(c, now) or 0)
         row:SetShown(not hidden)
     end

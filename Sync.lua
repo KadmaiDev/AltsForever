@@ -18,7 +18,7 @@
 -- each led by a marker: "a" whole, "b" first, "c" middle, "d" last.
 --   ping   { k = "ping" }                           anyone there? (at login; see above)
 --   hello  { k = "hello", v = PROTOCOL, reply = true|nil, auto = true|nil, have = { [key] = stamp },
---            lv = { [key] = { t = when chosen, p = { [profession] = true } } }|nil (professions
+--            lv = { [key] = { t = when chosen, p = { [profession] = true }, dt, d } }|nil (professions
 --            not being levelled; taken when later than ours, the logged-in character too) }
 --   want   { k = "want", keys = { key, ... } }      the other side's characters we lack or have older
 --   plan   { k = "plan", n = messages }             how many messages follow, for the progress bar
@@ -592,10 +592,13 @@ local function Merge(msg)
         -- on their account is always newer there, and ours never reaches them (Codex
         -- review, 2026-11-28).
         local mark, markAt, theirs = c.notLevelling, c.notLevellingAt, inc.notLevellingAt
+        local done, doneAt, theirsDone = c.doneLevelling, c.doneLevellingAt, inc.doneLevellingAt
+        local keepDone = type(doneAt) == "number" and not (type(theirsDone) == "number" and theirsDone >= doneAt)
         local keepOurs = type(markAt) == "number" and not (type(theirs) == "number" and theirs >= markAt)
         wipe(c)
         for k, v in pairs(inc) do c[k] = v end
         if keepOurs then c.notLevelling, c.notLevellingAt = mark, markAt end
+        if keepDone then c.doneLevelling, c.doneLevellingAt = done, doneAt end -- (Character.lua)
     else
         db.chars[key] = inc
     end
@@ -705,7 +708,9 @@ end
 -- Professions not being levelled, as chosen on either account (Professions.lua): every
 -- character's choice and when it was made, sent with the hello, so a choice reaches a
 -- character logged in on the other side, whose record is never replaced (Codex review,
--- 2026-11-28). Only characters with a choice; nil when none.
+-- 2026-11-28). Only characters with a choice; nil when none. With them, whether the character
+-- is done being levelled (Character.lua): d, chosen at dt; older versions pass over an entry
+-- without t.
 local function Levelling()
     local out
     for key, c in pairs(ns.db.chars) do
@@ -717,6 +722,12 @@ local function Levelling()
             end
             out = out or {}
             out[key] = { t = at, p = p }
+        end
+        at = c.doneLevellingAt
+        if type(at) == "number" then
+            out = out or {}
+            out[key] = out[key] or {}
+            out[key].dt, out[key].d = at, c.doneLevelling == true
         end
     end
     return out
@@ -739,6 +750,11 @@ local function TakeLevelling(lv)
                 end
             end
             c.notLevelling, c.notLevellingAt, changed = marks, at, true
+        end
+        local doneAt = type(e) == "table" and e.dt
+        if c and type(doneAt) == "number"
+            and not (type(c.doneLevellingAt) == "number" and c.doneLevellingAt >= doneAt) then
+            c.doneLevelling, c.doneLevellingAt, changed = e.d == true or nil, doneAt, true
         end
     end
     if changed then

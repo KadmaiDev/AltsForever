@@ -1,3 +1,8 @@
+## Alts Forever (not yet released)
+
+- **Done levelling:** right-click a character in the overview and tick Done levelling for a bank or profession alt you won't level further. Their Rested and Full in columns then look as they do at the maximum level, so they sort last, and they leave the XP bar's list. Untick it any time; the choice follows a sync to your other account. Thanks to the player who asked.
+- **Which account is each character on?** Once Alts Forever knows characters from two or more of your game accounts (after a sync), the overview has an Account column, which you can sort by. An account goes by its most played character until you name it: right-click one of its characters and choose Name their account. The Lockouts window and the overview's instance count use that name too. Thanks to the player who asked.
+
 ## Alts Forever 1.20.1
 
 - **Might of Stormwind:** the Alliance's world buff, the counterpart to Warchief's Blessing, now shows in the overview's World buffs column and its tooltips, listed after Warchief's Blessing.

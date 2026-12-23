@@ -336,7 +336,7 @@ test("overview rows: you first, then by level; totals gold", function()
     SlashCmdList.ALTSFOREVER("")
     local rows = overviewRows()
     eq(#rows, 4)
-    eq(cell(rows[1], 1), "[MAGE]Aldric"); eq(cell(rows[1], 24), "|cff20ff20Online|r")
+    eq(cell(rows[1], 1), "[MAGE]Aldric"); eq(cell(rows[1], 25), "|cff20ff20Online|r")
     eq(cell(rows[1], 9), "|T136243:14:14:0:0:64:64:5:59:5:59|t", "a profession shows as its icon")
     eq(cell(rows[1], 10), "107")
     eq(cell(rows[1], 11), "|TInterface\\Icons\\Trade_Mining:14:14:0:0:64:64:5:59:5:59|t", "else the game's icon for it")
@@ -344,12 +344,12 @@ test("overview rows: you first, then by level; totals gold", function()
     eq(cell(rows[2], 1), "[MAGE]Far"); eq(cell(rows[2], 2), "60"); eq(cell(rows[2], 4), G .. "-|r")
     eq(cell(rows[3], 1), "[PRIEST]High")
     eq(cell(rows[3], 4), "|cff4da6ff150%|r", "was already full")
-    eq(cell(rows[3], 22), "Orgrimmar"); eq(cell(rows[3], 24), "3h ago")
+    eq(cell(rows[3], 23), "Orgrimmar"); eq(cell(rows[3], 25), "3h ago")
     eq(cell(rows[3], 8), "10000c", "under 100 gold: gold and silver, as the game writes it")
     eq(cell(rows[4], 1), "[ROGUE]Low"); eq(cell(rows[4], 2), "12")
     eq(rows[4].pct.text, G .. "10%|r", "the percentage in its own cell, so they line up")
     eq(rows[2].pct.text, "", "none at max level")
-    eq(cell(rows[4], 24), "2d ago")
+    eq(cell(rows[4], 25), "2d ago")
 end)
 
 test("an open overview updates when your money changes", function()
@@ -509,12 +509,12 @@ test("the overview starts by level with you first, the arrow on Level, nothing s
     eq(f.sortArrow.texture, "Interface\\Buttons\\Arrow-Down-Up")
     eq(f.sortArrow.point[2], f.sorts.level.title, "beside the Level title")
     eq(AltsForeverDB.overviewSort, nil); eq(AltsForeverDB.overviewSortRev, nil)
-    for _, name in ipairs({ "name", "level", "rested", "restedFull", "wellRested", "legacy", "gold", "cooking", "firstaid", "fishing", "mail", "bags", "bank", "cooldowns", "worldbuffs", "zone", "played", "seen" }) do
+    for _, name in ipairs({ "name", "level", "rested", "restedFull", "wellRested", "legacy", "gold", "cooking", "firstaid", "fishing", "mail", "bags", "bank", "cooldowns", "worldbuffs", "account", "zone", "played", "seen" }) do
         assert(f.sorts[name], name .. " can be clicked")
     end
     local n = 0
     for _ in pairs(f.sorts) do n = n + 1 end
-    eq(n, 18, "professions and lockouts can't")
+    eq(n, 19, "professions and lockouts can't")
 end)
 
 test("clicking a column title orders by it, you among the rest; again turns it round", function()
@@ -903,7 +903,8 @@ test("columns can be hidden from the titles' right-click menu, and brought back"
     eq(AltsForeverDB.hiddenColumns.gold, nil)
     eq(AltsForeverDB.hiddenColumns.cooldowns, false, "every column, the empty Cooldowns one too")
     eq(AltsForeverDB.hiddenColumns.worldbuffs, false, "and the empty World buffs one")
-    eq(f.width, full + 70 + 70)
+    eq(AltsForeverDB.hiddenColumns.account, false, "and Account, with one account")
+    eq(f.width, full + 70 + 70 + 80)
     eq(columnsMenu("Show all columns").enabled, false, "now all are shown")
     eq(row.cells[8].shown, true); eq(row.cells[9].point[4], profX)
     eq(f.sorts.gold.shown, true)
@@ -984,14 +985,14 @@ test("hidden columns are kept between sessions; the window never gets too narrow
     eq(f.width, 560)
     for _, row in ipairs(overviewRows()) do
         eq(row.cells[1].shown, true)
-        for i = 2, 23 do eq(row.cells[i].shown, false, "cell " .. i) end
+        for i = 2, 25 do eq(row.cells[i].shown, false, "cell " .. i) end
     end
     eq(ns.ColumnShown("gold"), false)
     -- The cog menu has the list too; the minimap's menu doesn't.
     ns.ShowOptionsMenu(f.cog, true)
     local columns = wow.menuItem("Columns")
     eq(columns.items[1].text, "Show all columns")
-    eq(#columns.items, 19, "the eighteen columns and Show all")
+    eq(#columns.items, 20, "the nineteen columns and Show all")
     local second = 0
     for _, item in ipairs(columns.items) do
         if item.text == "Secondary professions" then second = second + 1 end
@@ -1037,14 +1038,14 @@ test("the grip widens the overview: every column with text gets its share, kept 
     eq(f.width, full + 200)
     local after, pct2, bagsX2 = widths()
     local added = pct2 - pct
-    for i = 1, 24 do
+    for i = 1, 25 do
         if i ~= 2 then added = added + (after[i] - before[i]) end
     end
     eq(added, 200, "all of it shared out")
     eq(after[2], 18, "the level keeps its narrow cell; its percentage gets the Level column's share")
     eq(after[9], before[9], "profession icons stay their size")
     eq(after[1] - before[1], 26, "the Character column its share: 200 x 180 of the 1342 shared")
-    eq(after[22] - before[22], 21, "Zone its share")
+    eq(after[23] - before[23], 21, "Zone its share")
     assert(bagsX2 > bagsX, "the columns after move along")
     eq(f.sorts.name.width, 180 + 26 - 2, "the title's button too")
     eq(row.spaces[2].width, after[17] + 8 - 2, "and the bag space buttons")
@@ -1099,7 +1100,7 @@ test("damaged hidden columns hide nothing; the Character column can't be hidden"
         local saved = overviewAlts()
         saved.hiddenColumns = bad
         local _, ns = sortStart(saved)
-        for i = 1, 24 do eq(overviewRows()[1].cells[i].shown, i ~= 20 and i ~= 21, "cell " .. i .. " (Cooldowns, World buffs: nobody has one)") end
+        for i = 1, 25 do eq(overviewRows()[1].cells[i].shown, i < 20 or i > 22, "cell " .. i .. " (Cooldowns, World buffs, Account: nothing to show)") end
         ns.SetColumnShown("name", false)
         ns.SetColumnShown("character", false)
         eq(overviewRows()[1].cells[1].shown, true)

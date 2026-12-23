@@ -262,7 +262,8 @@ local CHAR_FIELDS = {
     layout = "table", profs = "table", profMax = "table", recipes = "table", crafts = "table",
     reps = "table", duraSlots = "table", saves = "table", saveKills = "table",
     account = "string", runs = "table", recipesAt = "table", links = "table", cooldowns = "table", wbuffs = "table",
-    skills = "table", notLevelling = "table", notLevellingAt = "number", currencies = "table",
+    skills = "table", notLevelling = "table", notLevellingAt = "number",
+    doneLevelling = "boolean", doneLevellingAt = "number", currencies = "table",
     spec1 = "number", spec2 = "number", specGroup = "number", talents = "table", respecs = "table",
 }
 local DB_FIELDS = {
@@ -282,6 +283,7 @@ local DB_FIELDS = {
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
     currencyGroups = "table", currencyHeadings = "table", hiddenChars = "table", hideHintSeen = "boolean", openAtLogin = "boolean", specArt = "table", talentTrees = "table",
     guildBanks = "table", guildBankOff = "boolean",
+    accountNames = "table",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -434,6 +436,10 @@ end
 local function Repair(saved)
     for field, kind in pairs(DB_FIELDS) do
         if saved[field] ~= nil and type(saved[field]) ~= kind then saved[field] = nil end
+    end
+    if saved.accountNames then
+        KeepOnly(saved.accountNames, "string", "string")
+        if next(saved.accountNames) == nil then saved.accountNames = nil end
     end
     if saved.icons then
         for place, icon in pairs(saved.icons) do

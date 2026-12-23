@@ -716,3 +716,8 @@ L["World buffs: a new overview column shows which characters carry Rallying Cry,
 L["World buffs: Might of Stormwind, the Alliance's counterpart to Warchief's Blessing, now shows in the World buffs column."] = "Améliorations mondiales : Puissance de Hurlevent, l'équivalent de l'Alliance à la Bénédiction du chef de guerre, apparaît maintenant dans la colonne des améliorations mondiales."
 L["Choose which profession cooldowns show: right-click a Cooldowns cell, or Cooldowns to show... on the Extras settings page. Cooldowns of an hour or so are left out."] = "Choisissez les temps de recharge de métier affichés : clic droit sur une case Recharges, ou Recharges affichées... sur la page de réglages Extras. Les recharges d'une heure environ sont omises."
 L["Larger text in Alts Forever's windows: a new setting on the Options page."] = "Texte plus grand dans les fenêtres d'Alts Forever : un nouveau réglage sur la page des options."
+L["Done levelling"] = "Montée de niveau terminée"
+L["Account"] = "Compte"
+L["Name their account..."] = "Nommer son compte..."
+L["A name for the game account %s is on. Leave it empty to use its most played character's name."] = "Un nom pour le compte de jeu où se trouve %s. Laissez vide pour utiliser le nom de son personnage le plus joué."
+L["The game account each character is on, by its most played character until you name it: right-click a character and choose Name their account."] = "Le compte de jeu de chaque personnage, d'après son personnage le plus joué tant que vous ne l'avez pas nommé : clic droit sur un personnage, puis Nommer son compte."

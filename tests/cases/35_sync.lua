@@ -416,6 +416,28 @@ test("not-levelling choices from a hello count only once the swap is accepted", 
     eq(ns.db.chars["Tarn Moon"].notLevellingAt, NOW + 5)
 end)
 
+test("done levelling: the later choice wins in a sync, whatever the age of the rest", function()
+    local ns = syncStart()
+    ns.SetDoneLevelling("Tarn Moon", true)
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    local lv = syncSent(ns, "Bob Smith")[1].lv
+    eq(lv["Tarn Moon"].d, true); eq(lv["Tarn Moon"].dt, NOW)
+    eq(lv["Tarn Moon"].t, nil, "older versions pass it over")
+    -- For the character you're on: taken; an older one for Tarn: not.
+    syncFrom(ns, "Bob Smith-Realm", { k = "hello", v = 1, reply = true, have = {}, lv = {
+        Aldric = { dt = NOW - 5, d = true }, ["Tarn Moon"] = { dt = NOW - 5, d = false }, ["Mira Vale"] = { dt = "x", d = true } } })
+    eq(ns.char.doneLevelling, true); eq(ns.char.doneLevellingAt, NOW - 5)
+    eq(ns.char.notLevellingAt, nil)
+    local tarn = ns.db.chars["Tarn Moon"]
+    eq(tarn.doneLevelling, true)
+    -- A newer copy of her without it keeps ours; one with a later choice replaces it.
+    ns.db.syncWith = { ["Bob Smith"] = true }
+    syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW + HOUR, money = 7 }) })
+    eq(tarn.money, 7, "the rest taken"); eq(tarn.doneLevelling, true, "ours kept"); eq(tarn.doneLevellingAt, NOW)
+    syncFrom(ns, "Bob Smith", { k = "char", key = "Tarn Moon", c = alt("Tarn Moon", "DRUID", { updated = NOW + 2 * HOUR, doneLevellingAt = NOW + 9 }) })
+    eq(tarn.doneLevelling, nil, "unticked over there, later"); eq(tarn.doneLevellingAt, NOW + 9)
+end)
+
 test("other addons' messages, other channels and broken pieces are ignored", function()
     local ns = syncStart()
     wow.fire("CHAT_MSG_ADDON", "DBMv4-Ver", "ahello", "WHISPER", "Cara Lin")

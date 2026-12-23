@@ -716,3 +716,8 @@ L["World buffs: a new overview column shows which characters carry Rallying Cry,
 L["World buffs: Might of Stormwind, the Alliance's counterpart to Warchief's Blessing, now shows in the World buffs column."] = "世界增益：暴风城之力（联盟对应酋长的祝福的增益）现在显示在世界增益栏中。"
 L["Choose which profession cooldowns show: right-click a Cooldowns cell, or Cooldowns to show... on the Extras settings page. Cooldowns of an hour or so are left out."] = "选择显示哪些专业冷却：右键点击冷却单元格，或在“其他功能”设置页使用“显示的冷却...”。约一小时的冷却会被略去。"
 L["Larger text in Alts Forever's windows: a new setting on the Options page."] = "Alts Forever 窗口中的更大文字：选项页上的新设置。"
+L["Done levelling"] = "不再练级"
+L["Account"] = "账号"
+L["Name their account..."] = "为账号命名..."
+L["A name for the game account %s is on. Leave it empty to use its most played character's name."] = "为%s所在的游戏账号取一个名称。留空则使用该账号中游戏时间最长的角色名。"
+L["The game account each character is on, by its most played character until you name it: right-click a character and choose Name their account."] = "每个角色所在的游戏账号，命名之前以该账号中游戏时间最长的角色表示：右键点击角色并选择“为账号命名”。"

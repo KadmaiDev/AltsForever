@@ -716,3 +716,8 @@ L["World buffs: a new overview column shows which characters carry Rallying Cry,
 L["World buffs: Might of Stormwind, the Alliance's counterpart to Warchief's Blessing, now shows in the World buffs column."] = "Beneficios de mundo: Poderío de Ventormenta, el equivalente de la Alianza a la Bendición del Jefe de Guerra, ahora aparece en la columna de beneficios de mundo."
 L["Choose which profession cooldowns show: right-click a Cooldowns cell, or Cooldowns to show... on the Extras settings page. Cooldowns of an hour or so are left out."] = "Elige qué tiempos de reutilización de profesión se muestran: clic derecho en una celda de Reutilizaciones, o Reutilizaciones mostradas... en la página de ajustes Extras. Los de una hora o así se omiten."
 L["Larger text in Alts Forever's windows: a new setting on the Options page."] = "Texto más grande en las ventanas de Alts Forever: un nuevo ajuste en la página de Opciones."
+L["Done levelling"] = "Subida de nivel terminada"
+L["Account"] = "Cuenta"
+L["Name their account..."] = "Nombrar su cuenta..."
+L["A name for the game account %s is on. Leave it empty to use its most played character's name."] = "Un nombre para la cuenta de juego en la que está %s. Déjalo vacío para usar el nombre de su personaje más jugado."
+L["The game account each character is on, by its most played character until you name it: right-click a character and choose Name their account."] = "La cuenta de juego de cada personaje, según su personaje más jugado hasta que le pongas nombre: haz clic derecho en un personaje y elige Nombrar su cuenta."

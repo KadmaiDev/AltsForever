@@ -175,7 +175,7 @@ test("the overview's Cooldowns column: ready, how many, or the soonest; sorts; p
     eq(cell(rowOf("High"), 20), READY .. "Ready|r", "Mooncloth ready, the transmutes not")
     eq(cell(rowOf("Low"), 20), READY .. "2 ready|r", "one per profession")
     eq(cell(rowOf("Far"), 20), "2d 4h", "none ready: the soonest")
-    eq(cell(rowOf("High"), 22), "Orgrimmar", "Zone after World buffs")
+    eq(cell(rowOf("High"), 23), "Orgrimmar", "Zone after World buffs and Account")
     -- Sorted: the most ready first, then the soonest; none last.
     click("cooldowns")
     eq(overviewNames(), "Low, High, Far, Aldric")
