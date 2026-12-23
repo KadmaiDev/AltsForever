@@ -300,15 +300,15 @@ end)
 test("Take all counts what reaches the bags: emptied mail replaced by new mail with the item isn't a failure", function()
     local ns = mtStart()
     -- 200 mails, 3 loaded with 5 Clam Meat each; each emptied one lets in another the same.
-    wow.inbox = { { { CLAM, 5 } }, { { CLAM, 5 } }, { { CLAM, 5 } } }
+    wow.inbox = { { { CLAM, 5 }, days = 29 }, { { CLAM, 5 }, days = 28 }, { { CLAM, 5 }, days = 27 } }
     wow.inboxTotal = 200
     wow.fire("MAIL_INBOX_UPDATE")
     ns.ShowMailTake(CLAM)
     local f = AltsForeverMailTakeFrame
     f.all.scripts.OnClick(f.all)
-    for _ = 1, 4 do
+    for i = 1, 4 do
         wow.deliverMail()
-        wow.inbox[#wow.inbox + 1] = { { CLAM, 5 } } -- the game brings in the next mail
+        wow.inbox[#wow.inbox + 1] = { { CLAM, 5 }, days = 27 - i } -- the game brings in the next mail
         wow.fire("MAIL_INBOX_UPDATE")
         eq(ns.MailStacks(CLAM, {}) and select(2, ns.MailStacks(CLAM, {})), 15, "the inbox's count stays the same")
         mtRun(1)
@@ -420,7 +420,7 @@ end
 
 test("a take's items reaching the bags late aren't taken for the next one's", function()
     local ns = mtStart()
-    wow.inbox = { { { CLAM, 5 } }, { { CLAM, 5 } }, { { LINEN, 1 } } }
+    wow.inbox = { { { CLAM, 5 }, days = 20 }, { { CLAM, 5 }, days = 19 }, { { LINEN, 1 } } }
     ns.TakeAllFromMail(CLAM)
     outOfMail(1); mtRun(1)
     eq(table.concat(wow.takes, " "), "1:1 1:1", "the first has left the mail: on to the second")
@@ -432,7 +432,7 @@ test("a take's items reaching the bags late aren't taken for the next one's", fu
     assert(wow.printed[#wow.printed]:find("Took 10.", 1, true), wow.printed[#wow.printed])
     -- The bags first: the stack still shows in the inbox, so its place is left alone.
     ns = mtStart()
-    wow.inbox = { { { CLAM, 5 } }, { { CLAM, 5 } }, { { LINEN, 1 } } }
+    wow.inbox = { { { CLAM, 5 }, days = 20 }, { { CLAM, 5 }, days = 19 }, { { LINEN, 1 } } }
     ns.TakeAllFromMail(CLAM)
     intoBags(5); mtRun(1)
     eq(#wow.takes, 1)
@@ -440,7 +440,7 @@ test("a take's items reaching the bags late aren't taken for the next one's", fu
     eq(#wow.takes, 2)
     -- One row at a time does the same.
     ns = mtStart()
-    wow.inbox = { { { CLAM, 5 } }, { { CLAM, 5 } }, { { LINEN, 1 } } }
+    wow.inbox = { { { CLAM, 5 }, days = 20 }, { { CLAM, 5 }, days = 19 }, { { LINEN, 1 } } }
     ns.ShowMailTake(CLAM)
     ns.TakeMailStack(ns.MailStacks(CLAM)[1])
     outOfMail(1)
@@ -452,10 +452,10 @@ end)
 
 test("a mail emptied now and deleted a moment later doesn't pass for the next row's take", function()
     local ns = mtStart()
-    wow.inbox = { { { CLAM, 5 } }, { { CLAM, 5 } }, { { LINEN, 1 } } }
+    wow.inbox = { { { CLAM, 5 }, days = 20 }, { { CLAM, 5 }, days = 19 }, { { LINEN, 1 } } }
     ns.ShowMailTake(CLAM)
     ns.TakeMailStack(ns.MailStacks(CLAM)[1])
-    wow.inbox[1] = {} -- emptied, not gone yet
+    wow.inbox[1] = { days = 20 } -- emptied, not gone yet
     wow.fire("MAIL_INBOX_UPDATE")
     ns.TakeMailStack(ns.MailStacks(CLAM)[1])
     eq(table.concat(wow.takes, " "), "1:1 2:1")
@@ -465,16 +465,101 @@ test("a mail emptied now and deleted a moment later doesn't pass for the next ro
     eq(select(2, ns.MailTaking()), false)
 end)
 
-test("a mail emptied while another with the item loads in its place: known by the bags and the inbox's total", function()
+test("a mail emptied while another with the item loads in its place is known by its time left", function()
     local ns = mtStart()
     wow.inboxTotal = 200
-    wow.inbox = { { { CLAM, 5 } } }
+    wow.inbox = { { { CLAM, 5 }, days = 20 } }
     ns.TakeAllFromMail(CLAM)
-    wow.inboxTotal = 199
     wow.fire("MAIL_INBOX_UPDATE"); mtRun(1)
-    eq(#wow.takes, 1, "the bags haven't it yet")
-    intoBags(5); mtRun(1)
+    eq(#wow.takes, 1)
+    wow.inbox, wow.inboxTotal = { { { CLAM, 5 }, days = 19 } }, 199
+    wow.fire("MAIL_INBOX_UPDATE"); mtRun(1)
     eq(#wow.takes, 2, "a new mail with as many")
+    -- Pushed out of the loaded mail by a new one: no fewer in all, so only the bags can say.
+    wow.inbox = { { { LINEN, 1 }, days = 30 } }
+    wow.fire("MAIL_INBOX_UPDATE"); mtRun(1)
+    eq(select(2, ns.MailTaking()), true)
+    intoBags(5); mtRun(1)
+    eq(select(2, ns.MailTaking()), true, "the first one's")
+    intoBags(5); mtRun(1)
+    eq(select(2, ns.MailTaking()), false)
+end)
+
+test("another stack of the item leaving the mail isn't the take's answer (peer review, 2026-12-23)", function()
+    local ns = mtStart()
+    wow.inbox = { { { CLAM, 5 } }, { { LINEN, 1 } }, { { CLAM, 5 } } }
+    ns.TakeAllFromMail(CLAM)
+    outOfMail(3); mtRun(1) -- expired, or sent back
+    eq(table.concat(wow.takes, " "), "1:1", "the first is still there")
+    eq(select(2, ns.MailTaking()), true)
+    intoBags(5); mtRun(1) -- even with as many more in the bags
+    eq(#wow.takes, 1)
+    wow.fromMail[CLAM] = nil
+    wow.deliverMail(); mtRun(1)
+    eq(#wow.takes, 1); eq(wow.inbox[1][1][1], LINEN, "untouched")
+    assert(wow.printed[#wow.printed]:find("Took 5.", 1, true), wow.printed[#wow.printed])
+    -- The one before it goes: told apart by the time left, though ours has moved up.
+    ns = mtStart()
+    wow.inbox = { { { LINEN, 1 } }, { { CLAM, 5 }, days = 20 }, { { CLAM, 5 }, days = 19 }, { { LINEN, 2 } } }
+    ns.ShowMailTake(CLAM)
+    ns.TakeMailStack(ns.MailStacks(CLAM)[2])
+    outOfMail(2)
+    eq(select(2, ns.MailTaking()), true)
+    intoBags(5)
+    eq(select(2, ns.MailTaking()), true, "the inbox can tell: it's still there")
+    outOfMail(2)
+    eq(select(2, ns.MailTaking()), false)
+    -- New mail on top while the one asked for stays.
+    ns = mtStart()
+    wow.inbox = { { { CLAM, 5 }, days = 20 }, { { LINEN, 1 } } }
+    ns.TakeAllFromMail(CLAM)
+    table.insert(wow.inbox, 1, { { CLAM, 5 }, days = 30 })
+    wow.fire("MAIL_INBOX_UPDATE"); mtRun(1)
+    eq(#wow.takes, 1)
+end)
+
+test("two mails too alike to tell apart: the bags decide, and with no sign from them it stops", function()
+    local ns = mtStart()
+    wow.inbox = { { { CLAM, 5 }, days = 20 }, { { CLAM, 5 }, days = 20 }, { { LINEN, 1 } } }
+    ns.TakeAllFromMail(CLAM)
+    outOfMail(1); mtRun(1)
+    eq(#wow.takes, 1, "which of them went?")
+    intoBags(5); mtRun(1)
+    eq(#wow.takes, 2)
+    outOfMail(1); mtRun(1)
+    assert(wow.printed[#wow.printed]:find("Took 10.", 1, true), wow.printed[#wow.printed])
+    -- What an earlier row's take brought, late, isn't theirs.
+    ns = mtStart()
+    wow.inbox = { { { CLAM, 5 }, days = 21 }, { { CLAM, 5 }, days = 20 }, { { CLAM, 5 }, days = 20 } }
+    ns.ShowMailTake(CLAM)
+    ns.TakeMailStack(ns.MailStacks(CLAM)[1]); outOfMail(1)
+    ns.TakeMailStack(ns.MailStacks(CLAM)[1]); outOfMail(1)
+    eq(#wow.takes, 2)
+    intoBags(5)
+    eq(select(2, ns.MailTaking()), true)
+    intoBags(5)
+    eq(select(2, ns.MailTaking()), false)
+    ns = mtStart()
+    wow.inbox = { { { CLAM, 5 }, days = 20 }, { { CLAM, 5 }, days = 20 }, { { LINEN, 1 } } }
+    ns.TakeAllFromMail(CLAM)
+    outOfMail(2)
+    mtRun(); mtRun()
+    eq(#wow.takes, 1); eq(ns.MailTaking(), nil)
+    assert(wow.printed[#wow.printed]:find("didn't hand it over", 1, true), wow.printed[#wow.printed])
+end)
+
+test("a sender the game hasn't loaded, or an attachment it won't name, doesn't make the stack look gone", function()
+    local ns = mtStart()
+    wow.inboxTotal = 10
+    wow.inbox = { { { CLAM, 5 }, sender = wow.SECRET }, { { LINEN, 1 } } }
+    ns.TakeAllFromMail(CLAM)
+    wow.inbox[1].sender = "Kadmai Moonwhisper"
+    wow.inboxTotal = 9
+    wow.fire("MAIL_INBOX_UPDATE")
+    eq(select(2, ns.MailTaking()), true)
+    wow.inbox[1][1] = { wow.SECRET, wow.SECRET }
+    wow.fire("MAIL_INBOX_UPDATE")
+    eq(select(2, ns.MailTaking()), true)
 end)
 
 test("mail whose charge the game won't tell, or that has one by now, is never taken", function()

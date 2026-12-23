@@ -422,7 +422,13 @@ function ns.ScanRecipes(c)
     local known, made = c.recipes[prof] or {}, c.crafts[prof] or {}
     if whole then
         wipe(known)
-        wipe(made)
+        -- What a recipe still known makes stays while the game can't say (peer review,
+        -- 2026-12-23).
+        local read = {}
+        for _, lname in pairs(crafts) do read[lname] = true end
+        for item, lname in pairs(made) do
+            if not learned[lname] or read[lname] then made[item] = nil end
+        end
     end
     local info = InfoTable(prof)
     for lname, r in pairs(learned) do

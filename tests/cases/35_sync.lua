@@ -1276,11 +1276,19 @@ test("mail sent to an older copy of an alt never replaces the other account's ne
         syncPump()
     end
     swap()
+    eq(ns.char.roleAt, nil)
     eq(tarn.updated, NOW - DAY, "our newer copy stays"); eq(tarn.bags[118], 2)
     eq(tarn.mail[100], 6, "their mail added; what came before the mailbox was last open isn't")
     eq(tarn.role, "healer"); eq(ns.char.role, nil, "not a role a mage can have")
     swap()
     eq(tarn.mail[100], 6, "once, however often they tell us")
+    -- One that says nothing of the role changes nothing.
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+    syncFrom(ns, "Bob Smith", { k = "want", keys = {}, rl = { ["Tarn Moon"] = { t = NOW } } })
+    syncFrom(ns, "Bob Smith", { k = "done", n = 0 })
+    syncPump()
+    eq(tarn.role, "healer"); eq(tarn.roleAt, NOW - 30)
     -- A role cleared later (automatic) reaches us too.
     SlashCmdList.ALTSFOREVER("sync Bob Smith")
     syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
@@ -1487,6 +1495,21 @@ test("a long list of sent mail is bounded, and replaying it costs little and add
     local d = { mailSent = list(1, 1000) }
     ns.RepairChar(d)
     eq(#d.mailSent, MAX); eq(d.mailSent[MAX].at, NOW - 4000)
+    -- The same with a whole character from a sync, without moving the list up over and over.
+    ns.db.syncWith = { ["Bob Smith"] = true }
+    syncOffer(ns, "Bob Smith", { ["New Alt"] = NOW })
+    local remove, moved = table.remove, 0
+    table.remove = function(t, i)
+        if i and #t > MAX then moved = moved + #t - i end
+        return remove(t, i)
+    end
+    local ok, err = pcall(syncFrom, ns, "Bob Smith", { k = "char", key = "New Alt",
+        c = alt("New Alt", "MAGE", { updated = NOW, mailSent = list(1, 1000) }) })
+    table.remove = remove
+    assert(ok, err)
+    local sent = ns.db.chars["New Alt"].mailSent
+    eq(#sent, MAX); eq(sent[1].at, NOW - 5000 + 1000 - MAX + 1); eq(sent[MAX].at, NOW - 4000)
+    assert(moved <= 1000, moved .. " entries moved")
 end)
 
 test("a character asked for again and again is sent once, and only what was offered goes", function()

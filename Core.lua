@@ -402,8 +402,11 @@ local function RepairChar(c)
             end
         end
         table.sort(kept, function(a, b) return a.at < b.at end)
-        for i = 1, #kept - ns.MAX_MAIL_SENT do table.remove(kept, 1) end
-        c.mailSent = kept[1] and kept or nil
+        -- The newest of them, copied once: taking the first out of a long list again and
+        -- again moves all the rest each time (peer review, 2026-12-23).
+        local newest = {}
+        for i = math.max(#kept - ns.MAX_MAIL_SENT, 0) + 1, #kept do newest[#newest + 1] = kept[i] end
+        c.mailSent = newest[1] and newest or nil
     end
     if c.recipesAt then KeepOnly(c.recipesAt, "string", "number") end
     if c.skills then KeepOnly(c.skills, "number", "number") end

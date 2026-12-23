@@ -96,20 +96,19 @@ local mailOpen = false
 local job          -- the item Take all is working through
 local waiting      -- a take has gone out and nothing shows it came yet
 local tick = 0     -- numbers the timers: only the latest acts
--- What the takes of an item so far account for, so one's items arriving late never pass for
--- the next one's (peer review, 2026-12-22): the bags can be behind the inbox and the other way
--- round. Begun again when nothing has been taken for a while (Ledger).
+-- What the takes of an item so far brought, so one's items reaching the bags late never pass
+-- for the next one's (peer review, 2026-12-22). Begun again when nothing has been taken for a
+-- while (Ledger).
 local sentId       -- the item
-local sentCount    -- how many the take under way is for
+local sentMail, sentSlot, sentCount -- the stack the take under way is for
 local credited = 0 -- how many the takes before it brought
 local startHave    -- how many were in the bags before the first (nil: unreadable)
-local dropped = 0  -- how many have been seen to leave the mail
-local lastLeft     -- how many could be taken when last looked
 local sentTotal    -- mails in the inbox, counting those not loaded, when it went
 local sentAt = 0   -- when it went, or came
 local taken = 0    -- how many this Take all has brought
 local status       -- the window's line under the rows
-local scratch, probe = {}, {}
+local scratch = {}
+local before, now = {}, {} -- the inbox when the take went, and as it is (Snapshot)
 
 -- At a mailbox: MAIL_SHOW came and the game's mail window still shows. The window is checked
 -- too: a player could still press Take all after walking away from the mailbox (owner,
@@ -146,21 +145,113 @@ local function Stop(text)
     Refresh()
 end
 
--- Whether the take sent has come: as many have left the mail as the takes so far were for.
--- Emptying a mail can load another holding the item, which hides that; then the bags must have
--- gained as many and a mail must be gone. The bags alone are never enough: while the inbox
--- still shows the stack, taking the next would ask for the same place twice, and get whatever
--- has moved up into it. Nor is any other inbox update (new mail arriving, say) an answer.
-local function Came()
-    local _, left, _, total = ns.MailStacks(sentId, probe)
-    if left < lastLeft then dropped = dropped + lastLeft - left end
-    lastLeft = left
-    local due = credited + sentCount
-    if dropped < due then
-        local have = Have(sentId)
-        if not (have and startHave and have - startHave >= due and total < sentTotal) then return false end
+-- The loaded inbox into `s`: s.n mails, each one's sender, subject and days left, and its
+-- attachments as itemID * 1000 + count, MAX_RECEIVE to a mail (0 = none, -1 = the game won't
+-- say). Only while taking.
+local function Snapshot(s)
+    local shown, total = GetInboxNumItems()
+    s.n = Plain(shown) or 0
+    s.total = Plain(total) or s.n
+    for i = 1, s.n do
+        local _, _, sender, subject, _, _, days, attached = GetInboxHeaderInfo(i)
+        s.sender[i], s.subject[i], s.days[i] = Plain(sender) or false, Plain(subject) or false, Plain(days) or false
+        local any = issecretvalue(attached) or (attached and attached ~= 0)
+        for a = 1, MAX_RECEIVE do
+            local stack = 0
+            if any then
+                local _, itemID, _, count = GetInboxItem(i, a)
+                if issecretvalue(itemID) or issecretvalue(count) then
+                    stack = -1
+                elseif itemID and count then
+                    stack = itemID * 1000 + count
+                end
+            end
+            s.stacks[(i - 1) * MAX_RECEIVE + a] = stack
+        end
     end
-    credited, dropped, sentAt = due, due, time()
+end
+for _, s in ipairs({ before, now }) do s.sender, s.subject, s.days, s.stacks = {}, {}, {}, {} end
+
+-- Whether mail `j` now can be mail `i` from before: the same sender, subject and time left
+-- (within the seconds a take may be waited for; what isn't known fits anything), and nothing
+-- in it that wasn't there.
+local NEAR = (ANSWER_WAIT + 2) / DAY
+local function SameMail(i, j)
+    local d, e = before.days[i], now.days[j]
+    if d and e and (d - e > NEAR or e - d > NEAR) then return false end
+    local x, y = before.sender[i], now.sender[j]
+    if x and y and x ~= y then return false end
+    x, y = before.subject[i], now.subject[j]
+    if x and y and x ~= y then return false end
+    for a = 1, MAX_RECEIVE do
+        local was, is = before.stacks[(i - 1) * MAX_RECEIVE + a], now.stacks[(j - 1) * MAX_RECEIVE + a]
+        if is ~= 0 and is ~= was and is ~= -1 and was ~= -1 then return false end
+    end
+    return true
+end
+
+-- above[j]: the most mails before the one taken from that can be matched, in order, with the
+-- first j there are now; below[j]: the same for those after it with the ones from j on.
+local above, below = {}, {}
+local function Match()
+    local n = now.n
+    for j = 0, n + 1 do above[j], below[j] = 0, 0 end
+    for i = 1, sentMail - 1 do
+        local diagonal = 0
+        for j = 1, n do
+            local was = above[j]
+            above[j] = max(was, above[j - 1], SameMail(i, j) and diagonal + 1 or 0)
+            diagonal = was
+        end
+    end
+    for i = before.n, sentMail + 1, -1 do
+        local diagonal = 0
+        for j = n, 1, -1 do
+            local was = below[j]
+            below[j] = max(was, below[j + 1], SameMail(i, j) and diagonal + 1 or 0)
+            diagonal = was
+        end
+    end
+end
+
+-- What became of the very stack asked for: "gone", "there" or "unsure". The inbox as it was is
+-- lined up with the inbox as it is, once taking the stack as still there and once as gone;
+-- whichever leaves more mails in place is what happened. Another stack of the item leaving
+-- (its mail expired or sent back, say) is so never taken for this one (peer review,
+-- 2026-12-23). Neither better: mails too alike to tell apart, next to each other.
+local function Fate()
+    Match()
+    local stack = sentId * 1000 + sentCount
+    local there, gone, vanished = -1, -1, -1
+    for j = 0, now.n do
+        vanished = max(vanished, above[j] + below[j + 1])
+        if j > 0 and SameMail(sentMail, j) then
+            local is, fit = now.stacks[(j - 1) * MAX_RECEIVE + sentSlot], above[j - 1] + 1 + below[j + 1]
+            if is == stack or is == -1 then there = max(there, fit) else gone = max(gone, fit) end
+        end
+    end
+    if there > gone and there > vanished then return "there" end
+    if gone > there and gone >= vanished then return "gone" end
+    -- The whole mail gone: then there are fewer in all. If not, it may only have been pushed
+    -- out of those the game has loaded.
+    if vanished > there and now.total < sentTotal then return "gone" end
+    return "unsure"
+end
+
+-- Whether the take sent has come. The bags count only where the inbox can't tell, and must
+-- hold what every take of the item so far was for: while the inbox still shows the stack,
+-- taking the next would ask for the same place twice, and get whatever has moved up into it.
+-- Nor is any other inbox update (new mail arriving, say) an answer.
+local function Came()
+    Snapshot(now)
+    local fate = Fate()
+    if fate == "there" then return false end
+    local due = credited + sentCount
+    if fate == "unsure" then
+        local have = Have(sentId)
+        if not (have and startHave and have - startHave >= due) then return false end
+    end
+    credited, sentAt = due, time()
     if job then taken = taken + sentCount end
     return true
 end
@@ -169,7 +260,7 @@ end
 -- reach the bags (what's sold or used since would throw it out).
 local function Ledger(id)
     if sentId == id and time() - sentAt <= ANSWER_WAIT then return end
-    sentId, credited, dropped, startHave = id, 0, 0, Have(id)
+    sentId, credited, startHave = id, 0, Have(id)
 end
 
 -- The stack is read again right before it's taken: still that item and that many, in a mail
@@ -178,8 +269,8 @@ local function Send(id, mail, slot, count)
     local _, itemID, _, n = GetInboxItem(mail, slot)
     local _, _, _, _, _, cod = GetInboxHeaderInfo(mail)
     if Plain(itemID) ~= id or Plain(n) ~= count or Plain(cod) ~= 0 then return false end
-    local _, left, _, total = ns.MailStacks(id, probe)
-    sentCount, lastLeft, sentTotal, sentAt = count, left, total, time()
+    Snapshot(before)
+    sentMail, sentSlot, sentCount, sentTotal, sentAt = mail, slot, count, before.total, time()
     waiting = true
     tick = tick + 1
     local mine = tick

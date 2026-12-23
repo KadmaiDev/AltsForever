@@ -811,7 +811,8 @@ local function TakeEdits(rl, ms)
         local c = type(key) == "string" and ns.db.chars[key]
         if c and type(e) == "table" and type(e.t) == "number" and not (c.roleAt and c.roleAt >= e.t) then
             local role = e.r or nil
-            if RoleFits(c, role) then c.role, c.roleAt, changed = role, e.t, true end
+            -- Automatic is sent as false: with nothing there the choice is damaged.
+            if e.r ~= nil and RoleFits(c, role) then c.role, c.roleAt, changed = role, e.t, true end
         end
     end
     for key, list in pairs(type(ms) == "table" and ms or {}) do

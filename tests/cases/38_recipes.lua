@@ -131,6 +131,17 @@ test("a profession scan without a recipe's schematic keeps the reagents already 
     wow.fire("TRADE_SKILL_SHOW")
     eq(AltsForeverDB.recipeInfo.Blacksmithing["sharpening wheel"], "90;Sharpening Wheel;,2835:1,2840:1;5001;10;900001",
         "reagents and category kept")
+    -- What it makes too, until the game says something else or it's no longer known.
+    local crafts = ns.char.crafts.Blacksmithing
+    eq(crafts[SHARPENING_WHEEL], "sharpening wheel")
+    wow.tradeskill.recipes[5001].noSchematic = nil
+    wow.tradeskill.recipes[5001].item = 777
+    wow.fire("TRADE_SKILL_SHOW")
+    eq(crafts[777], "sharpening wheel"); eq(crafts[SHARPENING_WHEEL], nil, "read again: replaced")
+    wow.tradeskill.recipes[5001].noSchematic = true
+    wow.tradeskill.recipes[5001].learned = false
+    wow.fire("TRADE_SKILL_SHOW")
+    eq(crafts[777], nil, "unlearned")
 end)
 
 -- A smith who last opened Blacksmithing at 96 and is 120 now: the wheel has gone grey since.
