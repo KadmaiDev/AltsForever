@@ -272,7 +272,7 @@ L["Double-click: back to their usual width."] = "Doppelklick: zurück zur üblic
 L["Every overview column is shown."] = "Alle Spalten der Übersicht werden angezeigt."
 L["The %s column is shown."] = "Die Spalte %s wird angezeigt."
 L["The %s column is hidden. /af columns brings every column back."] = "Die Spalte %s ist ausgeblendet. /af columns bringt alle Spalten zurück."
-L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, zone, played or lastseen hides or shows that column."] = "/af columns zeigt wieder alle Spalten der Übersicht; /af columns und eines von level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, zone, played oder lastseen blendet diese Spalte aus oder ein."
+L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, guild, zone, played or lastseen hides or shows that column."] = "/af columns zeigt wieder alle Spalten der Übersicht; /af columns und eines von level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, guild, zone, played oder lastseen blendet diese Spalte aus oder ein."
 L["Pin to top"] = "Oben anheften"
 L["Unpin"] = "Lösen"
 L["Move up"] = "Nach oben"
@@ -720,12 +720,20 @@ L["Choose which profession cooldowns show: right-click a Cooldowns cell, or Cool
 L["Larger text in Alts Forever's windows: a new setting on the Options page."] = "Größere Schrift in den Fenstern von Alts Forever: eine neue Einstellung auf der Optionsseite."
 L["Done levelling"] = "Fertig gelevelt"
 L["Account"] = "Account"
-L["Name their account..."] = "Account benennen..."
+L["Automatic"] = "Automatisch"
+L["New account..."] = "Neuer Account..."
+L["Rename..."] = "Umbenennen..."
+L["A name for the game account %s is on. Your other characters there can then be put on it from their own Account menu."] = "Ein Name für den Spielaccount, auf dem %s ist. Deine anderen Charaktere dort kannst du ihm dann über ihr eigenes Account-Menü zuordnen."
+L["The game account each character is on, by its most played character until you name it. Right-click a character and choose Account to name it, or to put them on another one."] = "Der Spielaccount jedes Charakters, nach seinem meistgespielten Charakter, bis du ihn benennst. Rechtsklick auf einen Charakter und Account wählen, um ihn zu benennen oder den Charakter einem anderen zuzuordnen."
+L["The guild each character was last seen in. Blank means none; ? means you haven't logged in on them since this column was added."] = "Die Gilde, in der jeder Charakter zuletzt gesehen wurde. Leer heißt keine; ? heißt, dass du dich mit ihm noch nicht eingeloggt hast, seit es diese Spalte gibt."
 L["A name for the game account %s is on. Leave it empty to use its most played character's name."] = "Ein Name für den Spielaccount, auf dem %s ist. Leer lassen, um den Namen des meistgespielten Charakters zu verwenden."
-L["The game account each character is on, by its most played character until you name it: right-click a character and choose Name their account."] = "Der Spielaccount jedes Charakters, nach seinem meistgespielten Charakter, bis du ihn benennst: Rechtsklick auf einen Charakter und Account benennen wählen."
 
 -- What's new in 1.21.0
 L["Done levelling: right-click a bank or profession alt in the overview and tick it, and their rested XP no longer shows or counts in the sorting."] = "Fertig gelevelt: Rechtsklick auf einen Bank- oder Berufecharakter in der Übersicht und anhaken, dann wird seine Erholungs-EP nicht mehr angezeigt oder mitsortiert."
 L["Which account is each character on? After a sync with another account, the overview has an Account column. Right-click a character to name their account."] = "Welcher Charakter ist auf welchem Account? Nach einem Abgleich mit einem anderen Account hat die Übersicht eine Spalte Account. Rechtsklick auf einen Charakter, um seinen Account zu benennen."
 L["Faster mail: far less work at the mailbox, most of all with a full inbox."] = "Schnellere Post: viel weniger Arbeit am Briefkasten, vor allem bei vollem Posteingang."
 L["Fixes: a sync keeps the newer copy of a character, with roles you chose and mail you sent on the other account, and Take all waits for each item to arrive. Update both accounts."] = "Korrekturen: Ein Abgleich behält den neueren Stand eines Charakters, samt auf dem anderen Account gewählter Rollen und verschickter Post, und Alles nehmen wartet, bis jeder Gegenstand angekommen ist. Aktualisiere beide Accounts."
+
+-- What's new in 1.22.0
+L["Accounts sharing one WTF folder: right-click a character in the overview and choose Account to say which game account they're on. The Account column and the hourly instance counts follow."] = "Accounts mit gemeinsamem WTF-Ordner: Rechtsklick auf einen Charakter in der Übersicht und Account wählen, um anzugeben, auf welchem Spielaccount er ist. Die Spalte Account und die stündlichen Instanzzahlen richten sich danach."
+L["Guild column: the overview can show each character's guild. It starts hidden: right-click the column titles and tick Guild."] = "Spalte Gilde: Die Übersicht kann die Gilde jedes Charakters zeigen. Sie ist zunächst ausgeblendet: Rechtsklick auf die Spaltentitel und Gilde anhaken."

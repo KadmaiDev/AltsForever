@@ -1,3 +1,8 @@
+## Alts Forever 1.22.0 (not yet released)
+
+- **Say which account a character is on:** right-click a character in the overview and choose **Account** to put them on a game account by hand: one already known, or a new one you name. It's for accounts that share one WTF folder: they share one saved file too, so Alts Forever saw them all as one account, with no Account column and one hourly instance count for the lot. The Account column, its sorting, the Lockouts window and the instance counts follow your choice, and it's kept when you log in on the character. **Automatic** puts them back, and **Rename...** replaces Name their account. Thanks to the player who explained their setup.
+- **Guild column:** the overview can show each character's guild, and sort by it. It's hidden to start with: right-click the column titles and tick Guild (or type `/af columns guild`). A character's guild is recorded the next time you log in on them; until then it shows "?".
+
 ## Alts Forever 1.21.0
 
 - **Done levelling:** right-click a character in the overview and tick Done levelling for a bank or profession alt you won't level further. Their Rested and Full in columns then look as they do at the maximum level, so they sort last, and they leave the XP bar's list. Untick it any time; the choice follows a sync to your other account. Thanks to the player who asked.

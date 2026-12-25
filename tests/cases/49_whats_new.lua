@@ -96,11 +96,18 @@ test("what's new: in the options menu, and damaged values are dropped at load", 
     eq(AltsForeverWhatsNewFrame:IsShown(), true)
 end)
 
-test("what's new: 1.21.0's notes, told to a player coming from 1.20.1, listed first", function()
+test("what's new: 1.22.0's notes, told to a player coming from 1.21.0, listed first", function()
+    local ns = wnLogin({ v = 2, chars = { ["Brak Stone"] = alt("Brak Stone", "WARRIOR", {}) }, versionSeen = "1.21.0" }, "1.22.0")
+    assert(wnSaid():find("Updated to 1.22.0.", 1, true), wnSaid())
+    eq(ns.WHATS_NEW[1][1], "1.22.0")
+    eq(#ns.WHATS_NEW[1][2], 2)
+end)
+
+test("what's new: 1.21.0's notes, told to a player coming from 1.20.1", function()
     local ns = wnLogin({ v = 2, chars = { ["Brak Stone"] = alt("Brak Stone", "WARRIOR", {}) }, versionSeen = "1.20.1" }, "1.21.0")
     assert(wnSaid():find("Updated to 1.21.0.", 1, true), wnSaid())
-    eq(ns.WHATS_NEW[1][1], "1.21.0")
-    eq(#ns.WHATS_NEW[1][2], 4)
+    eq(ns.WHATS_NEW[2][1], "1.21.0")
+    eq(#ns.WHATS_NEW[2][2], 4)
 end)
 
 test("what's new: 1.20.1's notes, told to a player coming from 1.20.0, before older ones", function()

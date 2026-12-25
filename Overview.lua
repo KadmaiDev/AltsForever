@@ -77,10 +77,15 @@ local COLUMNS = {
         auto = function() return ns.AnyWorldBuffs() end,
         tip = L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Might of Stormwind, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] },
     -- Which game account they're on; shown only once two are known (a player's request,
-    -- 2026-12-23).
+    -- 2026-12-23), by themselves or put there by hand (Lockouts.lua MoveToAccount).
     { title = L["Account"], width = 80, sort = "account", id = "account",
         auto = function() return ns.ManyAccounts() end,
-        tip = L["The game account each character is on, by its most played character until you name it: right-click a character and choose Name their account."] },
+        tip = L["The game account each character is on, by its most played character until you name it. Right-click a character and choose Account to name it, or to put them on another one."] },
+    -- The guild they're in (owner's request, 2026-12-25): hidden until the player ticks it
+    -- (an `auto` column that never shows by itself), so nobody's window grows.
+    { title = L["Guild"], width = 140, sort = "guild", id = "guild",
+        auto = function() return false end,
+        tip = L["The guild each character was last seen in. Blank means none; ? means you haven't logged in on them since this column was added."] },
     { title = L["Zone"], width = 140, sort = "zone", id = "zone" },
     { title = L["Played"], width = 70, right = true, sort = "played", id = "played" },
     { title = L["Last seen"], width = 80, right = true, sort = "seen", id = "lastseen" },
@@ -351,6 +356,7 @@ local SORTS = {
     -- The most world buffs first.
     worldbuffs = { up = true, value = function(key, c, now) return ns.WorldBuffSortValue(key, c, now) end },
     account = { up = true, read = function() ns.ReadAccounts() end, value = function(_, c) return ns.AccountName(c.account) end },
+    guild = { up = true, value = function(_, c) return c.guild ~= "" and c.guild or nil end },
     zone = { up = true, value = function(_, c) return c.zone end },
     played = { value = function(_, c, now) return ns.PlayedNow(c, now) end },
     seen = { value = function(key, c, now) return key == ns.charKey and now or c.updated or c.seen end },
@@ -1484,9 +1490,10 @@ function Refresh()
         cells[20]:SetText(ns.CooldownCell(c, now))
         cells[21]:SetText(ns.WorldBuffCell(key, c, now))
         cells[22]:SetText(ns.AccountName(c.account) or (GREY .. "?|r"))
-        cells[23]:SetText(c.zone or (GREY .. "?|r"))
-        cells[24]:SetText(ns.PlayedText(c, now))
-        cells[25]:SetText(ns.SeenText(key, c, now))
+        cells[23]:SetText(c.guild or (GREY .. "?|r"))
+        cells[24]:SetText(c.zone or (GREY .. "?|r"))
+        cells[25]:SetText(ns.PlayedText(c, now))
+        cells[26]:SetText(ns.SeenText(key, c, now))
         played = played + (ns.PlayedNow(c, now) or 0)
         row:SetShown(not hidden)
     end

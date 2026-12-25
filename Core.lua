@@ -267,7 +267,7 @@ local CHAR_FIELDS = {
     skills = "table", notLevelling = "table", notLevellingAt = "number",
     doneLevelling = "boolean", doneLevellingAt = "number", currencies = "table",
     spec1 = "number", spec2 = "number", specGroup = "number", talents = "table", respecs = "table",
-    roleAt = "number", mailSent = "table",
+    roleAt = "number", mailSent = "table", autoAccount = "string", guild = "string",
 }
 local DB_FIELDS = {
     icons = "table", goldDays = "table", goldDaysBy = "table", factions = "table",
@@ -410,6 +410,7 @@ local function RepairChar(c)
         for i = math.max(#kept - ns.MAX_MAIL_SENT, 0) + 1, #kept do newest[#newest + 1] = kept[i] end
         c.mailSent = newest[1] and newest or nil
     end
+    if not c.account then c.autoAccount = nil end -- put on no account by hand (Lockouts.lua)
     if c.recipesAt then KeepOnly(c.recipesAt, "string", "number") end
     if c.skills then KeepOnly(c.skills, "number", "number") end
     if c.notLevelling then
@@ -1303,7 +1304,7 @@ function commands.columns(arg)
     end
     local id, title = ns.ColumnId(word)
     if not id then
-        return Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, zone, played or lastseen hides or shows that column."])
+        return Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, guild, zone, played or lastseen hides or shows that column."])
     end
     local on = not ns.ColumnShown(id)
     ns.SetColumnShown(id, on)
@@ -1520,7 +1521,7 @@ function commands.help()
     Print(L["/af scale 150 makes Alts Forever's windows one and a half times their size (any size from 50 to 300), on top of the game's UI scale."])
     Print(L["/af pin and a character's name pins them to the top of the overview, or unpins them."])
     Print(L["/af hide and a character's name hides them; /af unhide and the name shows them again."])
-    Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, zone, played or lastseen hides or shows that column."])
+    Print(L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, guild, zone, played or lastseen hides or shows that column."])
     Print(L["/af atlogin opens the overview by itself when you start playing, or stops it."])
     Print(L["/af largetext uses the game's normal text size in Alts Forever's windows instead of the small one, or goes back."])
     Print(L["/af resetwindows puts Alts Forever's windows back where they open by default."])

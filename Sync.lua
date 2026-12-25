@@ -637,10 +637,13 @@ local function Merge(msg)
         -- them hasn't seen is added to it.
         local role, roleAt, sent = c.role, c.roleAt, c.mailSent
         local keepRole = roleAt and not (inc.roleAt and inc.roleAt >= roleAt)
+        -- The account they were put on by hand here, unless they were there too.
+        local account = c.autoAccount and not inc.autoAccount and c.account
         wipe(c)
         for k, v in pairs(inc) do c[k] = v end
         if keepOurs then c.notLevelling, c.notLevellingAt = mark, markAt end
         if keepRole then c.role, c.roleAt = role, roleAt end
+        if account then ns.PlaceAccount(c, c.account, account) end -- (Lockouts.lua)
         ns.TakeMailSent(c, sent)
         if keepDone then c.doneLevelling, c.doneLevellingAt = done, doneAt end -- (Character.lua)
     else

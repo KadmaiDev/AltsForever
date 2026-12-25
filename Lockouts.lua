@@ -120,7 +120,8 @@ end
 -- instances it entered as c.runs = { { at = entered, left = time it left, last = the latest
 -- time it was known to be inside while not left, map = instance ID, zone = the copy's ID,
 -- name = "Ragefire Chasm" }, ... }, oldest first, and c.account says which game account it's
--- on (db.account: made once per saved file, and the saved file is per game account), so sync
+-- on (db.account: made once per saved file, and the saved file is per game account, unless the
+-- player put the character on another: ns.MoveToAccount), so sync
 -- brings another account's count along with its characters. A run counts until an hour after
 -- it was left (Nova's rule; the game's may count from entering, so this errs on the safe
 -- side); one still open that isn't yours now counts until an hour after `last`, so another
@@ -286,7 +287,7 @@ local function CountText(n, free, now)
 end
 
 local function ByAccount(a, b)
-    local mine = ns.db.account
+    local mine = ns.char.account
     if (a.id == mine) ~= (b.id == mine) then return a.id == mine end
     return a.main < b.main
 end
@@ -327,15 +328,100 @@ function ns.AccountName(id, chosen)
     return labels[id]
 end
 
+-- A name as typed: no spaces around it, no colour codes; "" when there's nothing left.
+local function CleanName(name)
+    return type(name) == "string" and (name:gsub("|", ""):match("^%s*(.-)%s*$")) or ""
+end
+
+local function StoreName(id, name)
+    local names = ns.db.accountNames or {}
+    names[id] = name
+    ns.db.accountNames = next(names) ~= nil and names or nil
+end
+
+local function AccountsChanged()
+    if ns.RefreshOverview then ns.RefreshOverview() end
+    if ns.LockoutsChanged then ns.LockoutsChanged() end
+end
+
 -- Empty or only spaces: back to the automatic name.
 function ns.SetAccountName(id, name)
     if not id then return end
-    name = type(name) == "string" and name:match("^%s*(.-)%s*$"):gsub("|", "") or ""
-    local names = ns.db.accountNames or {}
-    names[id] = name ~= "" and name or nil
-    ns.db.accountNames = next(names) ~= nil and names or nil
-    if ns.RefreshOverview then ns.RefreshOverview() end
-    if ns.LockoutsChanged then ns.LockoutsChanged() end
+    name = CleanName(name)
+    StoreName(id, name ~= "" and name or nil)
+    AccountsChanged()
+end
+
+-- Putting a character on an account by hand (a player's request, 2026-12-25: their accounts
+-- share one WTF folder, so one saved file, and one account ID for every character). c.account
+-- becomes the chosen one, which is all that everything else reads; c.autoAccount keeps the
+-- one they're on by themselves ("" = not known) and marks the choice, so a login updates that
+-- one instead (ns.StartLockouts) and Automatic can put them back. Only characters put
+-- somewhere by hand have it.
+local function NewAccountId() return format("%x%06x", time(), random(0, 0xffffff)) end
+
+-- The account a character is on by itself, whatever was chosen; nil when not known.
+function ns.AutoAccount(c)
+    local id = c.autoAccount or c.account
+    return id ~= "" and id or nil
+end
+
+-- `auto` = the account the character is on by itself (nil = not known), `chosen` = the one
+-- the player put them on (nil = none).
+function ns.PlaceAccount(c, auto, chosen)
+    if chosen and chosen ~= auto then
+        c.account, c.autoAccount = chosen, auto or ""
+    else
+        c.account, c.autoAccount = auto, nil
+    end
+end
+
+-- The other accounts this character could be put on, { id, name } by name: every one some
+-- character is on, but not the one it's on by itself (that's Automatic).
+function ns.AccountChoices(c)
+    ns.ReadAccounts()
+    local auto, out = ns.AutoAccount(c), {}
+    for id, label in pairs(labels) do
+        if id ~= auto then out[#out + 1] = { id, label } end
+    end
+    sort(out, function(a, b)
+        if a[2] ~= b[2] then return a[2] < b[2] end
+        return a[1] < b[1]
+    end)
+    return out
+end
+
+-- Puts a character on an account; `id` nil = back to the one it's on by itself.
+function ns.MoveToAccount(key, id)
+    local c = ns.db.chars[key]
+    if not c then return end
+    local was = c.account
+    ns.PlaceAccount(c, ns.AutoAccount(c), id)
+    -- An account made by hand that nobody is on any more is gone: its name too. (The saved
+    -- file's own always has the character you're on, if only by itself.)
+    if was and ns.db.accountNames and ns.db.accountNames[was] then
+        local used = false
+        for _, c2 in pairs(ns.db.chars) do
+            used = used or c2.account == was or c2.autoAccount == was
+        end
+        if not used then StoreName(was, nil) end
+    end
+    AccountsChanged()
+end
+
+-- Puts a character on the account of this name: one that goes by it already (upper and lower
+-- case alike), else a new one. Nothing typed, nothing done.
+function ns.MoveToNewAccount(key, name)
+    name = CleanName(name)
+    if name == "" or not ns.db.chars[key] then return end
+    ns.ReadAccounts()
+    local lower = name:lower()
+    for id, label in pairs(labels) do
+        if label:lower() == lower then return ns.MoveToAccount(key, id) end
+    end
+    local id = NewAccountId()
+    StoreName(id, name)
+    ns.MoveToAccount(key, id)
 end
 
 -- Whether characters of two or more accounts are known: only then is there anything to tell.
@@ -785,8 +871,8 @@ end
 
 function ns.StartLockouts()
     local db = ns.db
-    db.account = db.account or format("%x%06x", time(), random(0, 0xffffff))
-    ns.char.account = db.account
+    db.account = db.account or NewAccountId()
+    ns.PlaceAccount(ns.char, db.account, ns.char.autoAccount and ns.char.account)
     castFrame = CreateFrame("Frame")
     castFrame:SetScript("OnEvent", function(_, _, ...) OnCast(...) end)
     ns.On("PLAYER_ENTERING_WORLD", Entered)

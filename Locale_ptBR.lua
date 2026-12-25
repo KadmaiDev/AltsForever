@@ -272,7 +272,7 @@ L["Double-click: back to their usual width."] = "Clique duplo: voltam à largura
 L["Every overview column is shown."] = "Todas as colunas do resumo estão sendo exibidas."
 L["The %s column is shown."] = "A coluna %s está sendo exibida."
 L["The %s column is hidden. /af columns brings every column back."] = "A coluna %s está oculta. /af columns traz todas as colunas de volta."
-L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, zone, played or lastseen hides or shows that column."] = "/af columns mostra novamente todas as colunas do resumo; /af columns e uma de level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, zone, played ou lastseen oculta ou mostra essa coluna."
+L["/af columns shows every overview column again; /af columns and one of level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, guild, zone, played or lastseen hides or shows that column."] = "/af columns mostra novamente todas as colunas do resumo; /af columns e uma de level, rested, restedfull, wellrested, legacy, gold, professions, secondary, mail, bags, bank, lockouts, cooldowns, worldbuffs, account, guild, zone, played ou lastseen oculta ou mostra essa coluna."
 L["Pin to top"] = "Fixar no topo"
 L["Unpin"] = "Desafixar"
 L["Move up"] = "Mover para cima"
@@ -720,12 +720,20 @@ L["Choose which profession cooldowns show: right-click a Cooldowns cell, or Cool
 L["Larger text in Alts Forever's windows: a new setting on the Options page."] = "Texto maior nas janelas do Alts Forever: uma nova configuração na página de Opções."
 L["Done levelling"] = "Evolução concluída"
 L["Account"] = "Conta"
-L["Name their account..."] = "Nomear a conta..."
+L["Automatic"] = "Automático"
+L["New account..."] = "Nova conta..."
+L["Rename..."] = "Renomear..."
+L["A name for the game account %s is on. Your other characters there can then be put on it from their own Account menu."] = "Um nome para a conta de jogo em que %s está. Seus outros personagens dessa conta podem então ser colocados nela pelo próprio menu Conta de cada um."
+L["The game account each character is on, by its most played character until you name it. Right-click a character and choose Account to name it, or to put them on another one."] = "A conta de jogo de cada personagem, pelo personagem mais jogado dela até você dar um nome. Clique com o botão direito num personagem e escolha Conta para nomeá-la ou para colocar o personagem em outra."
+L["The guild each character was last seen in. Blank means none; ? means you haven't logged in on them since this column was added."] = "A guilda em que cada personagem foi visto pela última vez. Em branco significa nenhuma; ? significa que você não entrou com ele desde que esta coluna foi adicionada."
 L["A name for the game account %s is on. Leave it empty to use its most played character's name."] = "Um nome para a conta de jogo em que %s está. Deixe vazio para usar o nome do personagem mais jogado dela."
-L["The game account each character is on, by its most played character until you name it: right-click a character and choose Name their account."] = "A conta de jogo de cada personagem, pelo personagem mais jogado dela até você dar um nome: clique com o botão direito num personagem e escolha Nomear a conta."
 
 -- What's new in 1.21.0
 L["Done levelling: right-click a bank or profession alt in the overview and tick it, and their rested XP no longer shows or counts in the sorting."] = "Evolução concluída: clique com o botão direito em um personagem de banco ou de profissão na visão geral e marque-a; a experiência descansada dele deixa de aparecer e de contar na ordenação."
 L["Which account is each character on? After a sync with another account, the overview has an Account column. Right-click a character to name their account."] = "Em qual conta está cada personagem? Depois de sincronizar com outra conta, a visão geral tem uma coluna Conta. Clique com o botão direito em um personagem para dar nome à conta dele."
 L["Faster mail: far less work at the mailbox, most of all with a full inbox."] = "Correio mais rápido: muito menos trabalho na caixa de correio, principalmente com ela cheia."
 L["Fixes: a sync keeps the newer copy of a character, with roles you chose and mail you sent on the other account, and Take all waits for each item to arrive. Update both accounts."] = "Correções: uma sincronização mantém a cópia mais recente de um personagem, com as funções escolhidas e o correio enviado na outra conta, e pegar tudo espera cada item chegar. Atualize as duas contas."
+
+-- What's new in 1.22.0
+L["Accounts sharing one WTF folder: right-click a character in the overview and choose Account to say which game account they're on. The Account column and the hourly instance counts follow."] = "Contas que compartilham uma pasta WTF: clique com o botão direito em um personagem na visão geral e escolha Conta para dizer em qual conta de jogo ele está. A coluna Conta e as contagens de instâncias por hora acompanham."
+L["Guild column: the overview can show each character's guild. It starts hidden: right-click the column titles and tick Guild."] = "Coluna Guilda: a visão geral pode mostrar a guilda de cada personagem. Ela começa oculta: clique com o botão direito nos títulos das colunas e marque Guilda."
