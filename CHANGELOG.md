@@ -1,3 +1,7 @@
+## Alts Forever 1.21.1 (not yet released)
+
+- **Sync works however you type the name's capitals:** entering "Bob smith" for Bob Smith sent the request and they could accept it, but their answers weren't recognised and the sync gave up. It now carries on under their real name. Only the account you type the name on needs this update. Thanks to the player who reported it and found the cause.
+
 ## Alts Forever 1.21.0
 
 - **Done levelling:** right-click a character in the overview and tick Done levelling for a bank or profession alt you won't level further. Their Rested and Full in columns then look as they do at the maximum level, so they sort last, and they leave the XP bar's list. Untick it any time; the choice follows a sync to your other account. Thanks to the player who asked.

@@ -136,11 +136,10 @@ local function Plain(s)
 end
 local USE_PLAIN = Plain(USE)
 
--- A name as compared: plain characters, lower case (accented capitals too, which lower()
--- leaves alone), single spaces, trimmed. Item names and the crate's list go through it.
-local function Upper(c) return "\195" .. string.char(c:byte() + 32) end
+-- A name as compared: plain characters, lower case, single spaces, trimmed. Item names and
+-- the crate's list go through it.
 local function Key(s)
-    s = Plain(s):lower():gsub("\195([\128-\150\152-\158])", Upper):gsub("\197\146", "\197\147"):gsub("%s+", " ")
+    s = ns.Lower(Plain(s)):gsub("%s+", " ")
     return (s:match("^ ?(.-) ?$"))
 end
 ns.CrateKey = Key -- tests

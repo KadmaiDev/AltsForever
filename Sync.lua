@@ -275,6 +275,32 @@ local function Ended(name, why)
     Notify()
 end
 
+-- The name a swap with this character is filed under: theirs, unless the player typed it
+-- with other capitals and they haven't answered yet (GoBy).
+local function Filed(name)
+    if sessions[name] then return name end
+    local low = ns.Lower(name)
+    for filed in pairs(sessions) do
+        if ns.Lower(filed) == low then return filed end
+    end
+    return name
+end
+
+-- The game delivers to "bob smith", but the answers come from "Bob Smith": from the first one
+-- on, the swap goes by that. Up to 1.21.0 it kept the name as typed, so no answer was ever
+-- matched to it and it gave up, though the other side had accepted (a player's report,
+-- 2026-12-26). What's still queued goes along, so ending the swap drops that too.
+local function GoBy(name)
+    local typed = Filed(name)
+    if typed == name then return end
+    local s = sessions[typed]
+    s.name = name
+    sessions[typed], sessions[name] = nil, s
+    for i = head, #queue do
+        if queue[i].name == typed then queue[i].name = name end
+    end
+end
+
 -- Drops everything still queued for this name.
 local function Drop(name)
     local kept = {}
@@ -313,10 +339,10 @@ local function Stalled(name, s)
 end
 
 -- Runs for as long as a swap does, so one that stalls can't block the next, window open or not.
-local function Watch(name, s)
-    if sessions[name] ~= s then return end
-    if not Fresh(s) then return Stalled(name, s) end
-    After(QUIET, function() Watch(name, s) end)
+local function Watch(s)
+    if sessions[s.name] ~= s then return end
+    if not Fresh(s) then return Stalled(s.name, s) end
+    After(QUIET, function() Watch(s) end)
 end
 
 function Pump()
@@ -890,7 +916,7 @@ local function NewSession(name, s)
     sessions[name] = s
     Listen()
     if not (s.quiet and s.ours) then current = s end
-    After(QUIET, function() Watch(name, s) end)
+    After(QUIET, function() Watch(s) end)
     return s
 end
 
@@ -949,13 +975,13 @@ local function Begin(name, target, quiet)
         Notify()
     end
     local function Check()
-        if sessions[name] ~= s or s.answered then return end
+        if sessions[s.name] ~= s or s.answered then return end
         -- Their player is reading the pop-up: wait as long as it stays up.
         if s.asking and not s.waited then
             s.waited = true
             return After(ASK_WITHIN, Check)
         end
-        Over(name, L["No answer from %s. Both characters need this version of Alts Forever or later, online at the same time on the same ruleset and faction."]:format(name))
+        Over(s.name, L["No answer from %s. Both characters need this version of Alts Forever or later, online at the same time on the same ruleset and faction."]:format(s.name))
     end
     -- The wait starts when the hello really goes: it can sit behind a lockdown or another swap.
     Send(name, target, Hello(s, nil, quiet), function()
@@ -1161,7 +1187,7 @@ end
 -- without asking. Any other character of theirs stays trusted.
 function ns.SyncForget(name)
     if partner and partner.name == name then partner = nil end
-    Stop(name, L["you forgot this character"])
+    Stop(Filed(name), L["you forgot this character"])
     Unbuffer(name)
 end
 
@@ -1170,6 +1196,7 @@ local function OnMessage(prefix, text, channel, sender)
     if issecretvalue(text) or issecretvalue(sender) or type(text) ~= "string" or type(sender) ~= "string" then return end
     local name = FullName(sender)
     Debug("%d bytes from %s (%s)", #text, sender, name)
+    GoBy(name)
     local s = sessions[name]
     if s then
         s.at = time()
@@ -1225,8 +1252,8 @@ function ns.SyncWith(target)
         return ns.Print(ns.SyncAutoOn() and L["Automatic sync on."] or L["Automatic sync off."])
     end
     if target == "" then return ns.ToggleSync(true) end
-    local name = target:match("^(.-)%-[^%-]+$") or target
-    if name:lower() == (ns.charKey or ""):lower() then return ns.Print(L["That's the character you're on."]) end
+    local name = Filed(target:match("^(.-)%-[^%-]+$") or target)
+    if ns.Lower(name) == ns.Lower(ns.charKey or "") then return ns.Print(L["That's the character you're on."]) end
     if Fresh(sessions[name]) then return ns.Print(L["Already swapping characters with %s."]:format(name)) end
     local restricted = C_ChatInfo and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted
     if restricted then
@@ -1245,7 +1272,7 @@ local autoTicking = false
 
 local function SwapNow()
     if partner and not Trusted(partner.name) then partner = nil end -- forgotten since
-    if partner and not sessions[partner.name] then Begin(partner.name, partner.target, true) end
+    if partner and not sessions[Filed(partner.name)] then Begin(partner.name, partner.target, true) end
 end
 
 -- While they stay online, AUTO_EVERY after the last swap. Whoever's check comes first swaps;
