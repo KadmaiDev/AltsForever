@@ -296,6 +296,12 @@ local function KeepOnly(t, keyType, valueType)
     end
 end
 
+-- Lower case, accented capitals too, which lower() leaves alone.
+local function LowerAccent(c) return "\195" .. string.char(c:byte() + 32) end
+function ns.Lower(s)
+    return (s:lower():gsub("\195([\128-\150\152-\158])", LowerAccent):gsub("\197\146", "\197\147"))
+end
+
 -- A game format string ("Requires %s (%d)") as a pattern capturing each argument, in any
 -- language: some number the placeholders (German "Benötigt %1$s (%2$d)", a player's PR
 -- #36), and could put them in another order ("%2$d ... %1$s"). Returns the pattern and

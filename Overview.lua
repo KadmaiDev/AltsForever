@@ -315,16 +315,18 @@ function ns.SeenText(key, c, now)
     return t and ns.FormatAgo(now - t) or (GREY .. "?|r")
 end
 
+-- The level, and how far into it as a fraction: 21.6.
+local function LevelValue(c)
+    local into = (c.xp and c.xpMax and c.xpMax > 0) and c.xp / c.xpMax or 0
+    return (c.level or 0) + (into < 1 and into or 0)
+end
+
 -- What the overview can be ordered by (a column's `sort`): the value compared, nil when
 -- it isn't known (those go last either way), and `up` when the natural order is smallest
 -- first (names, zones, the mail expiring soonest); the rest start with the most.
 local SORTS = {
     name = { up = true, value = function(key) return key end },
-    level = { value = function(_, c)
-        if not c.level then return nil end
-        local into = (c.xp and c.xpMax and c.xpMax > 0) and c.xp / c.xpMax or 0
-        return c.level + (into < 1 and into or 0)
-    end },
+    level = { value = function(_, c) return c.level and LevelValue(c) or nil end },
     rested = { value = function(_, c, now)
         local rested = ns.RestedNow(c, now)
         return rested and rested / c.xpMax or nil
@@ -504,7 +506,8 @@ local function Before(a, b)
             return va > vb
         end
     end
-    local la, lb = ca.level or 0, cb.level or 0
+    -- By level, and on the same one the further into it first (until 1.21.0 by name).
+    local la, lb = LevelValue(ca), LevelValue(cb)
     if la ~= lb then return la > lb end
     return a < b
 end
@@ -863,6 +866,8 @@ local function CooldownTooltip(self)
     tt:Show()
 end
 
+local MENU_HEIGHT = 400
+
 -- A tick per cooldown `names` holds (ns.CooldownNames): ticked = shown. Also the Options
 -- page's Extras button (every character's).
 function ns.FillCooldownsMenu(menu, names, noTitle)
@@ -871,6 +876,9 @@ function ns.FillCooldownsMenu(menu, names, noTitle)
         menu:CreateButton(L["None seen yet"], function() end):SetEnabled(false)
         return
     end
+    -- More than fit: the list scrolls (the game's menus only grow, off the screen's edge).
+    -- The controller's menu window has pages of its own.
+    if menu.SetScrollMode then menu:SetScrollMode(MENU_HEIGHT) end
     for _, name in ipairs(names) do
         menu:CreateCheckbox(name, function() return ns.CooldownShown(name) end,
             function() ns.SetCooldownShown(name, not ns.CooldownShown(name)) end)

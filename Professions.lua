@@ -618,8 +618,8 @@ end
 -- "Ready" for good, beside the Mooncloth and transmutes they wanted to see). Under SHORT is
 -- short, judged by, in order: the game calling it a day cooldown (GetRecipeCooldown's second
 -- value, as Blizzard_Professions reads it) = long; the recipe spell's own cooldown
--- (GetSpellBaseCooldown, in ms; a recipe ID is its spell's ID; 0 = it can't say); else the
--- reading itself, unless it carries on a countdown already kept (a long one near its end).
+-- (GetSpellBaseCooldown, in ms; a recipe ID is its spell's ID; 0 = it can't say); LONG; else
+-- the reading itself, unless it carries on a countdown already kept (a long one near its end).
 -- Neither call is checked on Forever yet. Item cooldowns and Dedicated Study aren't recipes:
 -- never judged.
 local SHORT = 2 * 3600
@@ -631,11 +631,25 @@ local function BaseCooldown(id)
     return ms / 1000
 end
 
+-- Mooncloth and the transmutes, by recipe ID (Classic's, which Forever kept for every recipe
+-- compared): long when the game gives their spell no length.
+local LONG = { [18560] = true, [17187] = true, [11479] = true, [11480] = true, [17559] = true,
+    [17560] = true, [17561] = true, [17562] = true, [17563] = true, [17564] = true, [17565] = true,
+    [17566] = true }
+
+-- Whether a recipe's cooldown is a long one: true, false, or nil when it isn't known. The
+-- game's own length comes first: Forever may have made one shorter than Classic's.
+local function LongCooldown(id)
+    local base = BaseCooldown(id)
+    if base then return base >= SHORT end
+    return LONG[id]
+end
+
 -- `ready` = when this reading says it's ready (nil when not on cooldown), `had` = what's kept.
 local function ShortCooldown(id, ready, isDay, had, now)
     if not issecretvalue(isDay) and isDay == true then return false end
-    local base = BaseCooldown(id)
-    if base then return base < SHORT end
+    local long = LongCooldown(id)
+    if long ~= nil then return not long end
     if not ready then return false end
     -- Within the steady readings' drift, on either side of its end (Codex review: one second
     -- left on a kept 3-day cooldown read as short and deleted it).
@@ -643,24 +657,106 @@ local function ShortCooldown(id, ready, isDay, had, now)
     return ready - now < SHORT
 end
 
+-- The global cooldown at most, in seconds: every recipe reads as on cooldown during it, so a
+-- reading this short says nothing.
+local GLOBAL = 2
+
+-- Until 1.20.0 it was kept, so one spell cast at the wrong moment left every recipe of the
+-- profession at "Ready" for good (a player, 2026-12-29: each tailoring and enchanting recipe,
+-- a list longer than the screen). They were all read at once: when more than half of the
+-- character's recipes there, MANY at least, came ready together, those go. Only what can't be
+-- a real cooldown is counted or dropped (Codex review):
+--  * its recipe is on record with ID and category, and isn't known to be long: so never an
+--    item (the Salt Shaker);
+--  * it's ready by now, so never a countdown;
+--  * in Alchemy it makes something to drink or use up. Transmutes share a cooldown and Forever
+--    may have some we don't know, but they make trade goods; an oil or two stay with them. A
+--    profession whose skill line isn't known is judged as Alchemy;
+--  * they are of more than one category of the profession's window, as recipes that really
+--    share a cooldown are of a kind, while every profession has several;
+--  * the list of recipes wasn't read only in part (recipesAt 0).
+-- `recipes` = db.recipeInfo[prof]. True if anything went.
+local MANY, ALCHEMY, CONSUMABLE = 5, 171, 0
+
+-- The recipes (lower case) of `c`'s profession that make a consumable.
+local function MakesConsumable(c, prof)
+    local out, made = {}, type(c.crafts) == "table" and c.crafts[prof]
+    if type(made) == "table" then
+        for item, lname in pairs(made) do
+            local _, _, _, _, _, class = GetItemInfoInstant(item)
+            if class == CONSUMABLE then out[lname] = true end
+        end
+    end
+    return out
+end
+
+local function DropShared(c, prof, t, recipes, now)
+    local known = type(c.recipes) == "table" and c.recipes[prof]
+    if type(known) ~= "table" or (c.recipesAt and c.recipesAt[prof] == 0) then return false end
+    local line = LineOfName(prof)
+    local uses = (line == nil or line == ALCHEMY) and MakesConsumable(c, prof) or nil
+    -- Whether it may be a real cooldown, by what is known of it; its category; its ID.
+    local function Judge(lname)
+        local _, _, _, id, cat = ParseInfo(recipes[lname])
+        return (id and LongCooldown(id)) or (uses ~= nil and not uses[lname]), cat, id
+    end
+    local function Plain(name, at)
+        if at > now then return false end
+        local real, cat, id = Judge(name:lower())
+        return not real and id ~= nil and cat ~= nil, cat
+    end
+    local times = {}
+    for name, at in pairs(t) do
+        if Plain(name, at) then times[#times + 1] = at end
+    end
+    if #times < MANY then return false end -- nearly every character stops here
+    local n = 0
+    for lname in pairs(known) do
+        if not Judge(lname) then n = n + 1 end
+    end
+    sort(times)
+    -- The most of them ready together, from times[from] on: they were read at once, so a
+    -- couple of seconds apart at most.
+    local from, most, first = 1, 0, 1
+    for i = 1, #times do
+        while times[i] - times[first] > GLOBAL do first = first + 1 end
+        if i - first + 1 > most then from, most = first, i - first + 1 end
+    end
+    if most < MANY or most * 2 <= n then return false end
+    local start = times[from]
+    local group, category, several = {}, nil, false
+    for name, at in pairs(t) do
+        local plain, cat = Plain(name, at)
+        if plain and at >= start and at <= start + GLOBAL then
+            group[name] = true
+            if category and cat ~= category then several = true end
+            category = cat
+        end
+    end
+    if not several then return false end
+    for name in pairs(group) do t[name] = nil end
+    return true
+end
+
 -- Recipe cooldowns kept before short ones were left out (an earlier version, or a synced
 -- character's), dropped when the recipe's spell says it's short; at login and after a sync
 -- (Codex review: an alt's stayed "Ready" until that alt opened the profession). Entries with
--- no recipe ID on record or no length from the game, and item cooldowns, stay.
+-- no recipe ID on record or no length known, and item cooldowns, stay, unless the global
+-- cooldown was kept for them (DropShared).
 function ns.PruneShortCooldowns()
     local info = ns.db.recipeInfo
     if type(info) ~= "table" then return false end
-    local changed = false
+    local changed, now = false, time()
     for _, c in pairs(ns.db.chars) do
         local cds = c.cooldowns
         if type(cds) == "table" then
             for prof, t in pairs(cds) do
                 local recipes = info[prof]
                 if type(recipes) == "table" then
+                    if DropShared(c, prof, t, recipes, now) then changed = true end
                     for name in pairs(t) do
                         local id = select(4, ParseInfo(recipes[name:lower()]))
-                        local base = id and BaseCooldown(id)
-                        if base and base < SHORT then t[name], changed = nil, true end
+                        if id and LongCooldown(id) == false then t[name], changed = nil, true end
                     end
                     if next(t) == nil then cds[prof] = nil end
                 end
@@ -686,6 +782,8 @@ local function ReadCooldowns()
         -- stored stays.
         if not ok or issecretvalue(left) or (left ~= nil and type(left) ~= "number") then
             -- unreadable
+        elseif left and left > 0 and left <= GLOBAL then
+            -- the global cooldown: nothing about this recipe
         elseif ShortCooldown(id, left and left > 0 and floor(now + left + 0.5) or nil, isDay, had, now) then
             if had then t[name], changed = nil, true end -- kept by an earlier version, or judged again
         elseif left and left > 0 then

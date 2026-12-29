@@ -1,3 +1,9 @@
+## Alts Forever 1.21.1 (not yet released)
+
+- **Sync works however you type the name's capitals:** entering "Bob smith" for Bob Smith sent the request and they could accept it, but their answers weren't recognised and the sync gave up. It now carries on under their real name. Only the account you type the name on needs this update. Thanks to the player who reported it and found the cause.
+- **Cooldowns you can't have:** some characters had every recipe of a profession listed in the Cooldowns column, saved by versions before 1.20.0. Those are now cleared when you log in, leaving the real ones (Mooncloth, the transmutes), and are no longer saved. A long list of cooldowns to choose from now scrolls instead of running off the screen. Thanks to the player who reported it.
+- **Sorting by level:** characters on the same level now go by how far into it they are, not by name. Click Level a second time to put your lowest character first. Thanks to the player who asked.
+
 ## Alts Forever 1.21.0
 
 - **Done levelling:** right-click a character in the overview and tick Done levelling for a bank or profession alt you won't level further. Their Rested and Full in columns then look as they do at the maximum level, so they sort last, and they leave the XP bar's list. Untick it any time; the choice follows a sync to your other account. Thanks to the player who asked.

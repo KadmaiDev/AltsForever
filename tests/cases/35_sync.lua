@@ -1697,3 +1697,125 @@ test("a damaged offline change time is dropped at load", function()
     wow.login({ v = 2, chars = { ["Tarn Moon"] = alt("Tarn Moon", "DRUID", { changed = "soon" }) } })
     eq(ns.db.chars["Tarn Moon"].changed, nil)
 end)
+
+-- A player's report, 2026-12-26 (1.21.0): they typed their other character's second name
+-- without its capital. The request arrived and was accepted, but the answers come from the
+-- real name, so none was matched to the swap and it gave up.
+test("a name typed without its capitals still syncs, and goes by the real name from the first answer", function()
+    for _, typed in ipairs({ "Bob smith", "bob smith", "BOB SMITH", "bob smith-Realm" }) do
+        local ns = syncStart()
+        SlashCmdList.ALTSFOREVER("sync " .. typed)
+        eq(syncKinds(syncSent(ns, typed)), "hello")
+        syncFrom(ns, "Bob Smith", { k = "asking" })
+        assert(syncPrinted():find("Waiting for Bob Smith to accept", 1, true), typed .. ": " .. syncPrinted())
+        runTimers()
+        eq(syncPrinted():find("No answer", 1, true), nil, "their player is still reading the pop-up")
+        syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["Bob Smith"] = NOW } })
+        syncFrom(ns, "Bob Smith", { k = "want", keys = { "Aldric" } })
+        syncFrom(ns, "Bob Smith", { k = "char", key = "Bob Smith", c = alt("Bob Smith", "WARRIOR", { updated = NOW }) })
+        syncFrom(ns, "Bob Smith", { k = "done", n = 1 })
+        syncPump()
+        eq(syncKinds(syncSent(ns, "Bob Smith")), "want,plan,char,done", typed)
+        eq(ns.db.chars["Bob Smith"].class, "WARRIOR")
+        eq(progress(ns).going, false)
+        eq(progress(ns).status, "Got 1 characters from Bob Smith. Sent 1 characters to Bob Smith.")
+        eq(syncPrinted():find("No answer", 1, true), nil, syncPrinted())
+        eq(table.concat(ns.SyncPartners(), ","), "Bob Smith", "only the real name is remembered")
+    end
+end)
+
+test("a mistyped swap still gives up, stalls and can be tried again under the real name", function()
+    -- Their player never answers the pop-up.
+    local ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync bob smith")
+    syncFrom(ns, "Bob Smith", { k = "asking" })
+    syncPump()
+    assert(syncPrinted():find("No answer from Bob Smith", 1, true), syncPrinted())
+    eq(progress(ns).going, false)
+
+    -- They answer, then nothing more comes.
+    ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync bob smith")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = { ["Bob Smith"] = NOW } })
+    wow.now = NOW + 121
+    runTimers()
+    assert(syncPrinted():find("Sync with Bob Smith stopped: nothing heard for two minutes.", 1, true), syncPrinted())
+
+    -- They decline.
+    ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync bob smith")
+    syncFrom(ns, "Bob Smith", { k = "no" })
+    assert(syncPrinted():find("Bob Smith declined.", 1, true), syncPrinted())
+    eq(progress(ns).going, false)
+end)
+
+test("one swap at a time with a character, however their name is typed", function()
+    local ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync bob smith")
+    SlashCmdList.ALTSFOREVER("sync Bob Smith")
+    assert(syncPrinted():find("Already swapping characters with bob smith.", 1, true), syncPrinted())
+    eq(#syncSent(ns), 1, "asked once")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+    SlashCmdList.ALTSFOREVER("sync BOB SMITH")
+    assert(syncPrinted():find("Already swapping characters with Bob Smith.", 1, true), syncPrinted())
+
+    -- Both asked at once, ours held back by a chat lockdown: when it ends, all of it goes.
+    ns = syncStart()
+    wow.chatLockdown = true
+    SlashCmdList.ALTSFOREVER("sync bob smith")
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, have = { ["Bob Smith"] = NOW } })
+    eq(wow.popup, nil, "we asked them ourselves")
+    eq(progress(ns).status, "Swapping characters with Bob Smith...")
+    -- Stopped before anything went: the first hello, queued under the typed name, goes too.
+    ns.db.chars["Bob Smith"] = alt("Bob Smith", "WARRIOR", { updated = NOW - DAY })
+    assert(ns.ForgetCharacter("Bob Smith"))
+    wow.chatLockdown = nil
+    syncPump()
+    eq(#wow.sent, 0)
+
+    -- The 10 minute swap falling due meanwhile.
+    ns = syncStart()
+    midSwap(ns)
+    syncFrom(ns, "Bob Smith", { k = "want", keys = {} })
+    syncFrom(ns, "Bob Smith", { k = "done", n = 0 })
+    syncPump()
+    eq(progress(ns).going, false)
+    wow.now = NOW + 600
+    wow.sent = {}
+    SlashCmdList.ALTSFOREVER("sync bob smith")
+    local check
+    for i, fn in ipairs(wow.timers) do if wow.delays[fn] == 600 then check = i end end
+    table.remove(wow.timers, check)()
+    syncPump()
+    eq(#syncSent(ns, "bob smith"), 1)
+    eq(#syncSent(ns, "Bob Smith"), 0, "it leaves the one you started alone")
+
+    -- Forgotten while they've yet to answer.
+    ns = syncStart()
+    ns.db.chars["Bob Smith"] = alt("Bob Smith", "WARRIOR", { updated = NOW - DAY })
+    SlashCmdList.ALTSFOREVER("sync bob smith")
+    assert(ns.ForgetCharacter("Bob Smith"))
+    syncFrom(ns, "Bob Smith", { k = "hello", v = 1, reply = true, have = {} })
+    syncPump()
+    eq(syncKinds(syncSent(ns)), "hello", "their answer comes too late")
+    eq(ns.db.syncWith, nil)
+end)
+
+test("accented capitals in a typed name count as the same letter; another name never does", function()
+    local ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync éloise Örn")
+    syncFrom(ns, "Éloise Örn", { k = "hello", v = 1, reply = true, have = {} })
+    syncPump()
+    eq(syncKinds(syncSent(ns, "Éloise Örn")), "want")
+
+    ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync eloise orn")
+    syncFrom(ns, "Éloise Örn", { k = "hello", v = 1, reply = true, have = {} })
+    syncFrom(ns, "Eloise", { k = "hello", v = 1, reply = true, have = {} })
+    syncPump()
+    eq(syncKinds(syncSent(ns)), "hello", "nothing to either: only capitals may differ")
+
+    ns = syncStart()
+    SlashCmdList.ALTSFOREVER("sync ALDRIC")
+    eq(#wow.sent, 0, "that's you")
+end)
