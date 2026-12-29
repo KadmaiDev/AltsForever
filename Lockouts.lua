@@ -367,9 +367,10 @@ function ns.AutoAccount(c)
 end
 
 -- `auto` = the account the character is on by itself (nil = not known), `chosen` = the one
--- the player put them on (nil = none).
+-- the player put them on (nil = none). A choice holds until the player picks Automatic, also
+-- while the two are the same (a sync can change `auto` to it and back; Codex review).
 function ns.PlaceAccount(c, auto, chosen)
-    if chosen and chosen ~= auto then
+    if chosen then
         c.account, c.autoAccount = chosen, auto or ""
     else
         c.account, c.autoAccount = auto, nil
@@ -377,12 +378,12 @@ function ns.PlaceAccount(c, auto, chosen)
 end
 
 -- The other accounts this character could be put on, { id, name } by name: every one some
--- character is on, but not the one it's on by itself (that's Automatic).
+-- character is on, but not the one it's on by itself (that's Automatic), unless it's chosen.
 function ns.AccountChoices(c)
     ns.ReadAccounts()
     local auto, out = ns.AutoAccount(c), {}
     for id, label in pairs(labels) do
-        if id ~= auto then out[#out + 1] = { id, label } end
+        if id ~= auto or (c.autoAccount and id == c.account) then out[#out + 1] = { id, label } end
     end
     sort(out, function(a, b)
         if a[2] ~= b[2] then return a[2] < b[2] end
@@ -391,12 +392,12 @@ function ns.AccountChoices(c)
     return out
 end
 
--- Puts a character on an account; `id` nil = back to the one it's on by itself.
+-- Puts a character on an account; `id` nil, or the one it's on by itself, = Automatic.
 function ns.MoveToAccount(key, id)
     local c = ns.db.chars[key]
-    if not c then return end
-    local was = c.account
-    ns.PlaceAccount(c, ns.AutoAccount(c), id)
+    if not c or (id and c.autoAccount and c.account == id) then return end -- chosen already
+    local was, auto = c.account, ns.AutoAccount(c)
+    ns.PlaceAccount(c, auto, id ~= auto and id or nil)
     -- An account made by hand that nobody is on any more is gone: its name too. (The saved
     -- file's own always has the character you're on, if only by itself.)
     if was and ns.db.accountNames and ns.db.accountNames[was] then

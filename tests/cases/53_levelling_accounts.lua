@@ -337,6 +337,53 @@ test("a sync keeps the account chosen here, whatever they say; Automatic is thei
     eq(zed.account, "ddd"); eq(zed.autoAccount, nil)
 end)
 
+test("a choice made here outlives a sync that agrees with it for a while (Codex review)", function()
+    local ns = accountStart()
+    SlashCmdList.ALTSFOREVER("")
+    ns.SetAccountName("aaa", "First")
+    ns.SetAccountName("bbb", "Other")
+    ns.MoveToAccount("Zed Iron", "aaa")
+    local zed = ns.db.chars["Zed Iron"]
+    local function sent(at, account)
+        bobSends(ns, "Zed Iron", alt("Zed Iron", "WARRIOR", { account = account, level = 12, updated = at,
+            runs = { { at = NOW - 60, left = NOW - 30, map = 389, name = "Ragefire Chasm" } } }))
+        eq(zed.updated, at)
+    end
+    local function count(id)
+        for _, e in ipairs(ns.InstanceCounts(NOW)) do if e.id == id then return e.n end end
+        return 0
+    end
+    sent(NOW + 100, "aaa")
+    eq(zed.account, "aaa"); eq(zed.autoAccount, "aaa", "still chosen")
+    local menu = accountMenu(ns, "Zed Iron")
+    assert(menu:find("^Automatic %(First%), %*First, "), menu)
+    -- Picking the one already picked, from the menu or by its name, changes nothing.
+    wow.menuItem("Account", "First").setSelected()
+    eq(zed.autoAccount, "aaa")
+    newAccount(ns, "Zed Iron", "first")
+    eq(zed.autoAccount, "aaa")
+    sent(NOW + 200, "bbb")
+    eq(zed.account, "aaa"); eq(zed.autoAccount, "bbb"); eq(count("aaa"), 1); eq(count("bbb"), 0)
+    -- Automatic while they agree is Automatic from then on.
+    sent(NOW + 300, "aaa")
+    accountMenu(ns, "Zed Iron")
+    wow.menuItem("Account", "Automatic (First)").setSelected()
+    eq(zed.account, "aaa"); eq(zed.autoAccount, nil)
+    menu = accountMenu(ns, "Zed Iron")
+    assert(menu:find("^%*Automatic %(First%), ") and not menu:find("), First", 1, true), menu)
+    sent(NOW + 400, "bbb")
+    eq(zed.account, "bbb"); eq(count("bbb"), 1); eq(count("aaa"), 0)
+end)
+
+test("a choice holds at login too when it's this saved file's own account", function()
+    local ns = sharedStart()
+    ns.char.account, ns.char.autoAccount = "aaa", "bbb" -- synced from another account, chosen here
+    ns = accountStart(ns.db)
+    eq(ns.char.account, "aaa"); eq(ns.char.autoAccount, "aaa")
+    ns.MoveToAccount("Aldric", nil)
+    eq(ns.char.account, "aaa"); eq(ns.char.autoAccount, nil)
+end)
+
 test("an account chosen on the other side comes across, and so does going back to Automatic (Codex review)", function()
     local ns = accountStart()
     -- One we have and one we don't, both put on "hand" there; an instance each this hour.
