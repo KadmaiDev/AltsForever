@@ -949,8 +949,8 @@ test("a sync bringing in only a short recipe cooldown never shows it in the open
 end)
 
 -- A character with `n` recipes per profession, their IDs on record; `ready(i)` gives each
--- one's saved ready time (nil = none).
-local function everyRecipe(profs, n, ready, firstID)
+-- one's saved ready time (nil = none), `cat(i)` its category (nil: three among them).
+local function everyRecipe(profs, n, ready, firstID, cat)
     local saved = overviewAlts()
     local low = saved.chars.Low
     low.recipes, low.cooldowns, saved.recipeInfo = {}, {}, {}
@@ -959,7 +959,7 @@ local function everyRecipe(profs, n, ready, firstID)
         for i = 1, n do
             local name = prof .. " Craft " .. i
             known[name:lower()], cds[name] = 1, ready(i)
-            info[name:lower()] = "50;" .. name .. ";,2589:1;" .. (firstID or 5000) + i
+            info[name:lower()] = "50;" .. name .. ";,2589:1;" .. (firstID or 5000) + i .. ";" .. (cat and cat(i) or 100 + i % 3)
         end
         low.recipes[prof], low.cooldowns[prof], saved.recipeInfo[prof] = known, cds, info
     end
@@ -1022,38 +1022,48 @@ test("saved in the same reading: Mooncloth, a long spell, the Salt Shaker and wh
 end)
 
 test("a real shared cooldown is never taken for the global one, though most recipes have it (Codex review)", function()
-    -- 12 transmutes of an alchemist's 20 recipes, ready together. No IDs on record.
-    local function alchemist(at, firstID)
-        return everyRecipe({ "Alchemy" }, 20, function(i) return i <= 12 and at or nil end, firstID)
+    -- 12 transmutes of an alchemist's 20 recipes, ready together, and none we know.
+    local function alchemist(at, cat)
+        return everyRecipe({ "Alchemy" }, 20, function(i) return i <= 12 and at or nil end, nil, cat)
     end
+    local function transmutes(i) return i <= 12 and 900 or 100 + i % 3 end
+    local c, ns = cleaned(alchemist(NOW - DAY, transmutes))
+    eq(cooldownCount(c, "Alchemy"), 12, "all of one category")
+    -- After a sync too.
+    c.cooldowns = { Alchemy = alchemist(NOW - 2 * DAY).chars.Low.cooldowns.Alchemy }
+    eq(ns.PruneShortCooldowns(), false)
+    eq(cooldownCount(c, "Alchemy"), 12)
+    -- The rest are of several categories, as the global cooldown's are: those go...
+    eq(cooldownCount(cleaned(alchemist(NOW - DAY)), "Alchemy"), 0)
+    -- ...but not without a category, a recipe or its ID on record;
     local saved = alchemist(NOW - DAY)
-    saved.recipeInfo.Alchemy = nil
-    eq(cooldownCount(cleaned(saved), "Alchemy"), 12, "no recipe on record")
-    saved = alchemist(NOW - DAY)
     for lname, v in pairs(saved.recipeInfo.Alchemy) do saved.recipeInfo.Alchemy[lname] = v:match("^(.*);%d+$") end
-    local c, ns = cleaned(saved)
-    eq(cooldownCount(c, "Alchemy"), 12, "on record without IDs")
-    -- Still counting down: a cooldown we don't know, whatever the game says of its spell.
-    saved = alchemist(NOW + DAY)
-    c, ns = cleaned(saved)
-    eq(cooldownCount(c, "Alchemy"), 12, "still counting down")
-    -- Classic's transmutes by their IDs, and those known by their spell's length.
+    eq(cooldownCount(cleaned(saved), "Alchemy"), 12, "no category")
+    saved = alchemist(NOW - DAY)
+    for lname, v in pairs(saved.recipeInfo.Alchemy) do saved.recipeInfo.Alchemy[lname] = v:gsub(";%d+;(%d+)$", ";;%1") end
+    eq(cooldownCount(cleaned(saved), "Alchemy"), 12, "no ID")
+    saved = alchemist(NOW - DAY)
+    saved.recipeInfo.Alchemy = nil
+    eq(cooldownCount(cleaned(saved), "Alchemy"), 12, "no recipe")
+    -- not while still counting down;
+    eq(cooldownCount(cleaned(alchemist(NOW + DAY)), "Alchemy"), 12, "still counting down")
+    -- not Classic's transmutes, nor those with a long spell;
     saved = everyRecipe({ "Alchemy" }, 12, function(i) return i <= 8 and NOW - DAY or nil end, 17558)
     eq(cooldownCount(cleaned(saved), "Alchemy"), 8, "17559 to 17566")
     local bases = {}
     for i = 1, 12 do bases[5000 + i] = DAY * 1000 end
     eq(cooldownCount(cleaned(alchemist(NOW - DAY), bases), "Alchemy"), 12, "a day by their spells")
-    -- A list read only in part says nothing about how many recipes there are.
+    -- not from a list read only in part, which says nothing about how many recipes there are;
     saved = alchemist(NOW - DAY)
     saved.chars.Low.recipesAt = { Alchemy = 0 }
     eq(cooldownCount(cleaned(saved), "Alchemy"), 12, "read in part")
-    -- A handful, and half of them: not enough to say.
+    -- and not from a handful, or half of them.
     eq(cooldownCount(cleaned(everyRecipe({ "Alchemy" }, 4, function() return NOW - DAY end)), "Alchemy"), 4)
     eq(cooldownCount(cleaned(everyRecipe({ "Alchemy" }, 20, function(i) return i <= 10 and NOW - DAY or nil end)), "Alchemy"), 10)
-    -- After a sync too.
-    c.cooldowns = { Alchemy = alchemist(NOW + DAY).chars.Low.cooldowns.Alchemy }
-    eq(ns.PruneShortCooldowns(), false)
-    eq(cooldownCount(c, "Alchemy"), 12)
+    eq(cooldownCount(cleaned(everyRecipe({ "Alchemy" }, 5, function(i) return NOW - (i <= 3 and 1 or i) * DAY end)), "Alchemy"), 5,
+        "five, but only three ready together")
+    eq(cooldownCount(cleaned(everyRecipe({ "Alchemy" }, 5, function(i) return NOW + (i <= 3 and -10 or 10) end)), "Alchemy"), 5,
+        "two of the five have seconds to go")
 end)
 
 test("the recipes of the global cooldown are told from an alchemist's transmutes", function()
@@ -1093,12 +1103,16 @@ test("a cooldown every recipe read shares is kept: five transmutes, the list who
         for _, first in ipairs({ 17559, 4001 }) do -- Classic's, and ones we don't know
             local ns, c = cooldownStart()
             local recipes = {}
-            for i = 0, 4 do recipes[first + i] = { name = "Transmute " .. i, learned = true, cd = 2 * DAY } end
+            for i = 0, 4 do recipes[first + i] = { name = "Transmute " .. i, learned = true, cd = 2 * DAY, cat = 900 } end
             if part then recipes[4100] = { name = wow.SECRET, learned = true } end
             wow.tradeskill.prof, wow.tradeskill.recipes = "Alchemy", recipes
             wow.fire("TRADE_SKILL_SHOW")
             eq(c.recipesAt.Alchemy == 0, part, "read in part")
             eq(cooldownCount(c, "Alchemy"), 5, tostring(part) .. " " .. first)
+            -- Once they're ready, the cleaning at login or after a sync leaves them.
+            wow.now = NOW + 2 * DAY + 1
+            eq(ns.PruneShortCooldowns(), false)
+            eq(cooldownCount(c, "Alchemy"), 5, "ready: " .. tostring(part) .. " " .. first)
         end
     end
 end)

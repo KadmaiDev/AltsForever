@@ -668,6 +668,9 @@ local GLOBAL = 2
 -- counted or dropped (Codex review): a recipe with its ID on record that isn't known to be
 -- long, ready by now, so never a countdown, an item (the Salt Shaker) or a recipe we can't
 -- judge; MANY at least, and not from a list of recipes read only in part (recipesAt 0).
+-- And they must be of more than one category of the profession's window: recipes that really
+-- share a cooldown are of a kind (transmutes; Forever may have some we don't know), while the
+-- global one is on them all, and every profession has several (even First Aid and Mining).
 -- `recipes` = db.recipeInfo[prof]. True if anything went.
 local MANY = 5
 
@@ -695,10 +698,20 @@ local function DropShared(c, prof, t, recipes, now)
         while times[i] - times[first] > 60 do first = first + 1 end
         if i - first + 1 > most then from, most = first, i - first + 1 end
     end
-    if most * 2 <= n then return false end
+    if most < MANY or most * 2 <= n then return false end
     local start = times[from]
+    local function InGroup(name, at) return at >= start and at <= start + 60 and at <= now and Plain(name) end
+    local category, several
     for name, at in pairs(t) do
-        if at >= start and at <= start + 60 and at <= now and Plain(name) then t[name] = nil end
+        local cat = InGroup(name, at) and select(5, ParseInfo(recipes[name:lower()]))
+        if cat then
+            if category and cat ~= category then several = true end
+            category = cat
+        end
+    end
+    if not several then return false end
+    for name, at in pairs(t) do
+        if InGroup(name, at) then t[name] = nil end
     end
     return true
 end
