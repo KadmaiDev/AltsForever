@@ -994,6 +994,57 @@ local function AccountDialog()
     }
 end
 
+-- Naming a new account to put a character on (Lockouts.lua MoveToNewAccount).
+local function NewAccountDialog()
+    if StaticPopupDialogs.ALTSFOREVER_NEWACCOUNT then return end
+    StaticPopupDialogs.ALTSFOREVER_NEWACCOUNT = {
+        text = L["A name for the game account %s is on. Your other characters there can then be put on it from their own Account menu."],
+        button1 = ACCEPT or "Accept",
+        button2 = CANCEL or "Cancel",
+        hasEditBox = true,
+        maxLetters = 24,
+        OnShow = function(self)
+            local box = PopupBox(self)
+            box:SetText("")
+            box:SetFocus()
+        end,
+        OnAccept = function(self, key) ns.MoveToNewAccount(key, PopupBox(self):GetText()) end,
+        EditBoxOnEnterPressed = function(box, key)
+            ns.MoveToNewAccount(key, box:GetText())
+            box:GetParent():Hide()
+        end,
+        EditBoxOnEscapePressed = function(box) box:GetParent():Hide() end,
+        timeout = 0,
+        whileDead = true,
+        hideOnEscape = true,
+        preferredIndex = 3,
+    }
+end
+
+-- Which game account a character is on: found by itself (one per saved file, or as synced),
+-- or put on another by hand, for accounts that share one WTF folder and so one saved file.
+local function FillAccountMenu(menu, key, c)
+    local choices = ns.AccountChoices(c) -- reads the accounts, so their names below are current
+    local auto = ns.AutoAccount(c)
+    auto = ns.AccountName(auto) or ns.AccountName(auto, true) -- its given name with nobody left on it
+    menu:CreateRadio(auto and L["Automatic (%s)"]:format(auto) or L["Automatic"],
+        function() return not c.autoAccount end, function() ns.MoveToAccount(key, nil) end)
+    for _, e in ipairs(choices) do
+        local id = e[1]
+        menu:CreateRadio(e[2], function() return c.autoAccount ~= nil and c.account == id end,
+            function() ns.MoveToAccount(key, id) end)
+    end
+    menu:CreateButton(L["New account..."], function()
+        NewAccountDialog()
+        StaticPopup_Show("ALTSFOREVER_NEWACCOUNT", c.name or key, nil, key)
+    end)
+    local rename = menu:CreateButton(L["Rename..."], function()
+        AccountDialog()
+        StaticPopup_Show("ALTSFOREVER_ACCOUNT", c.name or key, nil, c.account)
+    end)
+    if not c.account then rename:SetEnabled(false) end
+end
+
 function ns.ShowCharacterMenu(owner, key)
     local c = ns.db.chars[key]
     if not (c and MenuUtil and MenuUtil.CreateContextMenu) then return end
@@ -1060,12 +1111,7 @@ function ns.ShowCharacterMenu(owner, key)
         else
             root:CreateButton(L["Hide %s"]:format(c.name or key), function() ns.SetCharHidden(key, true) end)
         end
-        if c.account and ns.ManyAccounts() then
-            root:CreateButton(L["Name their account..."], function()
-                AccountDialog()
-                StaticPopup_Show("ALTSFOREVER_ACCOUNT", c.name or key, nil, c.account)
-            end)
-        end
+        FillAccountMenu(root:CreateButton(L["Account"]), key, c)
         local forget = root:CreateButton(L["Forget %s..."]:format(c.name or key), function()
             ForgetDialog()
             StaticPopup_Show("ALTSFOREVER_FORGET", c.name or key, nil, key)

@@ -53,6 +53,26 @@ function ns.ScanCharacter(c)
     c.updated = time()
 end
 
+-- The guild they're in, for the overview's Guild column (owner's request, 2026-12-25):
+-- c.guild = its name, "" in none, nil when not read since. For the first seconds after login
+-- the game may not know the guild yet, so being in none is only believed once `guildReady`;
+-- a name always is. Returns false when in a guild the game hasn't named yet (just joined).
+local GUILD_WAIT = 5
+local guildReady = false
+
+function ns.ScanGuild(c)
+    local guild
+    if IsInGuild and Plain(IsInGuild()) == false then
+        guild = guildReady and "" or nil
+    else
+        guild = GetGuildInfo and Plain((GetGuildInfo("player")))
+        if type(guild) ~= "string" or guild == "" then return false end
+    end
+    if not guild or guild == c.guild then return end
+    c.guild = guild
+    if ns.RefreshOverview then ns.RefreshOverview() end
+end
+
 -- The hearthstone's cooldown (a player's request, 2026-11-20: where it's set showed, not
 -- when it can be used). c.hearthReady = the clock time it's ready again, 0 when it was ready
 -- at the last reading, nil never read. The game counts cooldowns in GetTime() seconds, so
@@ -271,6 +291,16 @@ function ns.StartCharacter()
         ns.On(event, Scan)
     end
     ns.On("BAG_UPDATE_COOLDOWN", function() ns.ScanHearth(char) end)
+    local function ReadGuild()
+        if ns.ScanGuild(char) == false then
+            C_Timer.After(2, function() ns.ScanGuild(char) end) -- once more, named by then
+        end
+    end
+    ns.On("PLAYER_GUILD_UPDATE", ReadGuild)
+    C_Timer.After(GUILD_WAIT, function()
+        guildReady = true
+        ReadGuild()
+    end)
     -- Don't read stats at logout (they're already zeroed); just note the time, which
     -- is where the offline rested XP estimate starts from.
     ns.On("PLAYER_LOGOUT", function() char.updated = time() end)

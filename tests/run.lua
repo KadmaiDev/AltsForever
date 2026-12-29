@@ -128,6 +128,7 @@ CASES = {
     "51_guild_bank.lua",
     "52_world_buffs.lua",
     "53_levelling_accounts.lua",
+    "54_guild_column.lua",
 }
 do
     local where = {}

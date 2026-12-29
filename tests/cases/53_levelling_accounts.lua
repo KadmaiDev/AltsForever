@@ -92,7 +92,7 @@ test("the Account column shows itself with two accounts known, named by the most
     assert(order():find("Iron.*Iron.*Old Timer$"), order())
     -- Naming it, from any of its characters.
     ns.ShowCharacterMenu(UIParent, "Zed Iron")
-    wow.menuItem("Name their account...").fn()
+    wow.menuItem("Account", "Rename...").fn()
     eq(wow.popup.which, "ALTSFOREVER_ACCOUNT"); eq(wow.popup.text, "Zed Iron"); eq(wow.popup.data, "bbb")
     local dialog = StaticPopupDialogs.ALTSFOREVER_ACCOUNT
     local text, hidden = "x", false
@@ -170,14 +170,152 @@ test("a saved sort by account holds from the first opening after login", functio
     eq(table.concat(ns.OverviewOrder(), ", "), "Zed Iron, Main Two, Aldric")
 end)
 
-test("with one account there's no Account column, tooltip line or menu entry", function()
+test("with one account there's no Account column or tooltip line", function()
     local ns = accountStart({ v = 2, account = "aaa", chars = {
         ["Main Two"] = alt("Main Two", "ROGUE", { account = "aaa", level = 9 }), ["Old Timer"] = alt("Old Timer", "PRIEST", { level = 6 }) } })
     SlashCmdList.ALTSFOREVER("")
     eq(ns.ColumnShown("account"), false)
     assert(not tip(rowFor("Main Two")):find("Account", 1, true))
-    ns.ShowCharacterMenu(UIParent, "Main Two")
-    eq(wow.menuItem("Name their account..."), nil)
+end)
+
+-- One saved file for every account (they share a WTF folder; a player, 2026-12-25): all of
+-- them "aaa" until put on another by hand.
+local function sharedStart(saved)
+    return accountStart(saved or { v = 2, account = "aaa", chars = {
+        ["Main Two"] = alt("Main Two", "ROGUE", { account = "aaa", played = 500, level = 9 }),
+        ["Brak Iron"] = alt("Brak Iron", "WARRIOR", { account = "aaa", played = 300, level = 8 }),
+        ["Zed Iron"] = alt("Zed Iron", "WARRIOR", { account = "aaa", played = 10, level = 7 }),
+        ["Old Timer"] = alt("Old Timer", "PRIEST", { level = 6 }) } })
+end
+
+-- The Account entries of a character's menu: "*" before the ones picked.
+local function accountMenu(ns, key)
+    ns.ShowCharacterMenu(UIParent, key)
+    local out = {}
+    for _, item in ipairs(wow.menuItem("Account").items) do
+        out[#out + 1] = (item.isSelected and item.isSelected() and "*" or "") .. item.text
+    end
+    return table.concat(out, ", ")
+end
+
+-- Typing a name into the New account pop-up, accepted by its button or Enter.
+local function newAccount(ns, key, name, enter)
+    ns.ShowCharacterMenu(UIParent, key)
+    wow.menuItem("Account", "New account...").fn()
+    eq(wow.popup.which, "ALTSFOREVER_NEWACCOUNT"); eq(wow.popup.text, key); eq(wow.popup.data, key)
+    local dialog, text, hidden = StaticPopupDialogs.ALTSFOREVER_NEWACCOUNT, "left over", false
+    local box = { SetText = function(_, t) text = t end, GetText = function() return text end, HighlightText = function() end,
+        SetFocus = function() end, GetParent = function() return { Hide = function() hidden = true end } end }
+    local popup = { GetEditBox = function() return box end }
+    dialog.OnShow(popup, key)
+    eq(text, "", "starts empty")
+    text = name
+    if enter then
+        dialog.EditBoxOnEnterPressed(box, key)
+        eq(hidden, true)
+    else
+        dialog.OnAccept(popup, key)
+    end
+end
+
+test("accounts sharing one saved file: a character is put on another account by hand", function()
+    local ns = sharedStart()
+    SlashCmdList.ALTSFOREVER("")
+    eq(ns.ColumnShown("account"), false, "all one account to begin with")
+    eq(accountMenu(ns, "Brak Iron"), "*Automatic (Main), New account..., Rename...")
+    newAccount(ns, "Brak Iron", "  Second ")
+    -- The column shows itself, and only Brak moved.
+    eq(ns.ColumnShown("account"), true)
+    eq(cell(rowFor("Brak Iron"), 22), "Second"); eq(cell(rowFor("Zed Iron"), 22), "Main")
+    eq(accountMenu(ns, "Brak Iron"), "Automatic (Main), *Second, New account..., Rename...")
+    -- The next one is picked from the list.
+    eq(accountMenu(ns, "Zed Iron"), "*Automatic (Main), Second, New account..., Rename...")
+    wow.menuItem("Account", "Second").setSelected()
+    eq(cell(rowFor("Zed Iron"), 22), "Second")
+    eq(ns.db.chars["Zed Iron"].account, ns.db.chars["Brak Iron"].account)
+    ns.SortOverview("account")
+    assert(order():find("Iron.*Iron.*Old Timer$"), order())
+    -- One whose account isn't known can be put on one too, and back to not known.
+    eq(accountMenu(ns, "Old Timer"), "*Automatic, Main, Second, New account..., Rename...")
+    eq(wow.menuItem("Account", "Rename...").enabled, false, "no account to name")
+    wow.menuItem("Account", "Second").setSelected()
+    eq(cell(rowFor("Old Timer"), 22), "Second")
+    eq(accountMenu(ns, "Old Timer"), "Automatic, Main, *Second, New account..., Rename...")
+    wow.menuItem("Account", "Automatic").setSelected()
+    eq(ns.db.chars["Old Timer"].account, nil); eq(ns.db.chars["Old Timer"].autoAccount, nil)
+    eq(cell(rowFor("Old Timer"), 22), G .. "?|r")
+end)
+
+test("the instances this hour are counted by the accounts chosen", function()
+    local ns = sharedStart()
+    local chars = ns.db.chars
+    chars["Main Two"].runs = { { at = NOW - 60, map = 389, name = "Ragefire Chasm" } }
+    chars["Brak Iron"].runs = { { at = NOW - 90, map = 389, name = "Ragefire Chasm" }, { at = NOW - 50, map = 36, name = "Deadmines" } }
+    eq(#ns.InstanceCounts(NOW), 1); eq(ns.InstanceCounts(NOW)[1].n, 3)
+    ns.MoveToNewAccount("Brak Iron", "Second")
+    local text = ns.InstanceText(NOW)
+    assert(text:find("Main 1/10, Second 2/10", 1, true), text)
+    -- You on the other account: it's then "this account", listed first.
+    ns.MoveToNewAccount("Aldric", "second")
+    eq(ns.char.account, chars["Brak Iron"].account, "the same name in other letters is the same account")
+    text = ns.InstanceText(NOW)
+    assert(text:find("Second 2/10, Main 1/10", 1, true), text)
+end)
+
+test("the account chosen is kept when you log in on the character; Automatic puts them back", function()
+    local ns = sharedStart()
+    newAccount(ns, "Aldric", "Second", true)
+    local second = ns.char.account
+    assert(second ~= "aaa"); eq(ns.char.autoAccount, "aaa")
+    ns = accountStart(ns.db)
+    eq(ns.char.account, second, "not back on the file's account")
+    eq(ns.db.account, "aaa", "which is still the same")
+    eq(accountMenu(ns, "Aldric"), "Automatic (Main), *Second, New account..., Rename...")
+    wow.menuItem("Account", "Automatic (Main)").setSelected()
+    eq(ns.char.account, "aaa"); eq(ns.char.autoAccount, nil)
+    -- Nobody on it any more: the account made by hand is gone, with its name.
+    eq(ns.db.accountNames, nil)
+    eq(accountMenu(ns, "Brak Iron"), "*Automatic (Main), New account..., Rename...")
+end)
+
+test("nothing typed makes no account; the account's own name means Automatic", function()
+    local ns = sharedStart()
+    newAccount(ns, "Brak Iron", "  | ")
+    eq(ns.db.chars["Brak Iron"].account, "aaa"); eq(ns.db.accountNames, nil)
+    newAccount(ns, "Brak Iron", "main")
+    eq(ns.db.chars["Brak Iron"].account, "aaa"); eq(ns.db.chars["Brak Iron"].autoAccount, nil)
+    eq(ns.db.accountNames, nil)
+    -- Everyone moved off the file's own account: it's still there to go back to, by its name.
+    ns.SetAccountName("aaa", "First")
+    for _, key in ipairs({ "Aldric", "Main Two", "Brak Iron", "Zed Iron" }) do ns.MoveToNewAccount(key, "Second") end
+    eq(ns.db.accountNames.aaa, "First")
+    eq(accountMenu(ns, "Brak Iron"), "Automatic (First), *Second, New account..., Rename...")
+end)
+
+-- A newer copy of a character arrives from Bob Smith's account.
+local function bobSends(ns, key, c)
+    ns.db.syncWith = { ["Bob Smith"] = true }
+    syncOffer(ns, "Bob Smith", { [key] = c.updated })
+    syncPump()
+    syncFrom(ns, "Bob Smith", { k = "char", key = key, c = c })
+    syncPump()
+end
+
+test("a sync keeps the account chosen here, unless one was chosen there", function()
+    local ns = accountStart()
+    ns.MoveToNewAccount("Zed Iron", "Third")
+    local zed = ns.db.chars["Zed Iron"]
+    local third = zed.account
+    eq(zed.autoAccount, "bbb")
+    bobSends(ns, "Zed Iron", alt("Zed Iron", "WARRIOR", { account = "ccc", level = 12, updated = NOW + 100 }))
+    eq(zed.level, 12, "the newer copy came in")
+    eq(zed.account, third); eq(zed.autoAccount, "ccc", "Automatic is what they say now")
+    ns.MoveToAccount("Zed Iron", nil)
+    eq(zed.account, "ccc"); eq(zed.autoAccount, nil)
+    -- Chosen on the other side: that comes with the character.
+    ns.MoveToNewAccount("Zed Iron", "Third")
+    bobSends(ns, "Zed Iron", alt("Zed Iron", "WARRIOR", { account = "ddd", autoAccount = "ccc", level = 13, updated = NOW + 200 }))
+    eq(zed.level, 13); eq(zed.account, "ddd"); eq(zed.autoAccount, "ccc")
 end)
 
 test("damaged levelling and account fields are dropped at load, good ones kept", function()
@@ -187,6 +325,11 @@ test("damaged levelling and account fields are dropped at load, good ones kept",
     eq(ns.db.accountNames.aaa, nil); eq(ns.db.accountNames.bbb, "Bank"); eq(ns.db.accountNames[3], nil)
     eq(ns.db.chars["Main Two"].doneLevelling, nil); eq(ns.db.chars["Main Two"].doneLevellingAt, nil)
     eq(ns.db.chars["Zed Iron"].doneLevelling, true)
+    ns = accountStart({ v = 2, account = "aaa", chars = {
+        ["Main Two"] = alt("Main Two", "ROGUE", { account = "bbb", autoAccount = 7, guild = {} }),
+        ["Zed Iron"] = alt("Zed Iron", "ROGUE", { autoAccount = "aaa" }) } })
+    eq(ns.db.chars["Main Two"].account, "bbb"); eq(ns.db.chars["Main Two"].autoAccount, nil); eq(ns.db.chars["Main Two"].guild, nil)
+    eq(ns.db.chars["Zed Iron"].autoAccount, nil, "chosen, but no account: not a choice")
     ns = accountStart({ v = 2, accountNames = { aaa = 5 }, chars = {} })
     eq(ns.db.accountNames, nil)
 end)
