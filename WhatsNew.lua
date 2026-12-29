@@ -14,6 +14,11 @@ local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
 -- Newest first. Each release adds its highlights here: three to five short lines, each
 -- translated like any other text. Older entries can go once a few newer ones are listed.
 ns.WHATS_NEW = {
+    { "1.21.1", {
+        L["Sync works however you type the capitals in a character's name."],
+        L["Cooldowns: recipes an old bug left at Ready are cleared at login. Mooncloth and the transmutes stay."],
+        L["Sorting by level: characters on the same level now go by how far into it they are."],
+    } },
     { "1.21.0", {
         L["Done levelling: right-click a bank or profession alt in the overview and tick it, and their rested XP no longer shows or counts in the sorting."],
         L["Which account is each character on? After a sync with another account, the overview has an Account column. Right-click a character to name their account."],

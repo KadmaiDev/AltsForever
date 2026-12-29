@@ -729,3 +729,8 @@ L["Done levelling: right-click a bank or profession alt in the overview and tick
 L["Which account is each character on? After a sync with another account, the overview has an Account column. Right-click a character to name their account."] = "Welcher Charakter ist auf welchem Account? Nach einem Abgleich mit einem anderen Account hat die Übersicht eine Spalte Account. Rechtsklick auf einen Charakter, um seinen Account zu benennen."
 L["Faster mail: far less work at the mailbox, most of all with a full inbox."] = "Schnellere Post: viel weniger Arbeit am Briefkasten, vor allem bei vollem Posteingang."
 L["Fixes: a sync keeps the newer copy of a character, with roles you chose and mail you sent on the other account, and Take all waits for each item to arrive. Update both accounts."] = "Korrekturen: Ein Abgleich behält den neueren Stand eines Charakters, samt auf dem anderen Account gewählter Rollen und verschickter Post, und Alles nehmen wartet, bis jeder Gegenstand angekommen ist. Aktualisiere beide Accounts."
+
+-- What's new in 1.21.1
+L["Sync works however you type the capitals in a character's name."] = "Der Abgleich klappt, egal wie du Groß- und Kleinbuchstaben im Namen eines Charakters schreibst."
+L["Cooldowns: recipes an old bug left at Ready are cleared at login. Mooncloth and the transmutes stay."] = "Abklingzeiten: Rezepte, die ein alter Fehler auf Bereit stehen ließ, werden beim Einloggen entfernt. Mondstoff und die Transmutationen bleiben."
+L["Sorting by level: characters on the same level now go by how far into it they are."] = "Sortieren nach Stufe: Charaktere derselben Stufe werden jetzt nach ihrem Fortschritt in der Stufe geordnet."

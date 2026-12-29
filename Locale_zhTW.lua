@@ -729,3 +729,8 @@ L["Done levelling: right-click a bank or profession alt in the overview and tick
 L["Which account is each character on? After a sync with another account, the overview has an Account column. Right-click a character to name their account."] = "哪個角色在哪個帳號上？與另一個帳號同步後，總覽會出現「帳號」一欄。右鍵點擊角色即可為其帳號命名。"
 L["Faster mail: far less work at the mailbox, most of all with a full inbox."] = "郵件更快：信箱處的運算大幅減少，收件匣滿時尤其明顯。"
 L["Fixes: a sync keeps the newer copy of a character, with roles you chose and mail you sent on the other account, and Take all waits for each item to arrive. Update both accounts."] = "修正：同步會保留角色較新的記錄，以及在另一帳號上選擇的角色定位和寄出的郵件；全部取出會等每件物品到達後再繼續。請更新兩個帳號。"
+
+-- What's new in 1.21.1
+L["Sync works however you type the capitals in a character's name."] = "同步時，角色名稱的大小寫怎麼輸入都可以。"
+L["Cooldowns: recipes an old bug left at Ready are cleared at login. Mooncloth and the transmutes stay."] = "冷卻：舊版錯誤遺留為「可用」的配方會在登入時清除，月布和轉化會保留。"
+L["Sorting by level: characters on the same level now go by how far into it they are."] = "按等級排序：等級相同的角色現在按該等級內的經驗進度排列。"

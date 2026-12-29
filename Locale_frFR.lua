@@ -729,3 +729,8 @@ L["Done levelling: right-click a bank or profession alt in the overview and tick
 L["Which account is each character on? After a sync with another account, the overview has an Account column. Right-click a character to name their account."] = "Sur quel compte est chaque personnage ? Après une synchronisation avec un autre compte, l'aperçu a une colonne Compte. Faites un clic droit sur un personnage pour nommer son compte."
 L["Faster mail: far less work at the mailbox, most of all with a full inbox."] = "Courrier plus rapide : bien moins de travail à la boîte aux lettres, surtout quand elle est pleine."
 L["Fixes: a sync keeps the newer copy of a character, with roles you chose and mail you sent on the other account, and Take all waits for each item to arrive. Update both accounts."] = "Corrections : une synchronisation garde la copie la plus récente d'un personnage, avec les rôles choisis et le courrier envoyé sur l'autre compte, et tout prendre attend l'arrivée de chaque objet. Mettez à jour les deux comptes."
+
+-- What's new in 1.21.1
+L["Sync works however you type the capitals in a character's name."] = "La synchronisation fonctionne quelles que soient les majuscules saisies dans le nom d'un personnage."
+L["Cooldowns: recipes an old bug left at Ready are cleared at login. Mooncloth and the transmutes stay."] = "Recharges : les recettes qu'un ancien bug laissait sur Prête sont retirées à la connexion. L'étoffe lunaire et les transmutations restent."
+L["Sorting by level: characters on the same level now go by how far into it they are."] = "Tri par niveau : les personnages de même niveau sont désormais classés selon leur progression dans ce niveau."
