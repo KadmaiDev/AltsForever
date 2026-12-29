@@ -643,19 +643,66 @@ local function ShortCooldown(id, ready, isDay, had, now)
     return ready - now < SHORT
 end
 
+-- A reading says nothing about a recipe while something holds them all: the global cooldown
+-- (GLOBAL seconds at most), or whatever else every recipe shares. MANY recipes are needed to
+-- say so: with a handful, one shared cooldown could be all of them.
+local GLOBAL, MANY = 2, 5
+
+-- Recipes with a cooldown of a day or more whatever the game says of their spell: Mooncloth
+-- and the transmutes, by recipe ID (Classic's, which Forever kept for every recipe compared).
+local LONG = { [18560] = true, [17187] = true, [11479] = true, [11480] = true, [17559] = true,
+    [17560] = true, [17561] = true, [17562] = true, [17563] = true, [17564] = true, [17565] = true,
+    [17566] = true }
+
+-- Until 1.20.0 such readings were kept, so one spell cast at the wrong moment left every
+-- recipe of the profession at "Ready" for good (a player, 2026-12-29: each tailoring and
+-- enchanting recipe, a list longer than the screen). They were all read at once: when more
+-- than half of the character's recipes there have the same ready time, those go, but for any
+-- known to be long (LONG, or by its spell; `recipes` = db.recipeInfo[prof] has the IDs). No cooldown the game shares comes
+-- near half a profession: Classic's transmutes are 12.
+local function DropShared(c, prof, t, recipes)
+    local known = type(c.recipes) == "table" and c.recipes[prof]
+    if type(known) ~= "table" then return false end
+    local n, times = 0, {}
+    for _ in pairs(known) do n = n + 1 end
+    for _, at in pairs(t) do times[#times + 1] = at end
+    if n < MANY or #times * 2 <= n then return false end
+    sort(times)
+    -- The most of them within a minute of each other, from times[from] on.
+    local from, most, first = 1, 0, 1
+    for i = 1, #times do
+        while times[i] - times[first] > 60 do first = first + 1 end
+        if i - first + 1 > most then from, most = first, i - first + 1 end
+    end
+    if most * 2 <= n then return false end
+    local start = times[from]
+    for name, at in pairs(t) do
+        if at >= start and at <= start + 60 then
+            local id = type(recipes) == "table" and select(4, ParseInfo(recipes[name:lower()]))
+            local base = id and BaseCooldown(id)
+            if not (id and LONG[id] or base and base >= SHORT) then t[name] = nil end
+        end
+    end
+    return true
+end
+
 -- Recipe cooldowns kept before short ones were left out (an earlier version, or a synced
 -- character's), dropped when the recipe's spell says it's short; at login and after a sync
 -- (Codex review: an alt's stayed "Ready" until that alt opened the profession). Entries with
--- no recipe ID on record or no length from the game, and item cooldowns, stay.
+-- no recipe ID on record or no length from the game, and item cooldowns, stay, unless every
+-- recipe got one (DropShared).
 function ns.PruneShortCooldowns()
-    local info = ns.db.recipeInfo
-    if type(info) ~= "table" then return false end
+    local info = type(ns.db.recipeInfo) == "table" and ns.db.recipeInfo or {}
     local changed = false
     for _, c in pairs(ns.db.chars) do
         local cds = c.cooldowns
         if type(cds) == "table" then
             for prof, t in pairs(cds) do
                 local recipes = info[prof]
+                if DropShared(c, prof, t, recipes) then
+                    changed = true
+                    if next(t) == nil then cds[prof] = nil end
+                end
                 if type(recipes) == "table" then
                     for name in pairs(t) do
                         local id = select(4, ParseInfo(recipes[name:lower()]))
@@ -671,6 +718,21 @@ function ns.PruneShortCooldowns()
     return changed
 end
 
+-- How long whatever holds every one of the open window's recipes has left; 0 when any of
+-- them is free, which the first one looked at nearly always is.
+local function SharedLeft(get)
+    local n, least = 0, nil
+    for id in pairs(cdIDs) do
+        local ok, left = pcall(get, id)
+        if not ok or issecretvalue(left) or type(left) ~= "number" then return 0 end
+        left = ns.CooldownLeft(left)
+        if left <= 0 then return 0 end
+        n = n + 1
+        if not least or left < least then least = left end
+    end
+    return n >= MANY and least or 0
+end
+
 -- Reads the open window's cooldowns into the character's record; true if anything changed.
 local function ReadCooldowns()
     local get, c, prof = TS.GetRecipeCooldown, cdChar, cdProf
@@ -678,6 +740,7 @@ local function ReadCooldowns()
     local now = time()
     local t = c.cooldowns and c.cooldowns[prof]
     local changed = false
+    local held = math.max(GLOBAL, SharedLeft(get) + 1)
     for id, name in pairs(cdIDs) do
         local ok, left, isDay = pcall(get, id)
         if ok and not issecretvalue(left) and type(left) == "number" then left = ns.CooldownLeft(left) end
@@ -686,6 +749,8 @@ local function ReadCooldowns()
         -- stored stays.
         if not ok or issecretvalue(left) or (left ~= nil and type(left) ~= "number") then
             -- unreadable
+        elseif left and left > 0 and left <= held then
+            -- the global cooldown, or one they all share: nothing about this recipe
         elseif ShortCooldown(id, left and left > 0 and floor(now + left + 0.5) or nil, isDay, had, now) then
             if had then t[name], changed = nil, true end -- kept by an earlier version, or judged again
         elseif left and left > 0 then

@@ -947,3 +947,131 @@ test("a sync bringing in only a short recipe cooldown never shows it in the open
     eq(ns.db.chars["Tarn Moon"].cooldowns, nil, "its 1-hour recipe dropped")
     eq(overviewRows()[1].cells[20].shown, false, "and never shown")
 end)
+
+-- A character with `n` recipes per profession; `ready(i)` gives each one's saved ready time.
+local function everyRecipe(profs, n, ready)
+    local saved = overviewAlts()
+    local low = saved.chars.Low
+    low.recipes, low.cooldowns = {}, {}
+    for _, prof in ipairs(profs) do
+        local known, cds = {}, {}
+        for i = 1, n do
+            local name = prof .. " Craft " .. i
+            known[name:lower()], cds[name] = 1, ready(i)
+        end
+        low.recipes[prof], low.cooldowns[prof] = known, cds
+    end
+    return saved
+end
+
+test("every recipe saved as a cooldown (the global cooldown, before 1.20.0) goes at login; Mooncloth's own stays", function()
+    local saved = everyRecipe({ "Tailoring", "Enchanting" }, 40, function(i) return NOW - 9 * DAY + i % 2 end)
+    local low = saved.chars.Low
+    low.recipes.Tailoring.mooncloth = 1
+    low.cooldowns.Tailoring.Mooncloth = NOW + 2 * DAY
+    -- Recipes learned since weren't in that reading.
+    for i = 1, 15 do low.recipes.Tailoring["learned later " .. i] = 1 end
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login(saved)
+    local c = AltsForeverDB.chars.Low
+    eq(c.cooldowns.Enchanting, nil, "no real cooldown there")
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 2 * DAY)
+    eq(table.concat(ns.CooldownNames(), ", "), "Mooncloth", "the list to choose from")
+    eq(ns.CooldownCell(c, NOW), "2d 0h")
+end)
+
+test("saved cooldowns: Mooncloth ready in the same reading stays, by its ID or its length; a shared cooldown isn't one", function()
+    local saved = everyRecipe({ "Tailoring" }, 40, function() return NOW - 9 * DAY end)
+    local low = saved.chars.Low
+    low.recipes.Tailoring.mooncloth = 1
+    low.cooldowns.Tailoring.Mooncloth = NOW - 9 * DAY
+    low.recipes.Tailoring["new cloth"] = 1
+    low.cooldowns.Tailoring["New Cloth"] = NOW - 9 * DAY
+    saved.recipeInfo = { Tailoring = { mooncloth = "250;Mooncloth;,14047:2;18560", ["new cloth"] = "250;New Cloth;,14047:2;2001",
+        ["tailoring craft 1"] = "50;Tailoring Craft 1;,2589:1;2963" } }
+    -- An alchemist's transmutes, ready together: 12 of 30 recipes.
+    low.recipes.Alchemy, low.cooldowns.Alchemy = {}, {}
+    for i = 1, 30 do low.recipes.Alchemy[(i <= 12 and "transmute " or "potion ") .. i] = 1 end
+    for i = 1, 12 do low.cooldowns.Alchemy["Transmute " .. i] = NOW - DAY end
+    -- Hardly any recipes on record: too few to tell.
+    low.recipes.Leatherworking = { ["cured hide"] = 1 }
+    low.cooldowns.Leatherworking = { ["Cured Hide"] = NOW - DAY, ["Salt Shaker"] = NOW - DAY }
+    local ns = wow.load(FILES)
+    wow.baseCooldowns[2001] = 4 * DAY * 1000
+    wow.now = NOW
+    wow.login(saved)
+    local c = AltsForeverDB.chars.Low
+    eq(c.cooldowns.Tailoring["Tailoring Craft 1"], nil)
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW - 9 * DAY, "known, though its spell gives no length")
+    eq(c.cooldowns.Tailoring["New Cloth"], NOW - 9 * DAY, "4 days by its spell")
+    eq(#ns.CooldownNames(c), 2 + 12 + 2, "the rest of Tailoring's are gone")
+    local n = 0
+    for _ in pairs(c.cooldowns.Alchemy) do n = n + 1 end
+    eq(n, 12, "the transmutes")
+    eq(c.cooldowns.Leatherworking["Cured Hide"], NOW - DAY)
+    eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW - DAY)
+    -- One a sync brings in from an older version goes the same way.
+    c.cooldowns.Tailoring = everyRecipe({ "Tailoring" }, 40, function() return NOW - DAY end).chars.Low.cooldowns.Tailoring
+    ns.PruneShortCooldowns()
+    eq(c.cooldowns.Tailoring, nil)
+end)
+
+test("a reading every recipe shares is never kept, however the game describes it; a real one beside it is", function()
+    local ns, c = cooldownStart()
+    local recipes = { [2001] = { name = "Mooncloth", learned = true } }
+    for i = 1, 20 do recipes[3000 + i] = { name = "Craft " .. i, learned = true } end
+    wow.tradeskill.prof, wow.tradeskill.recipes = "Tailoring", recipes
+    local function all(left, day)
+        for _, r in pairs(recipes) do r.cd, r.day = left, day end
+    end
+    all(1.5)
+    wow.fire("TRADE_SKILL_SHOW")
+    eq(c.cooldowns, nil, "the global cooldown")
+    all(1.5, true)
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns, nil, "called a day cooldown")
+    all(5 * HOUR)
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns, nil, "a longer one they all share")
+    recipes[2001].cd = 4 * DAY
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 4 * DAY)
+    eq(#ns.CooldownNames(), 1, "Mooncloth alone")
+    -- Long since ready: the global cooldown doesn't make it come ready again.
+    wow.now = NOW + 9 * DAY
+    all(1.5)
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 4 * DAY, "ready since then, not now")
+    -- Nor does it from the few recipes that share one, a couple of seconds long.
+    all(nil)
+    recipes[2001].cd, recipes[3001].cd = 1.5, 1.5
+    recipes[3001].day = true
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 4 * DAY)
+    eq(#ns.CooldownNames(), 1)
+end)
+
+test("a few recipes sharing one cooldown are kept, though they're all the character knows", function()
+    local ns, c = cooldownStart()
+    wow.tradeskill.prof = "Alchemy"
+    wow.tradeskill.recipes = {
+        [17187] = { name = "Transmute: Arcanite", learned = true, cd = 2 * DAY },
+        [11479] = { name = "Transmute: Iron to Gold", learned = true, cd = 2 * DAY },
+    }
+    wow.fire("TRADE_SKILL_SHOW")
+    eq(c.cooldowns.Alchemy["Transmute: Arcanite"], NOW + 2 * DAY)
+    eq(c.cooldowns.Alchemy["Transmute: Iron to Gold"], NOW + 2 * DAY)
+end)
+
+test("cooldowns to show: a long list scrolls instead of running off the screen", function()
+    local saved = everyRecipe({ "Alchemy" }, 30, function(i) return NOW + i * HOUR * 3 end)
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.login(saved)
+    SlashCmdList.ALTSFOREVER("")
+    local b = cooldownButton(rowOf("Low"))
+    b.scripts.OnClick(b, "RightButton")
+    eq(#wow.menu.items, 31, "the title and every one")
+    assert(type(wow.menu.scroll) == "number" and wow.menu.scroll <= 500, "scrolls")
+end)

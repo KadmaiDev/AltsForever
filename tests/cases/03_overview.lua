@@ -551,6 +551,25 @@ test("Level puts the default back, and saves nothing; again is lowest first", fu
     eq(AltsForeverDB.overviewSortRev, nil)
 end)
 
+-- A player read the order as going by the percentage (2026-12-29); their own numbers.
+test("Level orders by level, then by how far into it, whatever the rested XP or the names", function()
+    local function pct(level, p, rested)
+        return { level = level, xp = p * 100, xpMax = 10000, rested = rested * 100, updated = NOW, resting = true }
+    end
+    local click = sortStart({ v = 2, chars = {
+        Bea = alt("Bea", "MAGE", pct(21, 60, 60)),
+        Cal = alt("Cal", "MAGE", pct(20, 55, 55)),
+        Dot = alt("Dot", "MAGE", pct(22, 45, 45)),
+        Abe = alt("Abe", "MAGE", pct(21, 5, 90)),
+        Eve = alt("Eve", "MAGE", pct(21, 99, 10)),
+    } })
+    eq(overviewNames(), "Aldric, Dot, Eve, Bea, Abe, Cal", "you, 22 45%, 21 99%, 21 60%, 21 5%, 20 55%")
+    click("level")
+    eq(overviewNames(), "Cal, Abe, Bea, Eve, Dot, Aldric", "lowest first")
+    click("rested")
+    eq(overviewNames(), "Abe, Bea, Cal, Dot, Eve, Aldric", "Rested goes by its own percentage")
+end)
+
 test("characters without a value go last either way, by level", function()
     local click = sortStart()
     click("zone")

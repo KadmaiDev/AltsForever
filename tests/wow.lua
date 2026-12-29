@@ -1031,6 +1031,7 @@ function M.load(files)
         local function add(kind, text, a, b, list)
             local item = { kind = kind, text = text, fn = a, isSelected = a, setSelected = b, enabled = true, items = {} }
             function item:SetEnabled(v) self.enabled = v end
+            function item:SetScrollMode(height) self.scroll = height end
             -- A submenu: entries added to an item go in its own list.
             function item:CreateRadio(t, sel, set) return add("radio", t, sel, set, self.items) end
             function item:CreateButton(t, fn) return add("button", t, fn, nil, self.items) end
@@ -1040,6 +1041,7 @@ function M.load(files)
             list[#list + 1] = item
             return item
         end
+        function root:SetScrollMode(height) self.scroll = height end
         function root:CreateTitle(text) return add("title", text) end
         function root:CreateDivider() return add("divider") end
         function root:CreateButton(text, fn) return add("button", text, fn) end
