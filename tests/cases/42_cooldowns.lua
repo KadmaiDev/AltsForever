@@ -953,15 +953,16 @@ end)
 local function everyRecipe(profs, n, ready, firstID, cat)
     local saved = overviewAlts()
     local low = saved.chars.Low
-    low.recipes, low.cooldowns, saved.recipeInfo = {}, {}, {}
+    low.recipes, low.cooldowns, low.crafts, saved.recipeInfo = {}, {}, {}, {}
     for _, prof in ipairs(profs) do
-        local known, cds, info = {}, {}, {}
+        local known, cds, info, made = {}, {}, {}, {}
         for i = 1, n do
+            made[7000 + i] = (prof .. " Craft " .. i):lower() -- an item each (its kind: `cleaned`)
             local name = prof .. " Craft " .. i
             known[name:lower()], cds[name] = 1, ready(i)
             info[name:lower()] = "50;" .. name .. ";,2589:1;" .. (firstID or 5000) + i .. ";" .. (cat and cat(i) or 100 + i % 3)
         end
-        low.recipes[prof], low.cooldowns[prof], saved.recipeInfo[prof] = known, cds, info
+        low.recipes[prof], low.cooldowns[prof], low.crafts[prof], saved.recipeInfo[prof] = known, cds, made, info
     end
     return saved
 end
@@ -973,8 +974,12 @@ local function cooldownCount(c, prof)
 end
 
 -- Logs in with `saved` and returns Low, after checking a second cleaning finds nothing to do.
-local function cleaned(saved, bases)
+-- `bases`: lengths by spell; `goods`: how many of the items 7001 on are trade goods, the rest
+-- being consumables.
+local function cleaned(saved, bases, goods)
     local ns = wow.load(FILES)
+    wow.skillLineNames = { [171] = "Alchemy", [197] = "Tailoring", [333] = "Enchanting", [165] = "Leatherworking" }
+    for i = 1, 60 do wow.itemClass[7000 + i] = i <= (goods or 0) and 7 or 0 end
     for id, ms in pairs(bases or {}) do wow.baseCooldowns[id] = ms end
     wow.now = NOW
     wow.login(saved)
@@ -1012,13 +1017,18 @@ test("saved in the same reading: Mooncloth, a long spell, the Salt Shaker and wh
     add("Mooncloth", 18560)  -- known to be long; the game gives no length
     add("New Cloth", 2001)   -- 4 days by its spell
     add("Old Record", nil)   -- no ID on record
-    low.cooldowns.Leatherworking["Salt Shaker"] = AT + 30 -- an item, ready within the same minute
-    local c = cleaned(saved, { [2001] = 4 * DAY * 1000 })
-    eq(cooldownCount(c, "Leatherworking"), 4, "the 20 plain ones went")
-    for _, name in ipairs({ "Mooncloth", "New Cloth", "Old Record" }) do
+    add("No Category", 2002) -- an ID but no category
+    add("Other Day", 2003)   -- came ready by itself: a cooldown we don't know
+    saved.recipeInfo.Leatherworking["other day"] = "250;Other Day;,14047:2;2003;101"
+    low.cooldowns.Leatherworking["Other Day"] = AT - DAY
+    low.cooldowns.Leatherworking["Salt Shaker"] = AT + 1 -- an item, ready in the same second or so
+    local c = cleaned(saved, { [2001] = 4 * DAY * 1000 }, 60) -- all trade goods: only Alchemy's matter
+    eq(cooldownCount(c, "Leatherworking"), 6, "the 20 plain ones went")
+    eq(c.cooldowns.Leatherworking["Other Day"], AT - DAY)
+    for _, name in ipairs({ "Mooncloth", "New Cloth", "Old Record", "No Category" }) do
         eq(c.cooldowns.Leatherworking[name], AT, name)
     end
-    eq(c.cooldowns.Leatherworking["Salt Shaker"], AT + 30)
+    eq(c.cooldowns.Leatherworking["Salt Shaker"], AT + 1)
 end)
 
 test("a real shared cooldown is never taken for the global one, though most recipes have it (Codex review)", function()
@@ -1062,8 +1072,36 @@ test("a real shared cooldown is never taken for the global one, though most reci
     eq(cooldownCount(cleaned(everyRecipe({ "Alchemy" }, 20, function(i) return i <= 10 and NOW - DAY or nil end)), "Alchemy"), 10)
     eq(cooldownCount(cleaned(everyRecipe({ "Alchemy" }, 5, function(i) return NOW - (i <= 3 and 1 or i) * DAY end)), "Alchemy"), 5,
         "five, but only three ready together")
-    eq(cooldownCount(cleaned(everyRecipe({ "Alchemy" }, 5, function(i) return NOW + (i <= 3 and -10 or 10) end)), "Alchemy"), 5,
-        "two of the five have seconds to go")
+    eq(cooldownCount(cleaned(everyRecipe({ "Alchemy" }, 5, function(i) return NOW + (i <= 3 and -1 or 1) end)), "Alchemy"), 5,
+        "two of the five have a second to go")
+    eq(cooldownCount(cleaned(everyRecipe({ "Alchemy" }, 5, function(i) return NOW - DAY + i * 3 end)), "Alchemy"), 5,
+        "one after another, not at once")
+    eq(cooldownCount(cleaned(everyRecipe({ "Alchemy" }, 5, function(i) return NOW - DAY + (i <= 3 and 0 or 30) end)), "Alchemy"), 5,
+        "three at once, two half a minute later")
+end)
+
+test("an alchemist's transmutes stay whatever comes ready with them; the potions go (Codex review)", function()
+    -- 12 transmutes we don't know, of one category, and 8 potions.
+    local function alchemist(potion)
+        return everyRecipe({ "Alchemy" }, 20, function(i) return i <= 12 and NOW - DAY or potion(i) end, nil,
+            function(i) return i <= 12 and 900 or 100 + i % 3 end)
+    end
+    local c = cleaned(alchemist(function(i) return i == 13 and NOW - DAY - 30 or nil end), nil, 12)
+    eq(cooldownCount(c, "Alchemy"), 13, "one potion half a minute before them")
+    c = cleaned(alchemist(function(i) return i == 13 and NOW - DAY or nil end), nil, 12)
+    eq(cooldownCount(c, "Alchemy"), 13, "in the same second")
+    -- The bug itself: everything in one reading, the transmutes included.
+    local saved = alchemist(function() return NOW - DAY end)
+    c = cleaned(saved, nil, 12)
+    eq(cooldownCount(c, "Alchemy"), 12, "the potions went")
+    for i = 1, 12 do eq(c.cooldowns.Alchemy["Alchemy Craft " .. i], NOW - DAY) end
+    -- What they make isn't on record: nothing is judged.
+    saved = alchemist(function() return NOW - DAY end)
+    saved.chars.Low.crafts = nil
+    eq(cooldownCount(cleaned(saved, nil, 12), "Alchemy"), 20)
+    -- A profession we can't name (a synced character's, in another language) is judged as Alchemy.
+    saved = everyRecipe({ "Alquimia" }, 20, function() return NOW - DAY end)
+    eq(cooldownCount(cleaned(saved, nil, 12), "Alquimia"), 12)
 end)
 
 test("the recipes of the global cooldown are told from an alchemist's transmutes", function()

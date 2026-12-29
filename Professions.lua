@@ -664,55 +664,77 @@ local GLOBAL = 2
 -- Until 1.20.0 it was kept, so one spell cast at the wrong moment left every recipe of the
 -- profession at "Ready" for good (a player, 2026-12-29: each tailoring and enchanting recipe,
 -- a list longer than the screen). They were all read at once: when more than half of the
--- character's recipes there came ready together, those go. Only what can't be a real one is
--- counted or dropped (Codex review): a recipe with its ID on record that isn't known to be
--- long, ready by now, so never a countdown, an item (the Salt Shaker) or a recipe we can't
--- judge; MANY at least, and not from a list of recipes read only in part (recipesAt 0).
--- And they must be of more than one category of the profession's window: recipes that really
--- share a cooldown are of a kind (transmutes; Forever may have some we don't know), while the
--- global one is on them all, and every profession has several (even First Aid and Mining).
+-- character's recipes there, MANY at least, came ready together, those go. Only what can't be
+-- a real cooldown is counted or dropped (Codex review):
+--  * its recipe is on record with ID and category, and isn't known to be long: so never an
+--    item (the Salt Shaker);
+--  * it's ready by now, so never a countdown;
+--  * in Alchemy it makes something to drink or use up. Transmutes share a cooldown and Forever
+--    may have some we don't know, but they make trade goods; an oil or two stay with them. A
+--    profession whose skill line isn't known is judged as Alchemy;
+--  * they are of more than one category of the profession's window, as recipes that really
+--    share a cooldown are of a kind, while every profession has several;
+--  * the list of recipes wasn't read only in part (recipesAt 0).
 -- `recipes` = db.recipeInfo[prof]. True if anything went.
-local MANY = 5
+local MANY, ALCHEMY, CONSUMABLE = 5, 171, 0
+
+-- The recipes (lower case) of `c`'s profession that make a consumable.
+local function MakesConsumable(c, prof)
+    local out, made = {}, type(c.crafts) == "table" and c.crafts[prof]
+    if type(made) == "table" then
+        for item, lname in pairs(made) do
+            local _, _, _, _, _, class = GetItemInfoInstant(item)
+            if class == CONSUMABLE then out[lname] = true end
+        end
+    end
+    return out
+end
 
 local function DropShared(c, prof, t, recipes, now)
     local known = type(c.recipes) == "table" and c.recipes[prof]
     if type(known) ~= "table" or (c.recipesAt and c.recipesAt[prof] == 0) then return false end
-    local function Plain(name)
-        local id = select(4, ParseInfo(recipes[name:lower()]))
-        return id ~= nil and not LongCooldown(id)
+    local line = LineOfName(prof)
+    local uses = (line == nil or line == ALCHEMY) and MakesConsumable(c, prof) or nil
+    -- Whether it may be a real cooldown, by what is known of it; its category; its ID.
+    local function Judge(lname)
+        local _, _, _, id, cat = ParseInfo(recipes[lname])
+        return (id and LongCooldown(id)) or (uses ~= nil and not uses[lname]), cat, id
+    end
+    local function Plain(name, at)
+        if at > now then return false end
+        local real, cat, id = Judge(name:lower())
+        return not real and id ~= nil and cat ~= nil, cat
     end
     local times = {}
     for name, at in pairs(t) do
-        if at <= now and Plain(name) then times[#times + 1] = at end
+        if Plain(name, at) then times[#times + 1] = at end
     end
     if #times < MANY then return false end -- nearly every character stops here
     local n = 0
-    for name in pairs(known) do
-        local id = select(4, ParseInfo(recipes[name]))
-        if not (id and LongCooldown(id)) then n = n + 1 end
+    for lname in pairs(known) do
+        if not Judge(lname) then n = n + 1 end
     end
     sort(times)
-    -- The most of them within a minute of each other, from times[from] on.
+    -- The most of them ready together, from times[from] on: they were read at once, so a
+    -- couple of seconds apart at most.
     local from, most, first = 1, 0, 1
     for i = 1, #times do
-        while times[i] - times[first] > 60 do first = first + 1 end
+        while times[i] - times[first] > GLOBAL do first = first + 1 end
         if i - first + 1 > most then from, most = first, i - first + 1 end
     end
     if most < MANY or most * 2 <= n then return false end
     local start = times[from]
-    local function InGroup(name, at) return at >= start and at <= start + 60 and at <= now and Plain(name) end
-    local category, several
+    local group, category, several = {}, nil, false
     for name, at in pairs(t) do
-        local cat = InGroup(name, at) and select(5, ParseInfo(recipes[name:lower()]))
-        if cat then
+        local plain, cat = Plain(name, at)
+        if plain and at >= start and at <= start + GLOBAL then
+            group[name] = true
             if category and cat ~= category then several = true end
             category = cat
         end
     end
     if not several then return false end
-    for name, at in pairs(t) do
-        if InGroup(name, at) then t[name] = nil end
-    end
+    for name in pairs(group) do t[name] = nil end
     return true
 end
 
