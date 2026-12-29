@@ -357,7 +357,7 @@ end
 -- becomes the chosen one, which is all that everything else reads; c.autoAccount keeps the
 -- one they're on by themselves ("" = not known) and marks the choice, so a login updates that
 -- one instead (ns.StartLockouts) and Automatic can put them back. Only characters put
--- somewhere by hand have it.
+-- somewhere by hand in this saved file have it: it never goes with a sync (Sync.lua Merge).
 local function NewAccountId() return format("%x%06x", time(), random(0, 0xffffff)) end
 
 -- The account a character is on by itself, whatever was chosen; nil when not known.
@@ -410,14 +410,18 @@ function ns.MoveToAccount(key, id)
 end
 
 -- Puts a character on the account of this name: one that goes by it already (upper and lower
--- case alike), else a new one. Nothing typed, nothing done.
+-- case alike), even if it's only given and nobody is on that account now, else a new one.
+-- Nothing typed, nothing done.
 function ns.MoveToNewAccount(key, name)
     name = CleanName(name)
     if name == "" or not ns.db.chars[key] then return end
     ns.ReadAccounts()
-    local lower = name:lower()
+    local lower = ns.Lower(name)
     for id, label in pairs(labels) do
-        if label:lower() == lower then return ns.MoveToAccount(key, id) end
+        if ns.Lower(label) == lower then return ns.MoveToAccount(key, id) end
+    end
+    for id, given in pairs(ns.db.accountNames or {}) do
+        if ns.Lower(given) == lower then return ns.MoveToAccount(key, id) end
     end
     local id = NewAccountId()
     StoreName(id, name)

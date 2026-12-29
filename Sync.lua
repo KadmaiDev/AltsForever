@@ -555,6 +555,7 @@ end
 local function Package(key, c)
     local copy = {}
     for k, v in pairs(c) do copy[k] = v end
+    copy.autoAccount = nil -- says "put there by hand here", which is ours alone (Merge)
     if c == ns.char then
         copy.updated = time()
         if ns.TouchRun then ns.TouchRun() end -- runs is shared with the copy: sent as of now
@@ -643,6 +644,10 @@ local function Merge(msg)
     ns.RepairChar(inc)
     if type(inc.class) ~= "string" or Stamp(inc) <= 0 then return false, true end
     inc.name = key
+    -- The account they say is the one the character is on, put there by hand or not: only a
+    -- choice made here is marked as one. Kept, their mark would look like ours and outlive
+    -- their going back to Automatic (Codex review, 2026-12-29).
+    inc.autoAccount = nil
     -- Forgotten here: only if played since, whatever their roster said.
     local gone = ns.db.forgotten and ns.db.forgotten[key]
     if gone and Stamp(inc) <= gone then return false end
@@ -663,8 +668,8 @@ local function Merge(msg)
         -- them hasn't seen is added to it.
         local role, roleAt, sent = c.role, c.roleAt, c.mailSent
         local keepRole = roleAt and not (inc.roleAt and inc.roleAt >= roleAt)
-        -- The account they were put on by hand here, unless they were there too.
-        local account = c.autoAccount and not inc.autoAccount and c.account
+        -- The account they were put on by hand here; Automatic is then what they say now.
+        local account = c.autoAccount and c.account
         wipe(c)
         for k, v in pairs(inc) do c[k] = v end
         if keepOurs then c.notLevelling, c.notLevellingAt = mark, markAt end

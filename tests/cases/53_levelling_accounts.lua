@@ -290,6 +290,26 @@ test("nothing typed makes no account; the account's own name means Automatic", f
     for _, key in ipairs({ "Aldric", "Main Two", "Brak Iron", "Zed Iron" }) do ns.MoveToNewAccount(key, "Second") end
     eq(ns.db.accountNames.aaa, "First")
     eq(accountMenu(ns, "Brak Iron"), "Automatic (First), *Second, New account..., Rename...")
+    -- Typing that name means it, not a second account called First (Codex review).
+    newAccount(ns, "Old Timer", "first")
+    eq(ns.db.chars["Old Timer"].account, "aaa")
+    newAccount(ns, "Brak Iron", "First")
+    eq(ns.db.chars["Brak Iron"].account, "aaa"); eq(ns.db.chars["Brak Iron"].autoAccount, nil)
+    eq(accountMenu(ns, "Zed Iron"), "Automatic (First), *Second, New account..., Rename...")
+    -- The same name in other capitals, accented ones included.
+    newAccount(ns, "Brak Iron", "Équipe")
+    newAccount(ns, "Zed Iron", "équipe")
+    assert(ns.db.chars["Brak Iron"].account ~= "aaa")
+    local team = ns.db.chars["Brak Iron"].account
+    eq(ns.db.chars["Zed Iron"].account, team)
+    newAccount(ns, "Old Timer", "ÉQUIPE")
+    eq(ns.db.chars["Old Timer"].account, team)
+    -- An account without a given name, by its most played character's.
+    ns = sharedStart({ v = 2, account = "aaa", chars = {
+        ["Émile Noir"] = alt("Émile Noir", "ROGUE", { account = "bbb", played = 500, level = 9 }),
+        ["Zed Iron"] = alt("Zed Iron", "WARRIOR", { account = "aaa", played = 10, level = 7 }) } })
+    newAccount(ns, "Zed Iron", "émile")
+    eq(ns.db.chars["Zed Iron"].account, "bbb"); eq(ns.db.accountNames, nil)
 end)
 
 -- A newer copy of a character arrives from Bob Smith's account.
@@ -301,7 +321,7 @@ local function bobSends(ns, key, c)
     syncPump()
 end
 
-test("a sync keeps the account chosen here, unless one was chosen there", function()
+test("a sync keeps the account chosen here, whatever they say; Automatic is theirs", function()
     local ns = accountStart()
     ns.MoveToNewAccount("Zed Iron", "Third")
     local zed = ns.db.chars["Zed Iron"]
@@ -310,12 +330,48 @@ test("a sync keeps the account chosen here, unless one was chosen there", functi
     bobSends(ns, "Zed Iron", alt("Zed Iron", "WARRIOR", { account = "ccc", level = 12, updated = NOW + 100 }))
     eq(zed.level, 12, "the newer copy came in")
     eq(zed.account, third); eq(zed.autoAccount, "ccc", "Automatic is what they say now")
-    ns.MoveToAccount("Zed Iron", nil)
-    eq(zed.account, "ccc"); eq(zed.autoAccount, nil)
-    -- Chosen on the other side: that comes with the character.
-    ns.MoveToNewAccount("Zed Iron", "Third")
+    -- Put on another by hand on their side too: ours still holds, theirs is a click away.
     bobSends(ns, "Zed Iron", alt("Zed Iron", "WARRIOR", { account = "ddd", autoAccount = "ccc", level = 13, updated = NOW + 200 }))
-    eq(zed.level, 13); eq(zed.account, "ddd"); eq(zed.autoAccount, "ccc")
+    eq(zed.level, 13); eq(zed.account, third); eq(zed.autoAccount, "ddd")
+    ns.MoveToAccount("Zed Iron", nil)
+    eq(zed.account, "ddd"); eq(zed.autoAccount, nil)
+end)
+
+test("an account chosen on the other side comes across, and so does going back to Automatic (Codex review)", function()
+    local ns = accountStart()
+    -- One we have and one we don't, both put on "hand" there; an instance each this hour.
+    local function theirs(key, at, account, mark)
+        return alt(key, "WARRIOR", { account = account, autoAccount = mark, played = 5, level = 12, updated = at,
+            runs = { { at = NOW - 60, left = NOW - 30, map = key == "Zed Iron" and 389 or 36, name = "Somewhere" } } })
+    end
+    for _, key in ipairs({ "Zed Iron", "New Face" }) do bobSends(ns, key, theirs(key, NOW + 100, "hand", "ccc")) end
+    local zed, new = ns.db.chars["Zed Iron"], ns.db.chars["New Face"]
+    local function counts()
+        local out = {}
+        for _, e in ipairs(ns.InstanceCounts(NOW)) do if e.n > 0 then out[#out + 1] = e.id .. " " .. e.n end end
+        return table.concat(out, ", ")
+    end
+    eq(zed.account, "hand"); eq(new.account, "hand"); eq(counts(), "hand 2")
+    eq(zed.autoAccount, nil, "not a choice made here"); eq(new.autoAccount, nil)
+    -- There they went back to Automatic, and played on.
+    for _, key in ipairs({ "Zed Iron", "New Face" }) do bobSends(ns, key, theirs(key, NOW + 200, "ccc")) end
+    eq(zed.account, "ccc"); eq(new.account, "ccc"); eq(counts(), "ccc 2")
+end)
+
+test("a character sent in a sync doesn't say its account was chosen by hand", function()
+    local ns = accountStart()
+    ns.MoveToNewAccount("Zed Iron", "Third")
+    local zed = ns.db.chars["Zed Iron"]
+    ns.db.syncWith = { ["Bob Smith"] = true }
+    syncOffer(ns, "Bob Smith", {})
+    syncPump()
+    syncFrom(ns, "Bob Smith", { k = "want", keys = { "Zed Iron" } })
+    syncPump()
+    local sent
+    for _, m in ipairs(syncSent(ns)) do if m.k == "char" and m.key == "Zed Iron" then sent = m.c end end
+    assert(sent, "Zed went")
+    eq(sent.account, zed.account); eq(sent.autoAccount, nil)
+    eq(zed.autoAccount, "bbb", "still a choice here")
 end)
 
 test("damaged levelling and account fields are dropped at load, good ones kept", function()
