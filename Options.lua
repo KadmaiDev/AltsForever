@@ -46,7 +46,8 @@ function ns.WindowScale() return ns.db.scale or EllesmereScale() or 1 end
 -- centre where it was. One anchored to another of ours (gear, reputation) follows that.
 local function Rescale(f, scale)
     local old = f:GetScale() or 1
-    if old == scale then return end
+    -- The game keeps scales less exactly than we work them out: the same, to a hair.
+    if math.abs(old - scale) < 0.0005 then return end
     local x, y = f:GetCenter()
     local _, rel = f:GetPoint()
     f:SetScale(scale)
@@ -224,8 +225,7 @@ function ns.ScaleWindow(f)
     f:SetScale(ScaleFor(f))
     f:HookScript("OnShow", function(self)
         HookEllesmere()
-        local scale = ScaleFor(self)
-        if self:GetScale() ~= scale then Rescale(self, scale) end
+        Rescale(self, ScaleFor(self))
     end)
 end
 
