@@ -2,7 +2,9 @@
 -- head dropping): Rallying Cry, Warchief's Blessing, Might of Stormwind, Zandalar, Songflower, the Dire Maul
 -- buffs and Sayge's fortunes, with how long each has left, so the player can see which alt
 -- still carries what. Shown in the overview's World buffs column (only once someone has one)
--- and its row tooltip.
+-- and its row tooltip. The Cozy Sleeping Bag's Well-Rested (more experience, for 2 hours) is
+-- kept with them, and the cell says how long the first to run out has left (a player's
+-- request, 2026-12-30).
 --
 -- Read from the player's own buffs (C_UnitAuras.GetAuraDataByIndex) out of combat only:
 -- Forever's aura calls throw while auras are secret (in combat; research notes). Kept as
@@ -31,7 +33,11 @@ local BUFFS = {
     22818, -- Mol'dar's Moxie
     22820, -- Slip'kik's Savvy
     23768, 23736, 23766, 23738, 23737, 23735, 23767, 23769, -- Sayge's Dark Fortunes (Darkmoon Faire)
+    429959, -- Well-Rested (Cozy Sleeping Bag)
 }
+-- Known by its ID alone: Forever uses this very one, and Legacy's Well Rested may go by the
+-- same name in some language.
+local BY_ID = { [429959] = true }
 local ORDER = {}
 for i, id in ipairs(BUFFS) do ORDER[id] = i end
 ns.WORLD_BUFFS = BUFFS
@@ -40,6 +46,7 @@ local PAUSED_OFFLINE = true
 local SETTLE = 1 -- seconds after a buff change before reading: UNIT_AURA comes in bursts
 local RETRIES, RETRY_WAIT = 5, 2 -- goes at buffs the game would not say, and seconds between
 local CELL_ICONS = 4
+local LONGEST = 1000000 -- seconds (over 11 days): past any world buff, for the sort value
 
 local byName, namesDone = {}, false
 
@@ -50,11 +57,13 @@ local function Names()
     if not get then return end
     local all = true
     for _, id in ipairs(BUFFS) do
-        local ok, name = pcall(get, id)
-        if ok and not issecretvalue(name) and type(name) == "string" and name ~= "" then
-            byName[name] = id
-        else
-            all = false
+        if not BY_ID[id] then
+            local ok, name = pcall(get, id)
+            if ok and not issecretvalue(name) and type(name) == "string" and name ~= "" then
+                byName[name] = id
+            else
+                all = false
+            end
         end
     end
     namesDone = all
@@ -156,16 +165,21 @@ function ns.WorldBuffRows(key, c, now)
     return rows
 end
 
--- How many world buffs the character has now, without building rows.
+-- How many world buffs the character has now, and the seconds left on the first to run out
+-- (nil with none), without building rows.
 local function Count(key, c, now)
     local t = c.wbuffs
     if type(t) ~= "table" then return 0 end
-    local n = 0
+    local n, first = 0, nil
     for _, id in ipairs(BUFFS) do
         local ends = t[id]
-        if type(ends) == "number" and Left(key, c, ends, now) > 0 then n = n + 1 end
+        local left = type(ends) == "number" and Left(key, c, ends, now) or 0
+        if left > 0 then
+            n = n + 1
+            if not first or left < first then first = left end
+        end
     end
-    return n
+    return n, first
 end
 
 -- Whether any character has a world buff: the overview's column shows itself only then.
@@ -197,12 +211,22 @@ function ns.WorldBuffIcon(id, size)
     return ("|T%s:%d:%d:0:0:64:64:5:59:5:59|t"):format(tostring(Icon(id)), size or 14, size or 14)
 end
 
--- The overview's cell: an icon per buff, up to four; with more, three and "+n" (the
--- column's 62 units hold four icons, or three and the count); blank with none.
+-- "1h 52m" / "15 min" (minutes rounded up), as the cooldowns' times.
+local function Duration(left)
+    local h, m = floor(left / 3600), math.ceil(left % 3600 / 60)
+    if m == 60 then h, m = h + 1, 0 end
+    if h > 0 then return L["%dh %dm"]:format(h, m) end
+    return L["%d min"]:format(m)
+end
+ns.WorldBuffTime = Duration
+
+-- The overview's cell: an icon per buff, up to four (with more, three and "+n"), then how
+-- long the first to run out has left; blank with none. The column's 110 units hold four
+-- icons of 14, or three and the count, and the time.
 function ns.WorldBuffCell(key, c, now)
     local t = c.wbuffs
     if type(t) ~= "table" then return "" end
-    local n = Count(key, c, now)
+    local n, first = Count(key, c, now)
     if n == 0 then return "" end
     local shown = n > CELL_ICONS and CELL_ICONS - 1 or n
     local text, i = "", 0
@@ -214,18 +238,20 @@ function ns.WorldBuffCell(key, c, now)
         end
     end
     if n > shown then text = text .. ("+%d"):format(n - shown) end
-    return text
+    return text .. " " .. Duration(first)
 end
 
--- What the column sorts by (smallest first): the most buffs first; none last.
+-- What the column sorts by (smallest first): the most buffs first; with as many, by the
+-- time the cell shows, the longest first; none last.
 function ns.WorldBuffSortValue(key, c, now)
-    local n = Count(key, c, now)
+    local n, first = Count(key, c, now)
     if n == 0 then return nil end
-    return -n
+    return -n - (first < LONGEST and first or LONGEST - 1) / LONGEST
 end
 
 -- Seconds until the logged-in character's next buff runs out (an offline one's is paused),
--- at most a minute; nil with none. The open overview's timed refresh, so its icon goes.
+-- at most a minute; nil with none. The open overview's timed refresh, so the time in its
+-- cell counts down and the icon goes.
 function ns.WorldBuffsChangeIn(now)
     local c = ns.char
     local t = c and c.wbuffs
@@ -236,15 +262,6 @@ function ns.WorldBuffsChangeIn(now)
     end
     return wait and (wait < 60 and wait or 60) or nil
 end
-
--- "1h 52m" / "15 min" (minutes rounded up), as the cooldowns' times.
-local function Duration(left)
-    local h, m = floor(left / 3600), math.ceil(left % 3600 / 60)
-    if m == 60 then h, m = h + 1, 0 end
-    if h > 0 then return L["%dh %dm"]:format(h, m) end
-    return L["%d min"]:format(m)
-end
-ns.WorldBuffTime = Duration
 
 -- Tooltip lines: { name with icon, time left }, then a note when the time is paused.
 function ns.WorldBuffLines(key, c, now)

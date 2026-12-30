@@ -71,11 +71,12 @@ local COLUMNS = {
     { title = L["Cooldowns"], width = 70, center = true, sort = "cooldowns", id = "cooldowns", hover = "cooldowns",
         auto = function() return ns.AnyCooldowns() end,
         tip = L["When each character's profession cooldowns (Mooncloth, transmutes...) are ready. Point at one to see each; click it to open their professions."] },
-    -- World buffs (WorldBuffs.lua; a player's request, 2026-12-19): an icon per buff,
-    -- pointing at one lists each with its time left; shown only once someone has one.
-    { title = L["World buffs"], width = 70, center = true, sort = "worldbuffs", id = "worldbuffs", hover = "worldbuffs",
+    -- World buffs (WorldBuffs.lua; a player's request, 2026-12-19): an icon per buff and the
+    -- time left on the first to run out; pointing at one lists each with its own; shown only
+    -- once someone has one.
+    { title = L["World buffs"], width = 118, center = true, sort = "worldbuffs", id = "worldbuffs", hover = "worldbuffs",
         auto = function() return ns.AnyWorldBuffs() end,
-        tip = L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Might of Stormwind, Zandalar, Songflower, Dire Maul, Darkmoon Faire). Point at one to see how long each has left; a character's time stops while they're logged out."] },
+        tip = L["Each character's world buffs (Rallying Cry, Warchief's Blessing, Might of Stormwind, Zandalar, Songflower, Dire Maul, Darkmoon Faire) and the Cozy Sleeping Bag's Well-Rested, then how long the first to run out has left. Point at one to see how long each has left; a character's time stops while they're logged out."] },
     -- Which game account they're on; shown only once two are known (a player's request,
     -- 2026-12-23), by themselves or put there by hand (Lockouts.lua MoveToAccount).
     { title = L["Account"], width = 80, sort = "account", id = "account",
