@@ -924,7 +924,7 @@ test("columns can be hidden from the titles' right-click menu, and brought back"
     eq(AltsForeverDB.hiddenColumns.worldbuffs, false, "and the empty World buffs one")
     eq(AltsForeverDB.hiddenColumns.account, false, "and Account, with one account")
     eq(AltsForeverDB.hiddenColumns.guild, false, "and Guild, hidden until asked for")
-    eq(f.width, full + 70 + 70 + 80 + 140)
+    eq(f.width, full + 70 + 118 + 80 + 140)
     eq(columnsMenu("Show all columns").enabled, false, "now all are shown")
     eq(row.cells[8].shown, true); eq(row.cells[9].point[4], profX)
     eq(f.sorts.gold.shown, true)
