@@ -690,11 +690,12 @@ end
 -- room added, shared by every column with text (not the profession icons) in proportion to
 -- its width, so text drawn a little larger fits in all of them alike. colW = each column's
 -- width; `natural` = the window's width without the extra.
+--
+-- Dragged in, or on a screen it's too wide for, the window is drawn smaller instead (Fit).
 local colX, colShown, colW = {}, {}, {}
 local natural = MIN_WIDTH
 
 local function Extra(extra)
-    if extra == nil then extra = ns.db.overviewExtra end
     if type(extra) ~= "number" or extra ~= extra or extra < 1 then return 0 end
     return floor(math.min(extra, 4000))
 end
@@ -708,14 +709,17 @@ local function ColWidth(col)
     return floor(col.width * LARGE_GROW + 0.5)
 end
 
-local function Measure(extra)
+-- `dragged`: the room added while the grip is dragged; less than none narrows the columns
+-- for as long as the drag lasts.
+local function Measure(dragged)
     local hidden = ns.db.hiddenColumns
     local grow = 0
     for i, col in ipairs(COLUMNS) do
         colShown[i] = Visible(col.id, hidden)
         if colShown[i] and not col.cell then grow = grow + ColWidth(col) end
     end
-    extra = Extra(extra)
+    local extra = Extra(ns.db.overviewExtra)
+    if dragged then extra = floor(max(math.min(dragged, 4000), -0.6 * grow)) end
     local x, given, sofar = 12, 0, 0
     for i, col in ipairs(COLUMNS) do
         local w = ColWidth(col)
@@ -737,12 +741,37 @@ local function Measure(extra)
     return natural + given
 end
 
+-- The overview is never wider on the screen than the screen (a player, 2026-12-30: at the
+-- default UI scale an ordinary 16:9 screen is 1365 units across and the usual columns 1462,
+-- so one end was off the screen, the game wouldn't let it be moved, and the grip only
+-- widened it), nor than the player dragged it to (db.overviewFit, in the screen's units):
+-- it's drawn smaller, just enough, so every column still shows whole. At its window size
+-- setting whenever that fits. The player's own width never takes it under MIN_FIT.
+local EDGE, MIN_FIT = 8, 0.5
+
+-- The width the screen has for it, or nil if the game doesn't say.
+local function ScreenRoom()
+    local w = UIParent:GetWidth()
+    if issecretvalue(w) or type(w) ~= "number" or w <= 2 * EDGE then return nil end
+    return w - 2 * EDGE
+end
+
+local function Fit(width)
+    local most, kept = ScreenRoom(), ns.db.overviewFit
+    if type(kept) == "number" and kept > 0 then
+        kept = max(kept, width * MIN_FIT)
+        most = most and math.min(most, kept) or kept
+    end
+    frame.maxScale = most and most / width or nil
+    ns.FitWindow(frame)
+end
+
 local function PlaceCells(cells, parent)
     for i, fs in ipairs(cells) do
         if colShown[i] then
             fs:ClearAllPoints()
             fs:SetPoint("LEFT", parent, "LEFT", colX[i], 0)
-            if not COLUMNS[i].cell then fs:SetWidth(colW[i] - 8) end
+            if not COLUMNS[i].cell then fs:SetWidth(max(colW[i] - 8, 1)) end
             fs:Show()
         else
             fs:Hide()
@@ -989,7 +1018,7 @@ end
 local function PlaceRow(row)
     PlaceCells(row.cells, row)
     row.cells[2]:SetWidth(18)
-    row.pct:SetWidth(colW[2] - 32)
+    row.pct:SetWidth(max(colW[2] - 32, 1))
     row.pct:SetShown(colShown[2])
     for _, b in ipairs(row.spaces) do
         b:SetSize(colW[b.index] - 2, ROW_HEIGHT)
@@ -1531,8 +1560,10 @@ end
 -- edge, and the two opened in the same spot). Tried in turn: below the overview, beside or
 -- below another open panel, above the overview, right of it, left of it, left of another;
 -- the first that fits on screen covering nothing wins, else below the overview as before.
--- Anchored to the overview (or that panel), so they follow it when it's dragged. Our windows
--- share one scale, so their edges compare directly. Placed when opened, after it's sized.
+-- Anchored to the overview (or that panel), so they follow it when it's dragged. The overview
+-- and Lockouts can be drawn smaller than the rest to fit the screen, and each window reports
+-- its edges in its own units, so all are compared in the screen's. Placed when opened, after
+-- it's sized.
 ---------------------------------------------------------------------------
 local GAP = 4
 local dockable = {}
@@ -1543,6 +1574,21 @@ local function Edges(f)
     if issecretvalue(l) or issecretvalue(r) or issecretvalue(t) or issecretvalue(b) then return nil end
     if type(l) ~= "number" or type(r) ~= "number" or type(t) ~= "number" or type(b) ~= "number" then return nil end
     return { f, l, r, t, b }
+end
+
+local function OwnScale(f)
+    local s = f:GetScale()
+    if issecretvalue(s) or type(s) ~= "number" or s <= 0 then return 1 end
+    return s
+end
+
+-- A window's edges in the screen's units, or nil if the game hasn't laid it out.
+local function ScreenEdges(f)
+    local e = Edges(f)
+    if not e then return nil end
+    local s = OwnScale(f)
+    e[2], e[3], e[4], e[5] = e[2] * s, e[3] * s, e[4] * s, e[5] * s
+    return e
 end
 
 -- Whether a window's place depends on `panel`: it is anchored to it, directly or through
@@ -1567,15 +1613,15 @@ function ns.DockToOverview(panel)
     panel:ClearAllPoints()
     local overview = AltsForeverFrame
     if not (overview and overview:IsShown()) then return panel:SetPoint("CENTER") end
-    local ov = Edges(overview)
-    local w, h = panel:GetWidth(), panel:GetHeight()
-    local scale = ns.WindowScale()
-    local sw, sh = UIParent:GetWidth() / scale, UIParent:GetHeight() / scale
+    local ov = ScreenEdges(overview)
+    local scale = OwnScale(panel)
+    local w, h, gap = panel:GetWidth() * scale, panel:GetHeight() * scale, GAP * scale
+    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
     if ov and w > 0 and h > 0 and sw > 0 and sh > 0 then
         local taken, others = { ov }, {}
         for other in pairs(dockable) do
             if other ~= panel and other:IsShown() then
-                local e = Edges(other)
+                local e = ScreenEdges(other)
                 if e then
                     taken[#taken + 1] = e
                     if not floating[other] and not Follows(other, panel) then others[#others + 1] = e end
@@ -1596,16 +1642,16 @@ function ns.DockToOverview(panel)
             return true
         end
         local l, r, t, b = ov[2], ov[3], ov[4], ov[5]
-        if Try(l, b - GAP, "TOPLEFT", overview, "BOTTOMLEFT", 0, -GAP) then return end
+        if Try(l, b - gap, "TOPLEFT", overview, "BOTTOMLEFT", 0, -GAP) then return end
         for _, e in ipairs(others) do
-            if Try(e[3] + GAP, e[4], "TOPLEFT", e[1], "TOPRIGHT", GAP, 0) then return end
-            if Try(e[2], e[5] - GAP, "TOPLEFT", e[1], "BOTTOMLEFT", 0, -GAP) then return end
+            if Try(e[3] + gap, e[4], "TOPLEFT", e[1], "TOPRIGHT", GAP, 0) then return end
+            if Try(e[2], e[5] - gap, "TOPLEFT", e[1], "BOTTOMLEFT", 0, -GAP) then return end
         end
-        if Try(l, t + GAP + h, "BOTTOMLEFT", overview, "TOPLEFT", 0, GAP) then return end
-        if Try(r + GAP, t, "TOPLEFT", overview, "TOPRIGHT", GAP, 0) then return end
-        if Try(l - GAP - w, t, "TOPRIGHT", overview, "TOPLEFT", -GAP, 0) then return end
+        if Try(l, t + gap + h, "BOTTOMLEFT", overview, "TOPLEFT", 0, GAP) then return end
+        if Try(r + gap, t, "TOPLEFT", overview, "TOPRIGHT", GAP, 0) then return end
+        if Try(l - gap - w, t, "TOPRIGHT", overview, "TOPLEFT", -GAP, 0) then return end
         for _, e in ipairs(others) do
-            if Try(e[2] - GAP - w, e[4], "TOPRIGHT", e[1], "TOPLEFT", -GAP, 0) then return end
+            if Try(e[2] - gap - w, e[4], "TOPRIGHT", e[1], "TOPLEFT", -GAP, 0) then return end
         end
     end
     panel:SetPoint("TOPLEFT", overview, "BOTTOMLEFT", 0, -GAP)
@@ -1644,21 +1690,6 @@ local function Store(key, p)
         db.windows[key] = nil
         if next(db.windows) == nil then db.windows = nil end
     end
-end
-
-local function OwnScale(f)
-    local s = f:GetScale()
-    if issecretvalue(s) or type(s) ~= "number" or s <= 0 then return 1 end
-    return s
-end
-
--- A window's edges in the screen's units, or nil if the game hasn't laid it out.
-local function ScreenEdges(f)
-    local e = Edges(f)
-    if not e then return nil end
-    local s = OwnScale(f)
-    e[2], e[3], e[4], e[5] = e[2] * s, e[3] * s, e[4] * s, e[5] * s
-    return e
 end
 
 -- `off` in the screen's units; anchor offsets are in the window's own.
@@ -1903,9 +1934,10 @@ local function CreateWindow()
     f.footer = footer
     footer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -24, 12) -- clear of the grip
 
-    -- The grip: drag it to widen the columns (Measure), double-click for their usual
-    -- width. Only the width follows the drag; the height is the rows'. Laid out again as
-    -- it moves, kept (db.overviewExtra) when let go.
+    -- The grip: drag it out to widen the columns (Measure), in to make the window smaller
+    -- (Fit), double-click for its usual size. Only the width follows the drag; the height is
+    -- the rows'. Laid out again as it moves; let go, it stays as wide on the screen as it
+    -- was left, kept as db.overviewExtra (wider than usual) or db.overviewFit (narrower).
     f:SetResizable(true)
     local grip = CreateFrame("Button", nil, f)
     grip:SetSize(16, 16)
@@ -1913,38 +1945,51 @@ local function CreateWindow()
     grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
     grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
-    local sizing = false
+    local sizing = false -- the width a drag started from, while one runs
+    local function Width()
+        local width = f:GetWidth()
+        if issecretvalue(width) or type(width) ~= "number" then return nil end
+        return width
+    end
     grip:SetScript("OnMouseDown", function(_, button)
         if button ~= "LeftButton" then return end
         GameTooltip:Hide()
         if f.SetResizeBounds then
-            -- No wider than the screen, in the window's own units (its size setting).
-            local scale = f:GetScale()
-            local most = UIParent:GetWidth()
-            if issecretvalue(most) or type(most) ~= "number" or issecretvalue(scale) or type(scale) ~= "number" or scale <= 0 then most = 0 end
-            f:SetResizeBounds(natural, 1, max(natural, floor(most / scale)), 10000)
+            -- No wider than the screen, in the window's own units (the scale it's drawn at).
+            local scale = OwnScale(f)
+            f:SetResizeBounds(math.min(natural, natural * MIN_FIT / scale), 1, max(natural, (ScreenRoom() or 0) / scale), 10000)
         end
-        sizing = true
+        sizing = Width() or natural
         f:StartSizing("RIGHT")
     end)
     grip:SetScript("OnMouseUp", function()
         if not sizing then return end
+        local width, from = Width(), sizing
         sizing = false
         f:StopMovingOrSizing()
-        local width = f:GetWidth()
-        if issecretvalue(width) or type(width) ~= "number" then return ApplyColumns() end
-        local extra = Extra(width - natural + 0.5)
-        ns.db.overviewExtra = extra > 0 and extra or nil
+        if not width or math.abs(width - from) < 1 then return ApplyColumns() end -- only clicked
+        local db, corner, scale = ns.db, ScreenEdges(f), ns.WindowScale()
+        local left = width * OwnScale(f) -- how wide it was left on the screen
+        local extra = Extra(left / scale - natural + 0.5)
+        local full = math.min(natural * scale, ScreenRoom() or math.huge)
+        db.overviewExtra = extra > 0 and extra or nil
+        db.overviewFit = extra == 0 and left < full - 1 and floor(left + 0.5) or nil
         ApplyColumns()
+        -- Drawn at another scale now: its top left corner stays where it was.
+        if corner then
+            scale = OwnScale(f)
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", corner[2] / scale, corner[4] / scale)
+        end
     end)
     grip:SetScript("OnDoubleClick", function()
-        ns.db.overviewExtra = nil
+        ns.db.overviewExtra, ns.db.overviewFit = nil, nil
         ApplyColumns()
     end)
     grip:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(L["Drag to widen the columns."], 1, 1, 1)
-        GameTooltip:AddLine(L["Double-click: back to their usual width."], 1, 1, 1)
+        GameTooltip:AddLine(L["Drag to widen the columns, or to make the window smaller."], 1, 1, 1)
+        GameTooltip:AddLine(L["Double-click: back to its usual size."], 1, 1, 1)
         GameTooltip:Show()
     end)
     grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2081,8 +2126,15 @@ local function CreateWindow()
 
     ns.SkinWindow(f)
     ns.On("GLOBAL_MOUSE_DOWN", GroupClicked)
+    -- Another screen size or UI scale while it's open; one while it's closed is seen as it opens.
+    local function Refit()
+        if f:IsShown() and not sizing then Fit(Width() or natural) end
+    end
+    ns.On("UI_SCALE_CHANGED", Refit)
+    ns.On("DISPLAY_SIZE_CHANGED", Refit)
     f:SetScript("OnShow", function(self)
         self:Raise()
+        Refit()
         ns.RaiseDocked()
         ns.PruneSaves(time())
         MarkSort()
@@ -2091,12 +2143,18 @@ local function CreateWindow()
     end)
     f:SetScript("OnHide", function()
         HideHint()
+        if sizing then -- closed in the middle of a drag (a fight starting): as it was before
+            sizing = false
+            f:StopMovingOrSizing()
+            ApplyColumns()
+        end
         if AltsForeverRepFrame then AltsForeverRepFrame:Hide() end
     end)
     -- Escape closes it, like Blizzard's own windows.
     ns.EscapeCloses(f, true)
     f:Hide()
     ns.GamepadWindow(f)
+    Fit(width)
     ns.ScaleWindow(f)
     -- Where it was left, now that its size is set; else the middle, as above.
     ns.TrackWindow(f, "overview")
@@ -2121,6 +2179,7 @@ function ApplyColumns()
     if not frame then return end
     local width = Measure()
     frame:SetWidth(width)
+    Fit(width)
     Layout(width)
     ns.RefreshOverview()
 end
