@@ -1649,6 +1649,10 @@ test("a one-time hint that columns can be hidden: shown on the first opening onl
     hint:Hide(); hint:Show()
     eq(hint:GetHeight(), 72, "two lines and the padding: nothing cut off")
     eq(hint.arrow.point[1], "BOTTOM")
+    -- With only a row or two the tip hangs over the window's bottom edge: it's drawn over
+    -- the border there, not cut across by it (owner's screenshot, 2026-12-31).
+    assert(hint:GetFrameLevel() > f.NineSlice:GetFrameLevel(), "over the window's border")
+    assert(hint.close:GetFrameLevel() > hint:GetFrameLevel(), "its cross over the tip")
     eq(ns.db.columnsHintSeen, true, "remembered as soon as it shows")
     columnsMenu("Gold")
     eq(hint:IsShown(), false, "using the columns menu puts it away")

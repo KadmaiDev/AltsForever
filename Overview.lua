@@ -1230,6 +1230,7 @@ end
 local function MakeHint(f)
     local h = CreateFrame("Frame", nil, f)
     h:SetFrameLevel(f:GetFrameLevel() + 40)
+    ns.OverTitle(f, h) -- over the window's border too: with few rows it hangs past the bottom
     h:SetWidth(HINT_W)
     -- Under the titles, a little in, so the arrow points up at them.
     h:SetPoint("TOPLEFT", f.header, "BOTTOMLEFT", 90, -17)
@@ -1287,6 +1288,7 @@ local function MakeHint(f)
     local close = CreateFrame("Button", nil, h, "UIPanelCloseButton")
     close:SetSize(22, 22)
     close:SetPoint("TOPRIGHT", 2, 2)
+    close:SetFrameLevel(h:GetFrameLevel() + 5) -- its template has a level of its own
     close:SetScript("OnClick", HideHint)
     h.close = close
     local function Fit()
