@@ -690,11 +690,17 @@ end
 -- a bigger Window size took too much screen; owner chose the grip): db.overviewExtra = the
 -- room added, shared by every column with text (not the profession icons) in proportion to
 -- its width, so text drawn a little larger fits in all of them alike. colW = each column's
--- width; `natural` = the window's width without the extra.
+-- width; `natural` = the window's width without the extra; `narrowest` = the width at which
+-- the columns can narrow no further (each text column down by NARROW of its width).
 --
 -- Dragged in, or on a screen it's too wide for, the window is drawn smaller instead (Fit).
 local colX, colShown, colW = {}, {}, {}
-local natural = MIN_WIDTH
+local natural, narrowest = MIN_WIDTH, MIN_WIDTH
+local NARROW = 0.6
+-- While the grip is held: the width the drag started from. The window's width then follows
+-- the mouse alone: a column that comes or goes meanwhile (the last world buff running out)
+-- waits until it's let go, or it would pass for a drag (peer review, 2026-12-31).
+local sizing = false
 
 local function Extra(extra)
     if type(extra) ~= "number" or extra ~= extra or extra < 1 then return 0 end
@@ -716,11 +722,11 @@ local function Measure(dragged)
     local hidden = ns.db.hiddenColumns
     local grow = 0
     for i, col in ipairs(COLUMNS) do
-        colShown[i] = Visible(col.id, hidden)
+        if not dragged then colShown[i] = Visible(col.id, hidden) end
         if colShown[i] and not col.cell then grow = grow + ColWidth(col) end
     end
     local extra = Extra(ns.db.overviewExtra)
-    if dragged then extra = floor(max(math.min(dragged, 4000), -0.6 * grow)) end
+    if dragged then extra = floor(max(math.min(dragged, 4000), -NARROW * grow)) end
     local x, given, sofar = 12, 0, 0
     for i, col in ipairs(COLUMNS) do
         local w = ColWidth(col)
@@ -739,6 +745,7 @@ local function Measure(dragged)
         colW[i] = w
     end
     natural = max(x - given + 20, MIN_WIDTH)
+    narrowest = x - given + 20 - NARROW * grow
     return natural + given
 end
 
@@ -1446,7 +1453,7 @@ local function ShownKeys(chars)
 end
 
 function Refresh()
-    if AutoChanged() then return ApplyColumns() end -- lays the window out again, then refreshes
+    if not sizing and AutoChanged() then return ApplyColumns() end -- lays the window out again, then refreshes
     local now = time()
     local chars = ns.db.chars
     local keys, split, away = ShownKeys(chars)
@@ -1946,7 +1953,6 @@ local function CreateWindow()
     grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
     grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
-    local sizing = false -- the width a drag started from, while one runs
     local function Width()
         local width = f:GetWidth()
         if issecretvalue(width) or type(width) ~= "number" then return nil end
@@ -1955,12 +1961,15 @@ local function CreateWindow()
     grip:SetScript("OnMouseDown", function(_, button)
         if button ~= "LeftButton" then return end
         GameTooltip:Hide()
-        if f.SetResizeBounds then
-            -- No wider than the screen, in the window's own units (the scale it's drawn at).
-            local scale = OwnScale(f)
-            f:SetResizeBounds(math.min(natural, natural * MIN_FIT / scale), 1, max(natural, (ScreenRoom() or 0) / scale), 10000)
-        end
         sizing = Width() or natural
+        if f.SetResizeBounds then
+            -- In the window's own units (the scale it's drawn at): in to half size on the
+            -- screen or as far as the columns can narrow (the next drag goes on from
+            -- there), and out to the screen's width.
+            local scale = OwnScale(f)
+            local least = max(natural * MIN_FIT / scale, narrowest)
+            f:SetResizeBounds(math.min(sizing, least), 1, max(natural, (ScreenRoom() or 0) / scale), 10000)
+        end
         f:StartSizing("RIGHT")
     end)
     grip:SetScript("OnMouseUp", function()
@@ -1999,7 +2008,8 @@ local function CreateWindow()
     f.grip = grip
     f:HookScript("OnSizeChanged", function(_, width)
         if not sizing or issecretvalue(width) or type(width) ~= "number" then return end
-        Layout(Measure(width - natural + 0.5))
+        Measure(width - natural + 0.5)
+        Layout(width)
     end)
     -- Options (cog) button in the title bar, left of the close button.
     local cog = CreateFrame("Button", nil, f)
@@ -2178,6 +2188,7 @@ end
 
 function ApplyColumns()
     if not frame then return end
+    if sizing then return ns.RefreshOverview() end -- laid out once the grip is let go
     local width = Measure()
     frame:SetWidth(width)
     Fit(width)

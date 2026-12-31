@@ -1276,6 +1276,160 @@ test("the grip dragged in makes the overview smaller, all of it still showing, k
     eq(AltsForeverFrame:GetScale(), 0.5)
 end)
 
+-- Presses the overview's grip and drags it to `own` wide in the window's own units (as far in
+-- as it goes without), leaving it held.
+function holdGrip(own)
+    local f = AltsForeverFrame
+    f.grip.scripts.OnMouseDown(f.grip, "LeftButton")
+    own = own or f.resizeBounds[1]
+    f:SetWidth(own)
+    f.scripts.OnSizeChanged(f, own, f:GetHeight())
+    return own
+end
+
+-- Every column showing ends inside the window as it is now.
+function columnsInside(msg)
+    local f = AltsForeverFrame
+    for i, fs in ipairs(overviewRows()[1].cells) do
+        if fs:IsShown() then
+            assert(fs.width > 0 and fs.point[4] + fs.width <= f.width, ("%s: cell %d ends at %s of %s"):format(msg, i, fs.point[4] + fs.width, f.width))
+        end
+    end
+end
+
+test("the grip goes no further in than the columns can narrow, at any window size (peer review)", function()
+    for _, size in ipairs({ 0.5, 0.8, 1, 1.5, 2, 3 }) do
+        local _, ns = sortStart(nil, function() UIParent.width, UIParent.height = 5120, 2160 end)
+        ns.SetWindowScale(size)
+        local f, msg = AltsForeverFrame, "window size " .. size
+        local full = f.width
+        eq(f:GetScale(), size)
+        local own = holdGrip()
+        assert(own <= full, msg)
+        columnsInside(msg)
+        local left = own * size
+        f.grip.scripts.OnMouseUp(f.grip)
+        eq(overviewOnScreen(), math.floor(left + 0.5), msg .. ": it stays as wide as it was left")
+        eq(f.width, full)
+        -- Each drag goes on from there: half size is within reach whatever the setting.
+        for _ = 1, 2 do
+            holdGrip()
+            columnsInside(msg .. ", again")
+            f.grip.scripts.OnMouseUp(f.grip)
+        end
+        eq(overviewOnScreen(), full / 2, msg)
+    end
+    -- Few columns: the window has room to spare, so its half size is reached at once, and a
+    -- group's heading ends inside it too.
+    local saved = overviewAlts()
+    saved.chars.High.faction = "Horde"
+    saved.hiddenColumns = {}
+    local _, ns = sortStart(saved)
+    for _, col in ipairs(AltsForeverFrame.titles) do
+        local id = ns.ColumnId(tostring(col.text):lower():gsub(" ", ""))
+        if id then ns.SetColumnShown(id, false) end
+    end
+    ns.SetColumnShown("professions", false); ns.SetColumnShown("secondary", false)
+    local f = AltsForeverFrame
+    eq(f.width, 560)
+    eq(holdGrip(), 280)
+    columnsInside("few columns")
+    local heads = 0
+    for _, h in ipairs(wow.frames) do
+        if h.texts and h.label and h:IsShown() then
+            heads = heads + 1
+            assert(h.label.point[4] + h.label.width <= 280, "heading ends at " .. h.label.point[4] + h.label.width)
+        end
+    end
+    assert(heads > 1, "headings checked")
+    f.grip.scripts.OnMouseUp(f.grip)
+    eq(overviewOnScreen(), 280)
+end)
+
+test("a column that comes or goes while the grip is held waits until it's let go (peer review)", function()
+    local RALLY, _ = 22888, nil
+    local function start(extra)
+        local saved = overviewAlts()
+        saved.overviewExtra = extra
+        local _, ns = sortStart(saved, function() UIParent.width, UIParent.height = 1365, 768 end)
+        ns.char.wbuffs = { [RALLY] = NOW + 60 }
+        ns.RefreshOverview()
+        eq(ns.ColumnShown("worldbuffs"), true)
+        return ns, AltsForeverFrame, AltsForeverFrame.width
+    end
+    -- The last world buff runs out during a press that never moves: a click, so nothing is
+    -- forgotten, and the column goes once it's let go.
+    local ns, f, wide = start(300)
+    f.grip.scripts.OnMouseDown(f.grip, "LeftButton")
+    wow.now = NOW + 120
+    ns.RefreshOverview()
+    eq(ns.ColumnShown("worldbuffs"), false)
+    eq(f.width, wide, "not while it's held")
+    f.grip.scripts.OnMouseUp(f.grip)
+    eq(AltsForeverDB.overviewExtra, 300)
+    eq(f.width, wide - 118); eq(overviewOnScreen(), 1349)
+    wow.now = NOW
+
+    -- During a real drag: the columns stay inside, and it's left where it was dragged to.
+    ns, f, wide = start(nil)
+    holdGrip(1300)
+    wow.now = NOW + 120
+    ns.RefreshOverview()
+    f:SetWidth(1200)
+    f.scripts.OnSizeChanged(f, 1200, 200)
+    columnsInside("buff gone mid-drag")
+    local left = math.floor(1200 * f:GetScale() + 0.5)
+    f.grip.scripts.OnMouseUp(f.grip)
+    eq(overviewOnScreen(), left); eq(AltsForeverDB.overviewFit, left)
+    eq(f.width, wide - 118)
+    wow.now = NOW
+
+    -- A first buff taken during a drag: its column comes after it, never squeezed in past
+    -- the window's edge.
+    _, ns = sortStart(nil, function() UIParent.width, UIParent.height = 1920, 1080 end)
+    f = AltsForeverFrame
+    local usual = f.width
+    holdGrip(1300)
+    ns.char.wbuffs = { [RALLY] = NOW + 60 }
+    ns.RefreshOverview()
+    f:SetWidth(1250)
+    f.scripts.OnSizeChanged(f, 1250, 200)
+    columnsInside("buff taken mid-drag")
+    f.grip.scripts.OnMouseUp(f.grip)
+    eq(f.width, usual + 118); eq(overviewOnScreen(), 1250)
+
+    -- A column hidden by hand meanwhile (/af columns): after the drag, too.
+    ns, f, wide = start(300)
+    f.grip.scripts.OnMouseDown(f.grip, "LeftButton")
+    ns.SetColumnShown("zone", false)
+    eq(f.width, wide)
+    f.grip.scripts.OnMouseUp(f.grip)
+    eq(AltsForeverDB.overviewExtra, 300)
+    eq(f.width, wide - 140)
+end)
+
+test("the grip stops at half size even with columns widened far past the screen (peer review)", function()
+    local saved = overviewAlts()
+    saved.overviewExtra = 2000
+    sortStart(saved, function() UIParent.width, UIParent.height = 1365, 768 end)
+    local f = AltsForeverFrame
+    local full = f.width - 2000
+    assert(f:GetScale() < 0.5)
+    local own = holdGrip()
+    eq(math.floor(own * f:GetScale() + 0.5), full / 2)
+    columnsInside("widened far")
+    f.grip.scripts.OnMouseUp(f.grip)
+    eq(overviewOnScreen(), full / 2, "no wider than it was left")
+    eq(f.width, full)
+    -- A screen so narrow that it's under half size already: no smaller, and no jump.
+    sortStart(nil, function() UIParent.width, UIParent.height = 700, 500 end)
+    f = AltsForeverFrame
+    eq(overviewOnScreen(), 684)
+    eq(holdGrip(), full)
+    f.grip.scripts.OnMouseUp(f.grip)
+    eq(overviewOnScreen(), 684); eq(AltsForeverDB.overviewFit, nil)
+end)
+
 test("damaged hidden columns hide nothing; the Character column can't be hidden", function()
     for _, bad in ipairs({ "gold", { gold = "yes", name = true, [3] = true } }) do
         local saved = overviewAlts()
