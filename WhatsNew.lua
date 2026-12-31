@@ -14,6 +14,11 @@ local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
 -- Newest first. Each release adds its highlights here: three to five short lines, each
 -- translated like any other text. Older entries can go once a few newer ones are listed.
 ns.WHATS_NEW = {
+    { "1.22.1", {
+        L["The overview always fits your screen now: if its columns need more room, the whole window is drawn a little smaller."],
+        L["The overview's grip works both ways: drag it in for a smaller window, out for wider columns. Double-click it for the usual size."],
+        L["World buffs: the Cozy Sleeping Bag's Well-Rested buff shows too, and the column has the time left on the first buff to run out."],
+    } },
     { "1.22.0", {
         L["Accounts sharing one WTF folder: right-click a character in the overview and choose Account to say which game account they're on. The Account column and the hourly instance counts follow."],
         L["Guild column: the overview can show each character's guild. It starts hidden: right-click the column titles and tick Guild."],

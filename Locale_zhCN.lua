@@ -740,3 +740,6 @@ L["Guild column: the overview can show each character's guild. It starts hidden:
 L["Sync works however you type the capitals in a character's name."] = "同步时，角色名的大小写怎么输入都可以。"
 L["Cooldowns: recipes an old bug left at Ready are cleared at login. Mooncloth and the transmutes stay."] = "冷却：旧版错误遗留为“可用”的配方会在登录时清除，月布和转化会保留。"
 L["Sorting by level: characters on the same level now go by how far into it they are."] = "按等级排序：等级相同的角色现在按该等级内的经验进度排列。"
+L["The overview always fits your screen now: if its columns need more room, the whole window is drawn a little smaller."] = "总览现在始终能完整显示在屏幕内：如果各列需要更多空间，整个窗口会缩小一些。"
+L["The overview's grip works both ways: drag it in for a smaller window, out for wider columns. Double-click it for the usual size."] = "总览的拖柄现在可双向拖动：向内拖缩小窗口，向外拖加宽各列。双击恢复默认大小。"
+L["World buffs: the Cozy Sleeping Bag's Well-Rested buff shows too, and the column has the time left on the first buff to run out."] = "世界增益：舒适睡袋（Cozy Sleeping Bag）的休息增益现在也会显示，该栏还会显示最先到期的增益的剩余时间。"
