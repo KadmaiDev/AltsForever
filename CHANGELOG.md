@@ -1,3 +1,9 @@
+## Alts Forever 1.22.1
+
+- **The overview fits your screen:** its columns had come to need more room than an ordinary widescreen has at the game's normal interface size, so one end was cut off and the window couldn't be moved. It's now drawn just small enough to fit, with every column showing and a little room to move it. Thanks to the player who reported it.
+- **Make the overview smaller:** the grip at its bottom right now works both ways. Drag it in and the whole window gets smaller, down to half its size; drag it out for wider columns, as before. Double-click it for the usual size. The size is remembered, and Reputation and Lockouts still open beside it.
+- **Cozy Sleeping Bag:** its Well-Rested buff now shows in the overview's World buffs column, and the column has the time left on the first buff to run out. Point at it to see how long each has left. Thanks to the player who asked.
+
 ## Alts Forever 1.22.0
 
 - **Say which account a character is on:** right-click a character in the overview and choose **Account** to put them on a game account by hand: one already known, or a new one you name. It's for accounts that share one WTF folder: they share one saved file too, so Alts Forever saw them all as one account, with no Account column and one hourly instance count for the lot. The Account column, its sorting, the Lockouts window and the instance counts follow your choice, and it's kept when you log in on the character. **Automatic** puts them back, and **Rename...** replaces Name their account. Thanks to the player who explained their setup.

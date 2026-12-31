@@ -4,6 +4,7 @@
 
 local HOUR, MIN = 3600, 60
 local RALLY, WCB, ZG, SONG = 22888, 16609, 24425, 15366
+local BAG = 429959 -- the Cozy Sleeping Bag's Well-Rested
 
 local function buffStart(saved, auras)
     local ns = wow.load(FILES)
@@ -104,6 +105,7 @@ test("world buffs: an offline character's time stops at logout; the overview col
     local row = rowOfKey("High")
     local cell = row.cells[21].text
     assert(cell:find("|T", 1, true) and select(2, cell:gsub("|T", "")) == 2, cell)
+    eq(cell:match("|t ([^|]+)$"), "1h 0m", "then the time left on the first to run out")
     eq(rowOfKey(ns.charKey).cells[21].text, "", "you have none")
     -- Pointing at the cell lists each buff and says the time is paused.
     local b
@@ -124,8 +126,7 @@ test("world buffs: an offline character's time stops at logout; the overview col
     assert(not tip:find("stop counting down", 1, true), tip)
     eq(ns.WorldBuffsChangeIn(NOW), 60, "the open overview looks again within a minute")
     -- Sorted by how many: High (2) before you (1); nobody else.
-    eq(ns.WorldBuffSortValue("High", high, NOW), -2)
-    eq(ns.WorldBuffSortValue(ns.charKey, c, NOW), -1)
+    assert(ns.WorldBuffSortValue("High", high, NOW) < ns.WorldBuffSortValue(ns.charKey, c, NOW))
     eq(ns.WorldBuffSortValue("Low", ns.db.chars.Low, NOW), nil)
 end)
 
@@ -136,7 +137,7 @@ test("world buffs: more than four show as +n more; nobody with any = no column",
     buffs({ { RALLY, HOUR }, { WCB, HOUR }, { ZG, HOUR }, { SONG, HOUR }, { 22817, HOUR, "Fengus' Ferocity" }, { 22818, HOUR, "Mol'dar's Moxie" } })
     local cell = ns.WorldBuffCell(ns.charKey, c, NOW)
     eq(select(2, cell:gsub("|T", "")), 3, "three icons and the count fit the column")
-    assert(cell:sub(-2) == "+3", cell)
+    eq(cell:match("|t(%+3 [^|]+)$"), "+3 1h 0m")
     eq(ns.AnyWorldBuffs(), true)
     buffs({ { RALLY, HOUR }, { WCB, HOUR }, { ZG, HOUR }, { SONG, HOUR } })
     cell = ns.WorldBuffCell(ns.charKey, c, NOW)
@@ -267,4 +268,62 @@ test("world buffs: a reading the game refuses out of combat is tried again, a fe
     for _ = 1, 20 do runTimers() end
     eq(#wow.timers, 0)
     wow.aurasFail = nil
+end)
+
+-- A player's request, 2026-12-30.
+test("world buffs: the Cozy Sleeping Bag's Well-Rested is kept with them, known by its ID alone", function()
+    local ns, c = buffStart()
+    wow.spellNames[BAG] = "Well-Rested"
+    buffs({ { BAG, 2 * HOUR } })
+    eq(c.wbuffs[BAG], NOW + 2 * HOUR)
+    eq(ns.AnyWorldBuffs(), true, "enough for the column to show itself")
+    local lines = ns.WorldBuffLines(ns.charKey, c, NOW)
+    eq(#lines, 1)
+    assert(lines[1][1]:find("Well-Rested", 1, true), lines[1][1])
+    eq(lines[1][2], "2h 0m")
+    -- After the world buffs proper.
+    buffs({ { BAG, HOUR }, { SONG, HOUR } })
+    local rows = ns.WorldBuffRows(ns.charKey, c, NOW)
+    eq(rows[1][1], SONG); eq(rows[2][1], BAG)
+    -- Another buff of the same name (Legacy's Well Rested, in some language) isn't it.
+    buffs({ { 1225478, HOUR, "Well-Rested" } })
+    eq(c.wbuffs, nil)
+end)
+
+test("world buffs: the column's time is the first to run out, counts down, and sorts equal counts", function()
+    local saved = overviewAlts()
+    saved.chars.High.seen, saved.chars.Low.seen = NOW - HOUR, NOW - HOUR
+    saved.chars.High.wbuffs = { [BAG] = NOW - HOUR + 20 * MIN }
+    saved.chars.Low.wbuffs = { [BAG] = NOW - HOUR + 90 * MIN }
+    local ns, c = buffStart(saved)
+    buffs({ { RALLY, 2 * HOUR }, { BAG, 50 * MIN } })
+    local function said() return ns.WorldBuffCell(ns.charKey, c, wow.now):match("|t ([^|]+)$") end
+    eq(said(), "50 min", "Well-Rested ends before Rallying Cry")
+    wow.now = NOW + 49 * MIN + 30
+    eq(said(), "1 min")
+    wow.now = NOW + 51 * MIN
+    eq(said(), "1h 9m", "gone: Rallying Cry's time")
+    -- Logged out: what they had when they left, however long ago.
+    local high, low = ns.db.chars.High, ns.db.chars.Low
+    eq(ns.WorldBuffCell("High", high, NOW + 9 * HOUR):match("|t ([^|]+)$"), "20 min")
+    -- One buff each: the longest left first; two buffs go before either.
+    local v = ns.WorldBuffSortValue
+    assert(v("Low", low, NOW) < v("High", high, NOW))
+    assert(v(ns.charKey, c, NOW) < v("Low", low, NOW))
+    -- A damaged end time years away still counts as one buff.
+    high.wbuffs[BAG] = NOW + 1e12
+    assert(v(ns.charKey, c, NOW) < v("High", high, NOW))
+    assert(v("High", high, NOW) < v("Low", low, NOW))
+end)
+
+test("world buffs: the open overview keeps your own buff's time current", function()
+    local ns = buffStart()
+    buffs({ { BAG, 2 * HOUR } })
+    SlashCmdList.ALTSFOREVER("")
+    local function said() return rowOfKey(ns.charKey).cells[21].text:match("|t ([^|]+)$") end
+    eq(said(), "2h 0m")
+    wow.now = NOW + 60
+    wow.gameTime = wow.gameTime + 60
+    runTimers()
+    eq(said(), "1h 59m")
 end)
