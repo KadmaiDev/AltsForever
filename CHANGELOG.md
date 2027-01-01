@@ -2,6 +2,7 @@
 
 - **Recipes known in another language:** if you play two accounts in different languages and sync them, recipe items said "Can learn" for a character from the other account who already knew the recipe. They now say "Known". Nothing needs syncing or scanning again, unless a character hasn't opened that profession in a long time: then open it once on them and sync. Thanks to ChRK77, who reported it and found the cause.
 - **Transmute recipes:** the recipe items for transmutes said "Can learn" for alchemists who already knew them, because the item's name is written slightly differently from the recipe's. They now say "Known".
+- **Two languages, one profession name:** opening a profession no longer removes the recipes of a synced character whose language calls that profession the same as yours, such as Alquimia in Spanish and Portuguese.
 
 ## Alts Forever 1.22.2
 
