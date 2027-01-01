@@ -712,9 +712,54 @@ end
 -- is 12 to the small one's 10; the profession icon cells (`cell`) keep theirs.
 local LARGE_GROW = 1.2
 
+-- The level and the `free` cells hold only a number or an icon and are never cut (PlaceRow).
+-- The widths in COLUMNS are made to measure for the game's own font; another one (a font or UI
+-- addon's) can be larger or wider, and "..." then stood in those cells, which no window size
+-- nor the grip put right (a player, 2027-01-01). So they're measured in the font in use, as
+-- the window opens: `needs` = the width a column has at least, `levelWidth` = the level's part
+-- of its column. In the game's font the usual widths are enough.
+local LEVEL_W = 18
+local needs, levelWidth = {}, LEVEL_W
+
+local function TextWidth(text)
+    frame.probe:SetText(text)
+    local w = frame.probe:GetStringWidth()
+    if issecretvalue(w) or type(w) ~= "number" or w ~= w then return 0 end
+    return math.ceil(w)
+end
+
+-- True if any of them changed since the last time.
+local function MeasureFont()
+    local three, two, percent, icon = 0, 0, 0, 0
+    for d = 0, 9 do -- digits aren't equally wide in every font
+        three = max(three, TextWidth(d .. d .. d))
+        two = max(two, TextWidth(d .. d))
+        percent = max(percent, TextWidth(d .. d .. "%"))
+    end
+    for _, c in pairs(ns.db.chars) do -- an icon, or the first letters of one without
+        if c.prof1 then icon = max(icon, TextWidth(ProfIcon(c.prof1))) end
+        if c.prof2 then icon = max(icon, TextWidth(ProfIcon(c.prof2))) end
+    end
+    local changed = false
+    for i, col in ipairs(COLUMNS) do
+        local need
+        if i == 2 then
+            need = max(LEVEL_W, two) + 14 + percent
+        elseif col.cell then
+            need = icon + 2
+        elseif col.free then
+            need = three + 8
+        end
+        if need ~= needs[col] then needs[col], changed = need, true end
+    end
+    levelWidth = max(LEVEL_W, two)
+    return changed
+end
+
 local function ColWidth(col)
-    if col.cell or not ns.LargeText() then return col.width end
-    return floor(col.width * LARGE_GROW + 0.5)
+    local w = col.width
+    if not col.cell and ns.LargeText() then w = floor(w * LARGE_GROW + 0.5) end
+    return max(w, needs[col] or 0)
 end
 
 -- `dragged`: the room added while the grip is dragged; less than none narrows the columns
@@ -1024,11 +1069,8 @@ local function CreateSpaceButtons(row)
 end
 
 -- A row's cells, its level's percentage and its cell buttons, at the columns' places and widths.
--- The level and the `free` cells hold only a number or an icon, in cells made to measure for the
--- game's own font, and take as much room as they need: with a larger one (a font or UI addon's) a
--- cell of fixed width showed "..." instead, which no window size nor the grip put right (a player,
--- 2027-01-01). A width of 0 is the text's own.
-local LEVEL_W = 18
+-- The level and the `free` cells are never cut: a width of 0 is the text's own (MeasureFont has
+-- made room for it).
 local function PlaceRow(row)
     PlaceCells(row.cells, row)
     for i, col in ipairs(COLUMNS) do
@@ -1045,9 +1087,9 @@ local function PlaceRow(row)
     level:SetWidth(0)
     if colShown[2] then
         level:ClearAllPoints()
-        level:SetPoint("RIGHT", row, "LEFT", colX[2] + LEVEL_W, 0)
+        level:SetPoint("RIGHT", row, "LEFT", colX[2] + levelWidth, 0)
     end
-    row.pct:SetWidth(max(colW[2] - 32, 1))
+    row.pct:SetWidth(max(colW[2] - levelWidth - 14, 1))
     row.pct:SetShown(colShown[2])
     for _, b in ipairs(row.spaces) do
         b:SetSize(colW[b.index] - 2, ROW_HEIGHT)
@@ -1889,9 +1931,6 @@ local function GroupClicked()
 end
 
 local function CreateWindow()
-    -- Room for the left inset, every column shown, and the right border.
-    local width = Measure()
-
     local f = ns.NewWindow("AltsForeverFrame")
     if f.plainFrame then
         -- Plain fallback if this client lacks the templates: a dialog backdrop and a close button.
@@ -1908,6 +1947,12 @@ local function CreateWindow()
     if f.Inset and ns.SkinGameLook() then f.copper = ns.CopperBackground(f.Inset, 2, -2, -2, 2, true) end
     frame = f
     rows, heads = {}, {}
+    f.probe = f:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall")) -- the rows' font
+    ns.SkinText(f.probe)
+    f.probe:Hide()
+    MeasureFont()
+    -- Room for the left inset, every column shown, and the right border.
+    local width = Measure()
     f:SetSize(width, 200)
     f:SetPoint("CENTER")
     f:SetFrameStrata("HIGH")
@@ -2168,7 +2213,7 @@ local function CreateWindow()
     ns.On("DISPLAY_SIZE_CHANGED", Refit)
     f:SetScript("OnShow", function(self)
         self:Raise()
-        Refit()
+        if MeasureFont() then ApplyColumns() else Refit() end
         ns.RaiseDocked()
         ns.PruneSaves(time())
         MarkSort()

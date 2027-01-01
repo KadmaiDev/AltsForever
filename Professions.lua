@@ -840,15 +840,16 @@ local function ReadCooldowns()
 end
 
 -- The character's recipes with a long cooldown, by the recipe's spell: spell ID -> { profession,
--- recipe name, in lower case }: every one on record for them, and those of LONG in their
--- professions. ns.ReadCooldownSpells reads those they know.
+-- recipe name, in lower case }: every one on record for them, and those of LONG they know, by
+-- the recipe's ID on record (never its spell's name: the game may not have it yet at login;
+-- peer review, 2027-01-01). Read by ns.ReadCooldownSpells.
 local cdSpells = {}
 
 local function ListSpells(c)
     wipe(cdSpells)
     local all, cds = ns.db.recipeInfo, c.cooldowns
     if type(c.recipes) ~= "table" or type(all) ~= "table" then return end
-    for prof in pairs(c.recipes) do
+    for prof, known in pairs(c.recipes) do
         local info = all[prof]
         if type(info) == "table" then
             for name in pairs(type(cds) == "table" and cds[prof] or {}) do
@@ -856,13 +857,11 @@ local function ListSpells(c)
                 local id = select(4, ParseInfo(info[lname]))
                 if id and LongCooldown(id) ~= false then cdSpells[id] = { prof, name, lname } end
             end
-            for id in pairs(LONG) do
-                if not cdSpells[id] and LongCooldown(id) then
-                    local ok, name = false, nil
-                    if C_Spell and C_Spell.GetSpellName then ok, name = pcall(C_Spell.GetSpellName, id) end
-                    local lname = ok and not issecretvalue(name) and type(name) == "string" and name:lower()
-                    local _, shown, _, recipe = ParseInfo(info[lname])
-                    if shown and recipe == id then cdSpells[id] = { prof, shown, lname } end
+            for lname in pairs(known) do
+                local v = info[lname]
+                local id = type(v) == "string" and tonumber(v:match("^[^;]*;[^;]*;[^;]*;(%d+)"))
+                if id and LONG[id] and not cdSpells[id] and LongCooldown(id) then
+                    cdSpells[id] = { prof, select(2, ParseInfo(v)), lname }
                 end
             end
         end
@@ -1401,6 +1400,10 @@ function ns.StartProfessions()
         Spells()
         SpellsIn(5)
     end)
+    -- Made just before logging out or switching character, with the reads below still to come
+    -- (peer review, 2027-01-01). A reading of none changes nothing, if the game has let go of
+    -- the character by now.
+    ns.On("PLAYER_LOGOUT", function() ns.ReadCooldownSpells(char) end)
     local casts = CreateFrame("Frame")
     if pcall(casts.RegisterUnitEvent, casts, "UNIT_SPELLCAST_SUCCEEDED", "player") then
         casts:SetScript("OnEvent", function(_, _, unit, _, spellID)

@@ -1073,6 +1073,86 @@ test("the level, the profession icons and the skills take the room they need, wh
     check("shown again")
 end)
 
+-- How wide a text is drawn with `per` units a character, an 8 a bit more (an icon is as wide
+-- as it says).
+local function drawnWidth(text, per)
+    text = tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local icons = 0
+    text = text:gsub("|T[^|]-:(%d+)[^|]*|t", function(w) icons = icons + tonumber(w); return "" end)
+    local _, wide = text:gsub("8", "8")
+    return icons + #text * per + wide * per / 4
+end
+
+test("in a wider font the level, icons and skills get the room they need, none over the next (peer review)", function()
+    local saved = overviewAlts()
+    for _, c in pairs(saved.chars) do
+        c.profs = { Tailoring = 300, Enchanting = 288, Cooking = 288, ["First Aid"] = 288, Fishing = 288, Pottery = 300 }
+        c.prof1, c.prof2 = "Tailoring", "Enchanting"
+        c.level, c.xp, c.xpMax = 58, 880, 1000
+    end
+    saved.profArt = { Tailoring = "197;136249", Enchanting = "333;136244" }
+    saved.chars.Low.prof2 = "Pottery" -- one we have no icon for: its first letters
+    for _, large in ipairs({ false, true }) do
+        saved.largeFont = large or nil
+        sortStart(saved)
+        local f = AltsForeverFrame
+        local usual, at = f.width, {}
+        for i, fs in ipairs(f.titles) do at[i] = fs.point and fs.point[4] end
+        local function font(per)
+            f.probe.GetStringWidth = function(self)
+                if per == "secret" then return wow.SECRET end
+                if type(per) ~= "number" then return per end
+                return drawnWidth(self.text, per)
+            end
+            f:Hide()
+            SlashCmdList.ALTSFOREVER("")
+        end
+        -- Every cell of a row from its left to its right edge, as drawn.
+        local function clear(per)
+            local seen = 0
+            for _, row in ipairs(overviewRows()) do
+                local last, lastName = 0, "the edge"
+                local function cellAt(left, width, name)
+                    assert(left >= last, ("%s units a letter: %s starts at %s, %s ends at %s"):format(per, name, left, lastName, last))
+                    last, lastName = left + width, name
+                    seen = seen + 1
+                end
+                for i, fs in ipairs(row.cells) do
+                    local w = fs.width > 0 and fs.width or drawnWidth(fs.text, per)
+                    if fs:IsShown() and w > 0 then
+                        local p = fs.point
+                        cellAt(p[1] == "RIGHT" and p[4] - w or p[1] == "CENTER" and p[4] - w / 2 or p[4], w, "cell " .. i)
+                        if i == 2 then
+                            local pct = drawnWidth(row.pct.text, per)
+                            assert(pct <= row.pct.width, per .. ": the percentage is cut")
+                            cellAt(p[4] + 6, pct, "the percentage")
+                            assert(p[4] + 6 + row.pct.width <= f.titles[3].point[4], per .. ": its room ends with the column")
+                        end
+                    end
+                end
+                assert(last <= f.width, per .. ": inside the window")
+            end
+            assert(seen > 60, "cells looked at: " .. seen)
+        end
+        for _, per in ipairs({ 11, 8, 15, 6.7 }) do
+            font(per)
+            clear(per)
+        end
+        font(15)
+        assert(f.width > usual, "the window is as wide as its columns")
+        -- The game's own font, or one that can't be measured: the usual widths.
+        local secret = wow.SECRET
+        wow.SECRET = 4242.5 -- a number to look at, as in the game
+        for _, per in ipairs({ 5.5, 0, "secret", "wide", 0 / 0 }) do
+            font(15)
+            font(per)
+            eq(f.width, usual)
+            for i, fs in ipairs(f.titles) do eq(fs.point and fs.point[4], at[i], "column " .. i) end
+        end
+        wow.SECRET = secret
+    end
+end)
+
 test("the grip widens the overview: every column with text gets its share, kept between sessions; double-click undoes it", function()
     sortStart()
     local f = AltsForeverFrame
