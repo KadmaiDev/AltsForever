@@ -743,3 +743,6 @@ L["Sorting by level: characters on the same level now go by how far into it they
 L["The overview always fits your screen now: if its columns need more room, the whole window is drawn a little smaller."] = "總覽現在始終能完整顯示在螢幕內：如果各欄需要更多空間，整個視窗會縮小一些。"
 L["The overview's grip works both ways: drag it in for a smaller window, out for wider columns. Double-click it for the usual size."] = "總覽的拖柄現在可雙向拖曳：向內拖縮小視窗，向外拖加寬各欄。雙擊恢復預設大小。"
 L["World buffs: the Cozy Sleeping Bag's Well-Rested buff shows too, and the column has the time left on the first buff to run out."] = "世界增益：舒適睡袋（Cozy Sleeping Bag）的休息增益現在也會顯示，該欄還會顯示最先到期的增益的剩餘時間。"
+L["Cooldowns: Mooncloth, transmutes and the Salt Shaker no longer turn Ready too early on characters you're not playing. Log in once on each to put a wrong time right."] = "冷卻：月布、轉化和鹽瓶不再在你未登入的角色上過早顯示為「可用」。每個角色登入一次即可修正錯誤的時間。"
+L["Cooldowns: a craft counts even if you close the profession window before it's done."] = "冷卻：即使在製作完成前關閉專業視窗，也會計入冷卻。"
+L["The overview's Level and profession columns always show their whole number and icon, whatever font your game uses."] = "總覽的等級和專業欄始終完整顯示數字和圖示，無論遊戲使用什麼字型。"

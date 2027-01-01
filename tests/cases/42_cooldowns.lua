@@ -94,14 +94,15 @@ test("profession cooldowns: a craft with the window open starts one; a shared co
     wow.tradeskill.recipes[3001].cd = nil
     wow.fire("BAG_UPDATE_DELAYED")
     eq(c.cooldowns.Alchemy["Transmute: Arcanite"], NOW + DAY, "kept while the window is shut")
-    -- Opened again with the cooldown over early: ready now.
+    -- Opened again before the game has the cooldown: it goes on. Ready once its time passes.
     wow.tradeskill.recipes[3002].cd = nil
     wow.fire("TRADE_SKILL_SHOW")
-    eq(c.cooldowns.Alchemy["Transmute: Arcanite"], NOW + 5, "ready")
-    eq(ns.CooldownName(ns.CooldownRows(c, NOW + 5)[1]), "Transmute: Arcanite +1 more", "both ready: one row")
+    eq(c.cooldowns.Alchemy["Transmute: Arcanite"], NOW + DAY, "still counting down")
+    wow.now = NOW + DAY + 5
+    eq(ns.CooldownName(ns.CooldownRows(c, wow.now)[1]), "Transmute: Arcanite +1 more", "both ready: one row")
     -- Two professions: soonest first, one row each.
     tailoring(2 * HOUR)
-    rows = ns.CooldownRows(c, NOW + 5)
+    rows = ns.CooldownRows(c, wow.now)
     eq(#rows, 2)
     eq(rows[1][1], "Transmute: Arcanite"); eq(rows[2][1], "Mooncloth")
 end)
@@ -277,10 +278,12 @@ test("profession cooldowns: an unreadable answer keeps a running cooldown; the o
     wow.tradeskill.recipes[2001].cd = "soon"
     wow.fire("BAG_UPDATE_DELAYED")
     eq(c.cooldowns.Tailoring.Mooncloth, NOW + 3 * DAY, "not a number")
-    -- Only a readable "no cooldown" means ready.
+    -- Nor does "no cooldown" end it: its time does.
     wow.tradeskill.recipes[2001].cd = 0
     wow.fire("BAG_UPDATE_DELAYED")
-    eq(c.cooldowns.Tailoring.Mooncloth, NOW, "0: ready")
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 3 * DAY, "0: kept")
+    wow.now = NOW + 3 * DAY
+    ns.RefreshOverview()
     local you = overviewRows()[1]
     eq(cell(you, 20), "|cff20ff20Ready|r", "the open overview shows it")
     -- Made again with the window open: the cell follows the craft, no other refresh.
@@ -408,6 +411,246 @@ test("the Salt Shaker: nothing without Leatherworking, or before its name loads"
     assert(ns.version > v, "and shown")
     -- Another item arriving does nothing.
     wow.fire("GET_ITEM_INFO_RECEIVED", 2589, true)
+end)
+
+-- Mooncloth, transmutes and the shaker showed "Ready" on characters still on cooldown (a player,
+-- 2027-01-01).
+test("a countdown under way isn't ended by a reading of none or of a moment's cooldown", function()
+    for _, id in ipairs({ 18560, 2001 }) do -- known to be long, and one the game says nothing of
+        local ns, c = cooldownStart()
+        local recipe = { name = "Mooncloth", learned = true, cd = 4 * DAY }
+        wow.tradeskill.prof, wow.tradeskill.recipes = "Tailoring", { [id] = recipe }
+        wow.fire("TRADE_SKILL_SHOW")
+        local function kept(cd, day, msg)
+            recipe.cd, recipe.day = cd, day
+            wow.fire("TRADE_SKILL_SHOW")
+            eq(c.cooldowns.Tailoring.Mooncloth, NOW + 4 * DAY, id .. ": " .. msg)
+            wow.fire("BAG_UPDATE_DELAYED")
+            eq(c.cooldowns.Tailoring.Mooncloth, NOW + 4 * DAY, id .. ": " .. msg .. ", after a craft")
+        end
+        kept(nil, nil, "none")
+        kept(0, nil, "0")
+        kept(8, nil, "8 seconds")
+        kept(HOUR, nil, "an hour")
+        kept(HOUR, true, "an hour, called a day cooldown")
+        -- One with a long time left is the real one, sooner or later than what was kept.
+        recipe.cd, recipe.day = 2 * DAY, nil
+        wow.fire("BAG_UPDATE_DELAYED")
+        eq(c.cooldowns.Tailoring.Mooncloth, NOW + 2 * DAY, "sooner")
+        recipe.cd = 3 * DAY
+        wow.fire("BAG_UPDATE_DELAYED")
+        eq(c.cooldowns.Tailoring.Mooncloth, NOW + 3 * DAY, "later")
+        -- Over by its time: a reading of none leaves it ready.
+        wow.now = NOW + 3 * DAY + 10
+        recipe.cd = nil
+        wow.fire("TRADE_SKILL_SHOW")
+        eq(ns.CooldownCell(c, wow.now), "|cff20ff20Ready|r")
+    end
+end)
+
+test("the Salt Shaker and Dedicated Study: a moment's cooldown doesn't end their countdown either", function()
+    local ns = shakerStart()
+    wow.cooldowns[SHAKER] = { wow.gameTime, 3 * DAY }
+    wow.login(overviewAlts())
+    local c = ns.char
+    for _, left in ipairs({ 8, 30, HOUR }) do
+        wow.cooldowns[SHAKER] = { wow.gameTime, left }
+        wow.fire("BAG_UPDATE_COOLDOWN")
+        eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW + 3 * DAY, left .. " seconds")
+    end
+    wow.cooldowns[SHAKER] = { wow.gameTime - DAY, 3 * DAY }
+    wow.fire("BAG_UPDATE_COOLDOWN")
+    eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW + 2 * DAY, "a long one is the real one")
+    wow.now = NOW + 2 * DAY + 10
+    wow.cooldowns[SHAKER] = { wow.gameTime, 3 * DAY }
+    wow.fire("BAG_UPDATE_COOLDOWN")
+    eq(c.cooldowns.Leatherworking["Salt Shaker"], NOW + 5 * DAY + 10, "used again")
+
+    wow.spellNames[1225469] = "Dedicated Study"
+    wow.spellCooldowns[1225469] = { wow.gameTime, 23 * HOUR }
+    wow.fire("SPELLS_CHANGED")
+    eq(c.cooldowns.Legacy["Dedicated Study"], wow.now + 23 * HOUR)
+    wow.spellCooldowns[1225469] = { wow.gameTime, 90 }
+    wow.fire("SPELLS_CHANGED")
+    eq(c.cooldowns.Legacy["Dedicated Study"], wow.now + 23 * HOUR, "90 seconds")
+    -- Started before the PC was (GetTime counts from there): a start below 0.
+    c.cooldowns = nil
+    wow.spellCooldowns[1225469] = { wow.gameTime - 2 * HOUR, 23 * HOUR }
+    assert(wow.gameTime < 2 * HOUR)
+    wow.fire("SPELLS_CHANGED")
+    eq(c.cooldowns.Legacy["Dedicated Study"], wow.now + 21 * HOUR)
+end)
+
+-- A tailor and alchemist seen before, with their recipes on record (`kept` = c.cooldowns); logs in.
+local function recipesKnown(kept, spells, unnamed)
+    local saved = overviewAlts()
+    local c = saved.chars.Aldric or alt("Aldric", "MAGE", {})
+    saved.chars.Aldric = c
+    c.profs = { Tailoring = 250, Alchemy = 250 }
+    c.recipes = { Tailoring = { mooncloth = true, ["bolt of silk cloth"] = true }, Alchemy = { ["transmute: legionite"] = true } }
+    c.cooldowns = kept
+    saved.recipeInfo = {
+        Tailoring = { mooncloth = ";Mooncloth;;18560;1", ["bolt of silk cloth"] = ";Bolt of Silk Cloth;;3839;1" },
+        -- One Classic hasn't got: read by its spell once it has been seen on cooldown.
+        Alchemy = { ["transmute: legionite"] = ";Transmute: Legionite;;990001;2",
+            -- Another character's: this one doesn't know it.
+            ["transmute: arcanite"] = ";Transmute: Arcanite;;17187;2" },
+    }
+    local ns = wow.load(FILES)
+    wow.now = NOW
+    wow.profs = { { "Tailoring", 250 }, { "Alchemy", 250 } }
+    if not unnamed then wow.spellNames[18560], wow.spellNames[17187] = "Mooncloth", "Transmute: Arcanite" end
+    for id, cd in pairs(spells or {}) do wow.spellCooldowns[id] = { wow.gameTime - cd[1], cd[2] } end
+    wow.timers = {}
+    wow.login(saved)
+    wow.fire("PLAYER_ENTERING_WORLD", true, false)
+    return ns, ns.char
+end
+
+test("recipe cooldowns are put right at login by the recipes' spells, with no window opened", function()
+    local stale = { Tailoring = { Mooncloth = NOW - DAY }, Alchemy = { ["Transmute: Legionite"] = NOW - DAY } }
+    local ns, c = recipesKnown(stale, { [18560] = { HOUR, 95 * HOUR }, [990001] = { HOUR, 47 * HOUR }, [17187] = { HOUR, 47 * HOUR } })
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 94 * HOUR)
+    eq(c.cooldowns.Alchemy["Transmute: Legionite"], NOW + 46 * HOUR, "one on record by its name")
+    eq(c.cooldowns.Alchemy["Transmute: Arcanite"], nil, "not theirs")
+    eq(ns.CooldownCell(c, NOW), "1d 22h")
+    -- Never seen on cooldown before: Mooncloth and Classic's transmutes are known by ID.
+    ns, c = recipesKnown(nil, { [18560] = { HOUR, 95 * HOUR }, [990001] = { HOUR, 47 * HOUR }, [3839] = { 0, 95 * HOUR } })
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 94 * HOUR)
+    eq(c.cooldowns.Tailoring["Bolt of Silk Cloth"], nil); eq(c.cooldowns.Alchemy, nil, "not known to have one")
+    -- Nothing from the game yet at the loading screen: read again a few seconds on, before the
+    -- login reminders.
+    ns, c = recipesKnown({ Tailoring = { Mooncloth = NOW - DAY } })
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW - DAY)
+    wow.spellCooldowns[18560] = { wow.gameTime, 95 * HOUR }
+    local at
+    for _, fn in ipairs(wow.timers) do if wow.delays[fn] == 5 then at = true end end
+    assert(at, "looked at again after 5 seconds")
+    runTimers()
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 95 * HOUR)
+end)
+
+test("recipe cooldowns by spell: the global cooldown, a lockout, an hour's, a secret or none change nothing", function()
+    local ns, c = recipesKnown({ Tailoring = { Mooncloth = NOW + 2 * DAY } })
+    local get = C_Spell.GetSpellCooldown
+    for _, cd in ipairs({ { 0, 0 }, { 0, 1.5 }, { 0, 10 }, { 0, HOUR }, { 4 * DAY, 3 * DAY } }) do
+        wow.spellCooldowns[18560] = { wow.gameTime - cd[1], cd[2] }
+        eq(ns.ReadCooldownSpells(c), false)
+        eq(c.cooldowns.Tailoring.Mooncloth, NOW + 2 * DAY, cd[2] .. " seconds")
+    end
+    for _, answer in ipairs({ { startTime = wow.SECRET, duration = wow.SECRET }, {} }) do
+        C_Spell.GetSpellCooldown = function() return answer end
+        eq(ns.ReadCooldownSpells(c), false)
+    end
+    C_Spell.GetSpellCooldown = function() error("not now") end
+    eq(ns.ReadCooldownSpells(c), false)
+    C_Spell.GetSpellCooldown = function() return nil end
+    eq(ns.ReadCooldownSpells(c), false)
+    C_Spell.GetSpellCooldown = get
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 2 * DAY)
+    -- Nor do they start one over again that's ready.
+    c.cooldowns.Tailoring.Mooncloth = NOW - DAY
+    for _, seconds in ipairs({ 1.5, 10, HOUR }) do
+        wow.spellCooldowns[18560] = { wow.gameTime, seconds }
+        eq(ns.ReadCooldownSpells(c), false)
+        eq(c.cooldowns.Tailoring.Mooncloth, NOW - DAY, seconds .. " seconds, ready")
+    end
+end)
+
+test("a cooldown started with the profession window closed is recorded by the cast", function()
+    local ns, c = recipesKnown({ Tailoring = { Mooncloth = NOW - DAY } })
+    runTimers()
+    wow.timers = {}
+    SlashCmdList.ALTSFOREVER("")
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", 3839)
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "Cast-guid", 18560)
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", wow.SECRET)
+    eq(#wow.timers, 0, "another spell, someone else's, a secret one")
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", 18560)
+    eq(#wow.timers, 2)
+    eq(wow.delays[wow.timers[2]], 3, "again, in case the game is slow")
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW - DAY, "not before")
+    wow.spellCooldowns[18560] = { wow.gameTime, 95 * HOUR }
+    local v = ns.version
+    runTimers()
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 95 * HOUR)
+    assert(ns.version > v, "tooltips refresh")
+    eq(cell(overviewRows()[1], 20), "3d 23h", "the open overview too")
+end)
+
+test("a cooldown started just before logging out is saved, its timed reads still to come (peer review)", function()
+    for _, kept in ipairs({ NOW - DAY, false }) do
+        local ns, c = recipesKnown(kept and { Tailoring = { Mooncloth = kept } } or nil)
+        runTimers()
+        wow.timers = {}
+        wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", 18560)
+        wow.spellCooldowns[18560] = { wow.gameTime, 95 * HOUR }
+        wow.fire("PLAYER_LOGOUT")
+        eq(c.cooldowns.Tailoring.Mooncloth, NOW + 95 * HOUR)
+        eq(AltsForeverDB.chars.Aldric.cooldowns.Tailoring.Mooncloth, NOW + 95 * HOUR, "in the saved data")
+        -- The game having let go of the character's cooldowns by then changes nothing.
+        for _, cd in ipairs({ { 0, 0 }, { wow.gameTime, 1.5 } }) do
+            wow.spellCooldowns[18560] = cd
+            wow.fire("PLAYER_LOGOUT")
+            eq(c.cooldowns.Tailoring.Mooncloth, NOW + 95 * HOUR)
+        end
+    end
+end)
+
+test("a long recipe is known by its ID on record, the game naming no spell at login (peer review)", function()
+    local ns, c = recipesKnown(nil, nil, true)
+    eq(c.cooldowns, nil, "the game has no cooldown yet either")
+    wow.spellCooldowns[18560] = { wow.gameTime, 95 * HOUR }
+    runTimers()
+    eq(c.cooldowns.Tailoring.Mooncloth, NOW + 95 * HOUR, "looked at again after 5 seconds")
+    -- And its next craft, the window closed.
+    wow.now = NOW + 5 * DAY
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", 18560)
+    runTimers()
+    eq(c.cooldowns.Tailoring.Mooncloth, wow.now + 95 * HOUR)
+end)
+
+test("recipe cooldowns by spell: watched once the window has shown them; nothing for a character without", function()
+    local ns, c = cooldownStart()
+    wow.timers = {}
+    wow.fire("PLAYER_ENTERING_WORLD", false, false)
+    for _, fn in ipairs(wow.timers) do assert(wow.delays[fn] ~= 5, "no long recipe: no second look") end
+    -- Read from the window the first time it's on cooldown; the next one is made with it closed.
+    wow.spellNames[990001] = "Transmute: Legionite"
+    wow.tradeskill.prof = "Alchemy"
+    wow.tradeskill.recipes = { [990001] = { name = "Transmute: Legionite", learned = true } }
+    wow.fire("TRADE_SKILL_SHOW")
+    wow.timers = {}
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", 990001)
+    eq(#wow.timers, 0, "not known to have a cooldown")
+    wow.tradeskill.recipes[990001].cd = 47 * HOUR
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns.Alchemy["Transmute: Legionite"], NOW + 47 * HOUR)
+    wow.fire("TRADE_SKILL_CLOSE")
+    wow.now = NOW + 3 * DAY
+    wow.timers = {}
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", 990001)
+    wow.spellCooldowns[990001] = { wow.gameTime, 47 * HOUR }
+    runTimers()
+    eq(c.cooldowns.Alchemy["Transmute: Legionite"], wow.now + 47 * HOUR)
+    -- Learning Mooncloth with the window open: known by ID at once.
+    wow.tradeskill.prof = "Tailoring"
+    wow.tradeskill.recipes = { [2002] = { name = "Bolt of Silk Cloth", learned = true } }
+    wow.fire("TRADE_SKILL_SHOW")
+    wow.spellNames[18560] = "Mooncloth"
+    wow.tradeskill.recipes[18560] = { name = "Mooncloth", learned = true }
+    wow.fire("NEW_RECIPE_LEARNED", 18560)
+    wow.fire("TRADE_SKILL_CLOSE")
+    wow.spellCooldowns[18560] = { wow.gameTime, 95 * HOUR }
+    wow.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", 18560)
+    runTimers()
+    eq(c.cooldowns.Tailoring.Mooncloth, wow.now + 95 * HOUR)
+    -- The profession dropped: its recipes are let go.
+    wow.profs = { { "Alchemy", 250 } }
+    wow.fire("SKILL_LINES_CHANGED")
+    c.cooldowns = nil
+    ns.ReadCooldownSpells(c)
+    eq(c.cooldowns and c.cooldowns.Tailoring, nil, "not read for a profession they gave up")
 end)
 
 -- Dedicated Study (a Legacy talent; a player's comment, 2026-11-28): a 23 h spell cooldown,
@@ -799,7 +1042,12 @@ test("short cooldowns are left out; a long one near its end, a day cooldown or a
     wow.baseCooldowns[2001] = 4 * DAY * 1000
     wow.fire("BAG_UPDATE_DELAYED")
     eq(c.cooldowns.Tailoring.Mooncloth, NOW + 30 * 60, "a 4-day spell read near its end")
-    -- A short spell kept as ready goes at the next reading, on cooldown or not.
+    -- A spell the game now says is short: what was kept goes, still running or not.
+    wow.baseCooldowns[2001] = HOUR * 1000
+    c.cooldowns.Tailoring.Mooncloth = NOW + 3 * DAY
+    wow.fire("BAG_UPDATE_DELAYED")
+    eq(c.cooldowns, nil, "a 1-hour spell, its old long countdown running: dropped")
+    c.cooldowns = { Tailoring = {} }
     wow.baseCooldowns[2001] = HOUR * 1000
     c.cooldowns.Tailoring.Mooncloth = NOW - 5
     wow.tradeskill.recipes[2001].cd = nil

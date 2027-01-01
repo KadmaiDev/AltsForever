@@ -579,7 +579,8 @@ end
 -- character's own profession window is open: at each recipe scan, and after each craft
 -- (what it made lands in the bags: BAG_UPDATE_DELAYED). Only recipes seen on cooldown are
 -- kept, c.cooldowns[profession][recipe name] = clock time it's ready (past = ready), so a
--- recipe shows only once it has been on cooldown. Not yet seen in game.
+-- recipe shows only once it has been on cooldown. The long ones are also read by their spell,
+-- with the window closed (ns.ReadCooldownSpells).
 
 local cdChar, cdProf, cdIDs = nil, nil, {} -- whose window is open: recipe ID -> name
 local cdPart = false -- cdIDs may lack some of theirs (the scan couldn't read every recipe)
@@ -655,6 +656,31 @@ local function ShortCooldown(id, ready, isDay, had, now)
     -- left on a kept 3-day cooldown read as short and deleted it).
     if had and had >= ready - 60 and had <= ready + 60 then return false end
     return ready - now < SHORT
+end
+
+-- Whether a reading would end a countdown under way out of turn: `had` says it still runs, this
+-- says it's over soon. The game can answer before it has the cooldown, or with some moment's
+-- lockout, and a countdown taken at its word then showed "Ready" on that character until they
+-- were logged in again (players: the Salt Shaker and Dedicated Study at a reading of none, by
+-- 1.17.0; Mooncloth and transmutes, 2027-01-01). None of these can be cut short in the game, so
+-- it ends when its time passes, or at a reading of a long one (SHORT or more left).
+local function CutsShort(had, ready, now)
+    return had ~= nil and ready < had - 60 and ready - now < SHORT
+end
+
+-- Keeps `ready` as when c.cooldowns[group][name] is over; true if that's news. Steady readings
+-- drift by a second or so: only a real change is recorded.
+local function Keep(c, group, name, ready, now)
+    local t = c.cooldowns and c.cooldowns[group]
+    local had = t and t[name]
+    if had and had >= ready - 60 and had <= ready + 60 or CutsShort(had, ready, now) then return false end
+    if not t then
+        c.cooldowns = c.cooldowns or {}
+        t = {}
+        c.cooldowns[group] = t
+    end
+    t[name] = ready
+    return true
 end
 
 -- The global cooldown at most, in seconds: every recipe reads as on cooldown during it, so a
@@ -784,21 +810,15 @@ local function ReadCooldowns()
             -- unreadable
         elseif left and left > 0 and left <= GLOBAL then
             -- the global cooldown: nothing about this recipe
-        elseif ShortCooldown(id, left and left > 0 and floor(now + left + 0.5) or nil, isDay, had, now) then
-            if had then t[name], changed = nil, true end -- kept by an earlier version, or judged again
-        elseif left and left > 0 then
-            local ready = floor(now + left + 0.5)
-            -- Steady readings drift by a second or so: only a real change is recorded.
-            if not had or had < ready - 60 or had > ready + 60 then
-                if not t then
-                    c.cooldowns = c.cooldowns or {}
-                    t = {}
-                    c.cooldowns[prof] = t
-                end
-                t[name], changed = ready, true
-            end
-        elseif had and had > now then
-            t[name], changed = now, true -- no cooldown: ready early (a reset, or the game says so)
+        else
+            local ready = left and left > 0 and floor(now + left + 0.5) or nil
+            if ready and LongCooldown(id) ~= false and CutsShort(had, ready, now) then
+                -- a countdown under way goes on
+            elseif ShortCooldown(id, ready, isDay, had, now) then
+                if had then t[name], changed = nil, true end -- kept by an earlier version, or judged again
+            elseif ready and Keep(c, prof, name, ready, now) then
+                t, changed = c.cooldowns[prof], true
+            end -- no cooldown says nothing: a countdown goes on, a past one is ready
         end
     end
     -- Recipes no longer known (unlearned or renamed) go.
@@ -819,10 +839,41 @@ local function ReadCooldowns()
     return changed
 end
 
+-- The character's recipes with a long cooldown, by the recipe's spell: spell ID -> { profession,
+-- recipe name, in lower case }: every one on record for them, and those of LONG they know, by
+-- the recipe's ID on record (never its spell's name: the game may not have it yet at login;
+-- peer review, 2027-01-01). Read by ns.ReadCooldownSpells.
+local cdSpells = {}
+
+local function ListSpells(c)
+    wipe(cdSpells)
+    local all, cds = ns.db.recipeInfo, c.cooldowns
+    if type(c.recipes) ~= "table" or type(all) ~= "table" then return end
+    for prof, known in pairs(c.recipes) do
+        local info = all[prof]
+        if type(info) == "table" then
+            for name in pairs(type(cds) == "table" and cds[prof] or {}) do
+                local lname = name:lower()
+                local id = select(4, ParseInfo(info[lname]))
+                if id and LongCooldown(id) ~= false then cdSpells[id] = { prof, name, lname } end
+            end
+            for lname in pairs(known) do
+                local v = info[lname]
+                local id = type(v) == "string" and tonumber(v:match("^[^;]*;[^;]*;[^;]*;(%d+)"))
+                if id and LONG[id] and not cdSpells[id] and LongCooldown(id) then
+                    cdSpells[id] = { prof, select(2, ParseInfo(v)), lname }
+                end
+            end
+        end
+    end
+end
+
 -- A cooldown recorded, ended or forgotten: an open overview shows it (its Cooldowns
 -- column may appear or go). The caller bumps ns.version as for any profession change.
 local function CooldownsRead()
-    if ReadCooldowns() and ns.RefreshOverview then ns.RefreshOverview() end
+    local changed = ReadCooldowns()
+    ListSpells(cdChar)
+    if changed and ns.RefreshOverview then ns.RefreshOverview() end
 end
 
 -- Called by a recipe scan with its learned recipes (ID -> name); reads them at once.
@@ -854,8 +905,8 @@ end
 -- game counts in GetTime() seconds, turned into a clock time to keep; 2 seconds or less is
 -- the global cooldown. A reading of none never ends a countdown (until 1.16.1 it did with the
 -- item in the bags: a player saw the Salt Shaker "ready" when it wasn't, 2026-12-09, as Dedicated
--- Study's in 1.14.1, presumably read before the game had the cooldown); it ends when its time
--- passes or a real reading replaces it. The shaker's cooldown can't be cut short.
+-- Study's in 1.14.1, presumably read before the game had the cooldown), nor does one of a moment's
+-- cooldown (CutsShort); it ends when its time passes or a real reading replaces it.
 function ns.ScanItemCooldowns(c)
     local get = C_Container and C_Container.GetItemCooldown
     if not (get and GetTime and c) then return false end
@@ -874,20 +925,9 @@ function ns.ScanItemCooldowns(c)
         if name then ok, start, duration = pcall(get, id) end
         if ok and not issecretvalue(start) and not issecretvalue(duration)
             and type(start) == "number" and type(duration) == "number" then
-            local t = c.cooldowns and c.cooldowns[prof]
-            local had = t and t[name]
             local ready = 0
-            if start > 0 and duration > 2 then ready = floor(now + ns.CooldownLeft(start + duration - GetTime()) + 0.5) end
-            if ready > now then
-                if not had or had < ready - 60 or had > ready + 60 then
-                    if not t then
-                        c.cooldowns = c.cooldowns or {}
-                        t = {}
-                        c.cooldowns[prof] = t
-                    end
-                    t[name], changed = ready, true
-                end
-            end
+            if start ~= 0 and duration > 2 then ready = floor(now + ns.CooldownLeft(start + duration - GetTime()) + 0.5) end
+            if ready > now and Keep(c, prof, name, ready, now) then changed = true end
         end
     end
     return changed
@@ -927,13 +967,14 @@ function ns.ScanStudy(c)
     end
     local now = time()
     local t = c.cooldowns and c.cooldowns[STUDY_GROUP]
-    if start > 0 and duration > 60 then -- a 23 h cooldown; shorter is the global cooldown or a glitch
+    if start ~= 0 and duration > 60 then -- a 23 h cooldown; shorter is the global cooldown or a glitch
         local ok, name = pcall(C_Spell.GetSpellName, STUDY)
         if not ok or issecretvalue(name) or type(name) ~= "string" or name == "" then return false end
         local ready = floor(now + ns.CooldownLeft(start + duration - GetTime()) + 0.5)
         if ready <= now then return false end
         local had = t and t[name]
         if had and had >= ready - 60 and had <= ready + 60 then return false end -- steady readings drift
+        if CutsShort(had, ready, now) then return false end
         if not t then
             c.cooldowns = c.cooldowns or {}
             t = {}
@@ -955,6 +996,28 @@ function ns.ScanStudy(c)
         return true
     end
     return false
+end
+
+-- Reads the character's long recipe cooldowns by the recipes' own spells, which needs no
+-- profession window (players, 2027-01-01: the window closed before the craft was done left the
+-- last one's "Ready", and logging in on the character put nothing right until it was opened).
+-- C_Spell.GetSpellCooldown answered for the Salt Shaker's spell, in no spellbook, after a relog
+-- too (2026-11-28); not yet seen for a recipe's. It gives the whole length, so anything under
+-- SHORT (the global cooldown, a lockout) is told apart and left out. True if anything changed.
+function ns.ReadCooldownSpells(c)
+    if not (c and GetTime) then return false end
+    local now, changed = time(), false
+    for id, e in pairs(cdSpells) do
+        local known = c.recipes and c.recipes[e[1]] -- gone with a profession given up
+        local start, duration
+        if known and known[e[3]] ~= nil then start, duration = SpellCooldown(id) end
+        if not issecretvalue(start) and not issecretvalue(duration) and type(start) == "number"
+            and type(duration) == "number" and start ~= 0 and duration >= SHORT then
+            local ready = floor(now + ns.CooldownLeft(start + duration - GetTime()) + 0.5)
+            if ready > now and Keep(c, e[1], e[2], ready, now) then changed = true end
+        end
+    end
+    return changed
 end
 
 local DAY, HOUR = 86400, 3600
@@ -1315,10 +1378,41 @@ function ns.StartProfessions()
     ns.On("PLAYER_ENTERING_WORLD", Study)
     ns.On("SPELLS_CHANGED", Study)
     ns.On("TRAIT_CONFIG_UPDATED", Study)
+
+    -- Long recipe cooldowns by their spells: at each loading screen and once the game has had
+    -- time to hand over the character's cooldowns (before the reminders, 6 s after login), and
+    -- after the player makes one, twice in case the game is slow.
+    local function Spells()
+        if ns.ReadCooldownSpells(char) then
+            Changed()
+            if ns.RefreshOverview then ns.RefreshOverview() end
+        end
+    end
+    local function SpellsIn(first, again)
+        if C_Timer and C_Timer.After then
+            C_Timer.After(first, Spells)
+            if again then C_Timer.After(again, Spells) end
+        end
+    end
+    ListSpells(char)
+    ns.On("PLAYER_ENTERING_WORLD", function()
+        if next(cdSpells) == nil then return end
+        Spells()
+        SpellsIn(5)
+    end)
+    -- Made just before logging out or switching character, with the reads below still to come
+    -- (peer review, 2027-01-01). A reading of none changes nothing, if the game has let go of
+    -- the character by now.
+    ns.On("PLAYER_LOGOUT", function() ns.ReadCooldownSpells(char) end)
     local casts = CreateFrame("Frame")
     if pcall(casts.RegisterUnitEvent, casts, "UNIT_SPELLCAST_SUCCEEDED", "player") then
         casts:SetScript("OnEvent", function(_, _, unit, _, spellID)
-            if unit == "player" and not issecretvalue(spellID) and spellID == STUDY then C_Timer.After(0.5, Study) end
+            if unit ~= "player" or issecretvalue(spellID) or spellID == nil then return end
+            if spellID == STUDY then
+                C_Timer.After(0.5, Study)
+            elseif cdSpells[spellID] then
+                SpellsIn(0.5, 3)
+            end
         end)
     end
     -- A name requested by the scan has arrived: read again (peer review). The event is
@@ -1346,6 +1440,7 @@ function ns.StartProfessions()
     -- once the cooldown is in.
     ns.On("BAG_UPDATE_DELAYED", function()
         if cdProf and ReadCooldowns() then
+            ListSpells(char) -- one seen for the first time
             Changed()
             if ns.RefreshOverview then ns.RefreshOverview() end
         end

@@ -14,6 +14,11 @@ local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
 -- Newest first. Each release adds its highlights here: three to five short lines, each
 -- translated like any other text. Older entries can go once a few newer ones are listed.
 ns.WHATS_NEW = {
+    { "1.22.2", {
+        L["Cooldowns: Mooncloth, transmutes and the Salt Shaker no longer turn Ready too early on characters you're not playing. Log in once on each to put a wrong time right."],
+        L["Cooldowns: a craft counts even if you close the profession window before it's done."],
+        L["The overview's Level and profession columns always show their whole number and icon, whatever font your game uses."],
+    } },
     { "1.22.1", {
         L["The overview always fits your screen now: if its columns need more room, the whole window is drawn a little smaller."],
         L["The overview's grip works both ways: drag it in for a smaller window, out for wider columns. Double-click it for the usual size."],

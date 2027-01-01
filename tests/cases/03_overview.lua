@@ -1034,6 +1034,125 @@ test("hidden columns are kept between sessions; the window never gets too narrow
     for i = 1, 23 do eq(overviewRows()[1].cells[i].shown, true, "cell " .. i) end
 end)
 
+-- The cells whose text is never cut: the level, the professions' icons and skills, the secondary ones'.
+FREE = { [2] = true, [9] = true, [10] = true, [11] = true, [12] = true, [13] = true, [14] = true, [15] = true }
+
+test("the level, the profession icons and the skills take the room they need, whatever the font (a player)", function()
+    sortStart()
+    local f, row = AltsForeverFrame, overviewRows()[2]
+    local function check(msg)
+        for i, fs in ipairs(row.cells) do
+            eq(fs.width == 0, FREE[i] == true, msg .. ": cell " .. i .. " is its text's own width")
+        end
+        -- The level ends at one line, 18 into its column, its percentage just after it.
+        local p = row.cells[2].point
+        eq(p[1] .. p[3], "RIGHTLEFT", msg); eq(p[2], row); eq(p[4], f.titles[2].point[4] + 18, msg)
+        eq(row.pct.point[1] .. row.pct.point[3], "LEFTRIGHT"); eq(row.pct.point[2], row.cells[2])
+        -- Icons and main skills start where their column does, secondary skills sit mid cell.
+        for i = 9, 12 do
+            eq(row.cells[i].point[1], "LEFT"); eq(row.cells[i].point[4], f.titles[i].point[4], msg .. " " .. i)
+        end
+        for i = 13, 15 do
+            p = row.cells[i].point
+            eq(p[1] .. p[3], "CENTERLEFT"); eq(p[4], f.titles[i].point[4] + f.titles[i].width / 2, msg .. " " .. i)
+        end
+        for i, fs in ipairs(f.titles) do assert(fs.width > 0, msg .. ": title " .. i .. " keeps its width") end
+    end
+    check("usual")
+    holdGrip(f.width + 300)
+    check("dragged wider")
+    f.grip.scripts.OnMouseUp(f.grip)
+    check("left wider")
+    -- Hidden ones stay hidden, and come back in their places.
+    SlashCmdList.ALTSFOREVER("columns level")
+    SlashCmdList.ALTSFOREVER("columns secondary")
+    eq(row.cells[2].shown, false); eq(row.cells[13].shown, false)
+    SlashCmdList.ALTSFOREVER("columns level")
+    SlashCmdList.ALTSFOREVER("columns secondary")
+    eq(row.cells[2].shown, true); eq(row.cells[13].shown, true)
+    check("shown again")
+end)
+
+-- How wide a text is drawn with `per` units a character, an 8 a bit more (an icon is as wide
+-- as it says).
+local function drawnWidth(text, per)
+    text = tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local icons = 0
+    text = text:gsub("|T[^|]-:(%d+)[^|]*|t", function(w) icons = icons + tonumber(w); return "" end)
+    local _, wide = text:gsub("8", "8")
+    return icons + #text * per + wide * per / 4
+end
+
+test("in a wider font the level, icons and skills get the room they need, none over the next (peer review)", function()
+    local saved = overviewAlts()
+    for _, c in pairs(saved.chars) do
+        c.profs = { Tailoring = 300, Enchanting = 288, Cooking = 288, ["First Aid"] = 288, Fishing = 288, Pottery = 300 }
+        c.prof1, c.prof2 = "Tailoring", "Enchanting"
+        c.level, c.xp, c.xpMax = 58, 880, 1000
+    end
+    saved.profArt = { Tailoring = "197;136249", Enchanting = "333;136244" }
+    saved.chars.Low.prof2 = "Pottery" -- one we have no icon for: its first letters
+    for _, large in ipairs({ false, true }) do
+        saved.largeFont = large or nil
+        sortStart(saved)
+        local f = AltsForeverFrame
+        local usual, at = f.width, {}
+        for i, fs in ipairs(f.titles) do at[i] = fs.point and fs.point[4] end
+        local function font(per)
+            f.probe.GetStringWidth = function(self)
+                if per == "secret" then return wow.SECRET end
+                if type(per) ~= "number" then return per end
+                return drawnWidth(self.text, per)
+            end
+            f:Hide()
+            SlashCmdList.ALTSFOREVER("")
+        end
+        -- Every cell of a row from its left to its right edge, as drawn.
+        local function clear(per)
+            local seen = 0
+            for _, row in ipairs(overviewRows()) do
+                local last, lastName = 0, "the edge"
+                local function cellAt(left, width, name)
+                    assert(left >= last, ("%s units a letter: %s starts at %s, %s ends at %s"):format(per, name, left, lastName, last))
+                    last, lastName = left + width, name
+                    seen = seen + 1
+                end
+                for i, fs in ipairs(row.cells) do
+                    local w = fs.width > 0 and fs.width or drawnWidth(fs.text, per)
+                    if fs:IsShown() and w > 0 then
+                        local p = fs.point
+                        cellAt(p[1] == "RIGHT" and p[4] - w or p[1] == "CENTER" and p[4] - w / 2 or p[4], w, "cell " .. i)
+                        if i == 2 then
+                            local pct = drawnWidth(row.pct.text, per)
+                            assert(pct <= row.pct.width, per .. ": the percentage is cut")
+                            cellAt(p[4] + 6, pct, "the percentage")
+                            assert(p[4] + 6 + row.pct.width <= f.titles[3].point[4], per .. ": its room ends with the column")
+                        end
+                    end
+                end
+                assert(last <= f.width, per .. ": inside the window")
+            end
+            assert(seen > 60, "cells looked at: " .. seen)
+        end
+        for _, per in ipairs({ 11, 8, 15, 6.7 }) do
+            font(per)
+            clear(per)
+        end
+        font(15)
+        assert(f.width > usual, "the window is as wide as its columns")
+        -- The game's own font, or one that can't be measured: the usual widths.
+        local secret = wow.SECRET
+        wow.SECRET = 4242.5 -- a number to look at, as in the game
+        for _, per in ipairs({ 5.5, 0, "secret", "wide", 0 / 0 }) do
+            font(15)
+            font(per)
+            eq(f.width, usual)
+            for i, fs in ipairs(f.titles) do eq(fs.point and fs.point[4], at[i], "column " .. i) end
+        end
+        wow.SECRET = secret
+    end
+end)
+
 test("the grip widens the overview: every column with text gets its share, kept between sessions; double-click undoes it", function()
     sortStart()
     local f = AltsForeverFrame
@@ -1042,9 +1161,9 @@ test("the grip widens the overview: every column with text gets its share, kept 
     local function widths()
         local w = {}
         for i, fs in ipairs(row.cells) do w[i] = fs.width end
-        return w, row.pct.width, row.cells[17].point[4]
+        return w, row.pct.width, row.cells[17].point[4], row.cells[26].point[4] + row.cells[26].width
     end
-    local before, pct, bagsX = widths()
+    local before, pct, bagsX, last = widths()
     local grip = f.grip
     eq(grip.smartNavigationIgnored, true, "mouse only")
     grip.scripts.OnEnter(grip)
@@ -1056,14 +1175,9 @@ test("the grip widens the overview: every column with text gets its share, kept 
     f:SetWidth(full + 200)
     f.scripts.OnSizeChanged(f, full + 200, f:GetHeight())
     eq(f.width, full + 200)
-    local after, pct2, bagsX2 = widths()
-    local added = pct2 - pct
-    for i = 1, 26 do
-        if i ~= 2 then added = added + (after[i] - before[i]) end
-    end
-    eq(added, 200, "all of it shared out")
-    eq(after[2], 18, "the level keeps its narrow cell; its percentage gets the Level column's share")
-    eq(after[9], before[9], "profession icons stay their size")
+    local after, pct2, bagsX2, last2 = widths()
+    eq(last2 - last, 200, "all of it shared out")
+    eq(pct2 - pct, 12, "the level's percentage gets the Level column's share")
     eq(after[1] - before[1], 26, "the Character column its share: 200 x 180 of the 1342 shared")
     eq(after[24] - before[24], 21, "Zone its share")
     assert(bagsX2 > bagsX, "the columns after move along")
@@ -1204,7 +1318,7 @@ test("the grip dragged in makes the overview smaller, all of it still showing, k
     f.scripts.OnSizeChanged(f, 1200, 200)
     local last = overviewRows()[1].cells[26]
     assert(last.point[4] + last.width <= 1200, "the columns stay inside the window as it's dragged")
-    for i, fs in ipairs(overviewRows()[1].cells) do assert(fs.width > 0, "cell " .. i) end
+    for i, fs in ipairs(overviewRows()[1].cells) do assert(fs.width > 0 or FREE[i], "cell " .. i) end
     f.grip.scripts.OnMouseUp(f.grip)
     eq(overviewOnScreen(), 1200, "it stays as wide as it was left")
     eq(f.width, full); eq(overviewRows()[1].cells[1].width, 172, "by being drawn smaller: nothing cut")
@@ -1292,7 +1406,7 @@ function columnsInside(msg)
     local f = AltsForeverFrame
     for i, fs in ipairs(overviewRows()[1].cells) do
         if fs:IsShown() then
-            assert(fs.width > 0 and fs.point[4] + fs.width <= f.width, ("%s: cell %d ends at %s of %s"):format(msg, i, fs.point[4] + fs.width, f.width))
+            assert((fs.width > 0 or FREE[i]) and fs.point[4] + fs.width <= f.width, ("%s: cell %d ends at %s of %s"):format(msg, i, fs.point[4] + fs.width, f.width))
         end
     end
 end
@@ -1649,6 +1763,10 @@ test("a one-time hint that columns can be hidden: shown on the first opening onl
     hint:Hide(); hint:Show()
     eq(hint:GetHeight(), 72, "two lines and the padding: nothing cut off")
     eq(hint.arrow.point[1], "BOTTOM")
+    -- With only a row or two the tip hangs over the window's bottom edge: it's drawn over
+    -- the border there, not cut across by it (owner's screenshot, 2026-12-31).
+    assert(hint:GetFrameLevel() > f.NineSlice:GetFrameLevel(), "over the window's border")
+    assert(hint.close:GetFrameLevel() > hint:GetFrameLevel(), "its cross over the tip")
     eq(ns.db.columnsHintSeen, true, "remembered as soon as it shows")
     columnsMenu("Gold")
     eq(hint:IsShown(), false, "using the columns menu puts it away")

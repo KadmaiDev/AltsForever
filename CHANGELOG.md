@@ -1,3 +1,10 @@
+## Alts Forever 1.22.2
+
+- **Cooldowns no longer turn Ready too early:** Mooncloth, transmutes and the Salt Shaker could show "Ready" on a character whose cooldown was still running. The game sometimes says there's no cooldown, or only a few seconds of one, before it has loaded the real one, and Alts Forever took that at its word. A running cooldown now ends when its time is up. If a character shows a wrong time now, log in on them once. Thanks to the player who reported it.
+- **Crafts with the window closed:** Mooncloth and transmute cooldowns are now read when you log in and as soon as the craft is done, without the profession window. Closing the window before the craft had finished used to leave the last cooldown's "Ready".
+- **Nothing cut off in the overview:** the level, the profession icons and the skill numbers always show whole. With a font larger than the game's own they were cut to "...", and a wider column or a bigger window didn't help. Thanks to the player who reported it.
+- **Smaller fix:** the tip about hiding columns is no longer cut by the window's border when you have only a few characters.
+
 ## Alts Forever 1.22.1
 
 - **The overview fits your screen:** its columns had come to need more room than an ordinary widescreen has at the game's normal interface size, so one end was cut off and the window couldn't be moved. It's now drawn just small enough to fit, with every column showing and a little room to move it. Thanks to the player who reported it.
