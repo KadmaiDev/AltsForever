@@ -1034,6 +1034,45 @@ test("hidden columns are kept between sessions; the window never gets too narrow
     for i = 1, 23 do eq(overviewRows()[1].cells[i].shown, true, "cell " .. i) end
 end)
 
+-- The cells whose text is never cut: the level, the professions' icons and skills, the secondary ones'.
+FREE = { [2] = true, [9] = true, [10] = true, [11] = true, [12] = true, [13] = true, [14] = true, [15] = true }
+
+test("the level, the profession icons and the skills take the room they need, whatever the font (a player)", function()
+    sortStart()
+    local f, row = AltsForeverFrame, overviewRows()[2]
+    local function check(msg)
+        for i, fs in ipairs(row.cells) do
+            eq(fs.width == 0, FREE[i] == true, msg .. ": cell " .. i .. " is its text's own width")
+        end
+        -- The level ends at one line, 18 into its column, its percentage just after it.
+        local p = row.cells[2].point
+        eq(p[1] .. p[3], "RIGHTLEFT", msg); eq(p[2], row); eq(p[4], f.titles[2].point[4] + 18, msg)
+        eq(row.pct.point[1] .. row.pct.point[3], "LEFTRIGHT"); eq(row.pct.point[2], row.cells[2])
+        -- Icons and main skills start where their column does, secondary skills sit mid cell.
+        for i = 9, 12 do
+            eq(row.cells[i].point[1], "LEFT"); eq(row.cells[i].point[4], f.titles[i].point[4], msg .. " " .. i)
+        end
+        for i = 13, 15 do
+            p = row.cells[i].point
+            eq(p[1] .. p[3], "CENTERLEFT"); eq(p[4], f.titles[i].point[4] + f.titles[i].width / 2, msg .. " " .. i)
+        end
+        for i, fs in ipairs(f.titles) do assert(fs.width > 0, msg .. ": title " .. i .. " keeps its width") end
+    end
+    check("usual")
+    holdGrip(f.width + 300)
+    check("dragged wider")
+    f.grip.scripts.OnMouseUp(f.grip)
+    check("left wider")
+    -- Hidden ones stay hidden, and come back in their places.
+    SlashCmdList.ALTSFOREVER("columns level")
+    SlashCmdList.ALTSFOREVER("columns secondary")
+    eq(row.cells[2].shown, false); eq(row.cells[13].shown, false)
+    SlashCmdList.ALTSFOREVER("columns level")
+    SlashCmdList.ALTSFOREVER("columns secondary")
+    eq(row.cells[2].shown, true); eq(row.cells[13].shown, true)
+    check("shown again")
+end)
+
 test("the grip widens the overview: every column with text gets its share, kept between sessions; double-click undoes it", function()
     sortStart()
     local f = AltsForeverFrame
@@ -1042,9 +1081,9 @@ test("the grip widens the overview: every column with text gets its share, kept 
     local function widths()
         local w = {}
         for i, fs in ipairs(row.cells) do w[i] = fs.width end
-        return w, row.pct.width, row.cells[17].point[4]
+        return w, row.pct.width, row.cells[17].point[4], row.cells[26].point[4] + row.cells[26].width
     end
-    local before, pct, bagsX = widths()
+    local before, pct, bagsX, last = widths()
     local grip = f.grip
     eq(grip.smartNavigationIgnored, true, "mouse only")
     grip.scripts.OnEnter(grip)
@@ -1056,14 +1095,9 @@ test("the grip widens the overview: every column with text gets its share, kept 
     f:SetWidth(full + 200)
     f.scripts.OnSizeChanged(f, full + 200, f:GetHeight())
     eq(f.width, full + 200)
-    local after, pct2, bagsX2 = widths()
-    local added = pct2 - pct
-    for i = 1, 26 do
-        if i ~= 2 then added = added + (after[i] - before[i]) end
-    end
-    eq(added, 200, "all of it shared out")
-    eq(after[2], 18, "the level keeps its narrow cell; its percentage gets the Level column's share")
-    eq(after[9], before[9], "profession icons stay their size")
+    local after, pct2, bagsX2, last2 = widths()
+    eq(last2 - last, 200, "all of it shared out")
+    eq(pct2 - pct, 12, "the level's percentage gets the Level column's share")
     eq(after[1] - before[1], 26, "the Character column its share: 200 x 180 of the 1342 shared")
     eq(after[24] - before[24], 21, "Zone its share")
     assert(bagsX2 > bagsX, "the columns after move along")
@@ -1204,7 +1238,7 @@ test("the grip dragged in makes the overview smaller, all of it still showing, k
     f.scripts.OnSizeChanged(f, 1200, 200)
     local last = overviewRows()[1].cells[26]
     assert(last.point[4] + last.width <= 1200, "the columns stay inside the window as it's dragged")
-    for i, fs in ipairs(overviewRows()[1].cells) do assert(fs.width > 0, "cell " .. i) end
+    for i, fs in ipairs(overviewRows()[1].cells) do assert(fs.width > 0 or FREE[i], "cell " .. i) end
     f.grip.scripts.OnMouseUp(f.grip)
     eq(overviewOnScreen(), 1200, "it stays as wide as it was left")
     eq(f.width, full); eq(overviewRows()[1].cells[1].width, 172, "by being drawn smaller: nothing cut")
@@ -1292,7 +1326,7 @@ function columnsInside(msg)
     local f = AltsForeverFrame
     for i, fs in ipairs(overviewRows()[1].cells) do
         if fs:IsShown() then
-            assert(fs.width > 0 and fs.point[4] + fs.width <= f.width, ("%s: cell %d ends at %s of %s"):format(msg, i, fs.point[4] + fs.width, f.width))
+            assert((fs.width > 0 or FREE[i]) and fs.point[4] + fs.width <= f.width, ("%s: cell %d ends at %s of %s"):format(msg, i, fs.point[4] + fs.width, f.width))
         end
     end
 end

@@ -40,20 +40,21 @@ local COLUMNS = {
     -- Each main profession gets its icon and its skill (ns.ProfIconCells), so the skill
     -- numbers line up; the row tooltip names them. The gap separates it from the
     -- right-aligned gold. `cell`: the text's width where it isn't width - 8; `titleWidth`:
-    -- the title runs over the cells after it, which have none.
-    { title = L["Professions"], width = 20, cell = 16, titleWidth = 120, gap = 16, id = "professions" },
-    { title = "", width = 30, id = "professions" },
-    { title = "", width = 20, cell = 16, gap = 6, id = "professions" },
-    { title = "", width = 30, id = "professions" },
+    -- the title runs over the cells after it, which have none. `free`: a row's text there is
+    -- never cut (PlaceRow).
+    { title = L["Professions"], width = 20, cell = 16, titleWidth = 120, gap = 16, id = "professions", free = true },
+    { title = "", width = 30, id = "professions", free = true },
+    { title = "", width = 20, cell = 16, gap = 6, id = "professions", free = true },
+    { title = "", width = 30, id = "professions", free = true },
     -- Secondary professions (a player's request, 2026-11-24): the same three for everyone,
     -- so the icon is the title and the cell just the skill. Found by skill line (`line`),
     -- so it works in every language; hidden and shown together under `menu`.
     { title = "|TInterface\\Icons\\INV_Misc_Food_15:14:14:0:0:64:64:5:59:5:59|t", width = 30, gap = 10,
-        center = true, sort = "cooking", id = "secondary", line = 185, menu = L["Secondary professions"] },
+        center = true, sort = "cooking", id = "secondary", free = true, line = 185, menu = L["Secondary professions"] },
     { title = "|TInterface\\Icons\\Spell_Holy_SealOfSacrifice:14:14:0:0:64:64:5:59:5:59|t", width = 30,
-        center = true, sort = "firstaid", id = "secondary", line = 129 },
+        center = true, sort = "firstaid", id = "secondary", free = true, line = 129 },
     { title = "|TInterface\\Icons\\Trade_Fishing:14:14:0:0:64:64:5:59:5:59|t", width = 30,
-        center = true, sort = "fishing", id = "secondary", line = 356 },
+        center = true, sort = "fishing", id = "secondary", free = true, line = 356 },
     { title = L["Mail"], width = 60, gap = 16, sort = "mail", id = "mail" },
     -- Free slots of all slots (bags without the keyring; bank tabs as last visited), as
     -- Altoholic shows them; pointing at one lists each bag (a player's request, 2026-11-19).
@@ -1023,9 +1024,29 @@ local function CreateSpaceButtons(row)
 end
 
 -- A row's cells, its level's percentage and its cell buttons, at the columns' places and widths.
+-- The level and the `free` cells hold only a number or an icon, in cells made to measure for the
+-- game's own font, and take as much room as they need: with a larger one (a font or UI addon's) a
+-- cell of fixed width showed "..." instead, which no window size nor the grip put right (a player,
+-- 2027-01-01). A width of 0 is the text's own.
+local LEVEL_W = 18
 local function PlaceRow(row)
     PlaceCells(row.cells, row)
-    row.cells[2]:SetWidth(18)
+    for i, col in ipairs(COLUMNS) do
+        if col.free then
+            local fs = row.cells[i]
+            fs:SetWidth(0)
+            if col.center and colShown[i] then
+                fs:ClearAllPoints()
+                fs:SetPoint("CENTER", row, "LEFT", colX[i] + max(colW[i] - 8, 1) / 2, 0)
+            end
+        end
+    end
+    local level = row.cells[2]
+    level:SetWidth(0)
+    if colShown[2] then
+        level:ClearAllPoints()
+        level:SetPoint("RIGHT", row, "LEFT", colX[2] + LEVEL_W, 0)
+    end
     row.pct:SetWidth(max(colW[2] - 32, 1))
     row.pct:SetShown(colShown[2])
     for _, b in ipairs(row.spaces) do
@@ -1043,8 +1064,8 @@ local function CreateRow(i)
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.08)
     row.cells = CreateCells(row, ns.Font("GameFontHighlightSmall"))
-    -- The Level column: the level right-aligned in a narrow cell, then how far into it,
-    -- so the percentages line up whatever the level's width.
+    -- The Level column: the level up to a line (PlaceRow), then how far into it, so the
+    -- percentages line up whatever the level's width.
     local level = row.cells[2]
     level:SetJustifyH("RIGHT")
     row.pct = row:CreateFontString(nil, "OVERLAY", ns.Font("GameFontHighlightSmall"))
