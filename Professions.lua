@@ -1484,9 +1484,20 @@ local function RecipeName(name)
     return after or name
 end
 
+-- The item a recipe item teaches you to make: its tooltip data links it (checked in game
+-- 2026-10-05, Upgrades.lua). An enchant's has none, or the recipe item's own.
+local function MadeItem(data)
+    local link = data and data.hyperlink
+    if issecretvalue(link) or type(link) ~= "string" then return nil end
+    return (GetItemInfoInstant(link))
+end
+
 local function ParseRecipe(tt, id, data)
     local p = parsed[id]
-    if p ~= nil then return p end
+    if p ~= nil then
+        p.made = p.made or MadeItem(data)
+        return p
+    end
     local prof, req
     local n = data and data.lines and #data.lines or tt:NumLines()
     -- The last "Requires X (N)" is the recipe's own; earlier ones belong to the
@@ -1503,7 +1514,7 @@ local function ParseRecipe(tt, id, data)
     -- ("Retrieving item information", or lines still arriving, as in the auction house):
     -- nothing is remembered, and the next hover reads it again.
     if issecretvalue(name) or not (prof and name) then return false end
-    p = { prof = prof, req = req, name = RecipeName(name):lower() }
+    p = { prof = prof, req = req, name = RecipeName(name):lower(), made = MadeItem(data) }
     if parsedCount >= 200 then
         wipe(parsed)
         parsedCount = 0
@@ -1513,12 +1524,75 @@ local function ParseRecipe(tt, id, data)
     return p
 end
 
+-- Recipes are kept under the names their character's client gave them, so an alt synced from
+-- a client in another language has theirs in that language (issue #67, 2027-01-01: German
+-- alts read "Can learn" on an English client for recipes they knew). The recipe's ID is the
+-- same in every language, and is also its spell's: the game names it in this client's.
+-- `v`: the recipe's db.recipeInfo value. nil without an ID (saved before 1.4.0) or a name.
+local function NameHere(v)
+    local id = type(v) == "string" and tonumber(v:match("^%d*;[^;]*;[^;]*;(%d+)"))
+    local get = C_Spell and C_Spell.GetSpellName
+    if not (id and get) then return nil end
+    local ok, name = pcall(get, id)
+    if not ok or issecretvalue(name) or type(name) ~= "string" or name == "" then return nil end
+    return name:lower()
+end
+
+-- "Recipe: Transmute Iron to Gold" teaches "Transmute: Iron to Gold".
+local function NoColon(name) return (name:gsub(":", "")) end
+
+-- Per profession: this client's name for a recipe -> the other names it's stored under. Only
+-- those that differ, so nearly empty with one language. Made when a recipe item is hovered
+-- that someone doesn't have by its name, and again once recipes change (ns.craftVersion).
+local otherNames, otherVer = {}, nil
+
+local function OtherNames(prof)
+    if otherVer ~= ns.craftVersion then
+        otherVer = ns.craftVersion
+        wipe(otherNames)
+    end
+    local t = otherNames[prof]
+    if not t then
+        t = {}
+        otherNames[prof] = t
+        local info = ns.db.recipeInfo and ns.db.recipeInfo[prof]
+        for stored, v in pairs(info or {}) do
+            local name = NoColon(NameHere(v) or stored)
+            if name ~= stored then
+                t[name] = t[name] or {}
+                t[name][#t[name] + 1] = stored
+            end
+        end
+    end
+    return t
+end
+
+-- Whether a character knows the recipe an item teaches; `prof` is their name for its
+-- profession.
+local function Knows(c, prof, p)
+    local known = c.recipes and c.recipes[prof]
+    if not known then return false end
+    if known[p.name] then return true end
+    local others = OtherNames(prof)[NoColon(p.name)]
+    for i = 1, others and #others or 0 do
+        if known[others[i]] then return true end
+    end
+    -- A recipe the game can't name here, under a profession this client calls something else:
+    -- by the item it makes. Not for one it does name: that's another recipe for the same item
+    -- (Essence of Water has two transmutes).
+    local made = prof ~= p.prof and p.made and c.crafts and c.crafts[prof]
+    local stored = made and made[p.made]
+    if type(stored) ~= "string" or not known[stored] then return false end
+    local info = ns.db.recipeInfo and ns.db.recipeInfo[prof]
+    return NameHere(info and info[stored]) == nil
+end
+
 local function Status(c, p)
     local prof = ns.ProfKey(c, p.prof)
     local skill = c.profs and c.profs[prof]
     if not skill then return nil end
     local known = c.recipes and c.recipes[prof]
-    if known and known[p.name] then return KNOWN end
+    if Knows(c, prof, p) then return KNOWN end
     if skill < p.req then return NEEDS_SKILL, skill end
     if not known or (c.recipesAt and c.recipesAt[prof] == 0) then return NOT_SCANNED end -- 0: read in part
     return CAN_LEARN
