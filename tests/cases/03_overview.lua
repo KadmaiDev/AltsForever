@@ -224,11 +224,12 @@ local function openAllWindows(ns)
     ns.ToggleSync(true)
     ns.ToggleMailRules(true)
     ns.ShowWeights("tank")
+    ns.ShowHiddenItems()
     ns.OpenIconPicker("bags")
     runTimers()
     return { AltsForeverFrame, AltsForeverBagsFrame, AltsForeverCharacterFrame, AltsForeverExportFrame,
         AltsForeverLockoutsFrame, AltsForeverRepFrame, AltsForeverSearchFrame, AltsForeverSyncFrame,
-        AltsForeverMailRulesFrame, AltsForeverWeightsFrame, AltsForeverIconPicker }
+        AltsForeverMailRulesFrame, AltsForeverWeightsFrame, AltsForeverHiddenItemsFrame, AltsForeverIconPicker }
 end
 
 test("a window's close button works in combat: it hides the window itself, not through the game's panel code", function()

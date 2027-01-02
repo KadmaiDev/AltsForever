@@ -510,6 +510,8 @@ local function OnItem(tt, data)
         if Shows(db, "crafting", held) then ns.AddCraftLines(tt, id) end
         if Shows(db, "skillups", held) then ns.AddSkillupLines(tt, id) end
         if Shows(db, "crates", held) then ns.AddCrateLines(tt, id, data) end
+        -- No counts for an item the player hid, or the Hearthstone (HiddenItems.lua).
+        if ns.ItemHidden(id) then return end
         local counted = Shows(db, "counts", held) and ns.AddLines(tt, id)
         -- Guild banks under your characters, not in their Total (GuildBank.lua).
         if Shows(db, "guildbank", held) then ns.AddGuildBankLines(tt, id, counted) end

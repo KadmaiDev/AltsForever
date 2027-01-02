@@ -355,6 +355,10 @@ local function OpenWeightsFromOptions()
     OpenFromOptions(function() ns.ShowWeights() end)
 end
 
+local function OpenHiddenItemsFromOptions()
+    OpenFromOptions(function() ns.ShowHiddenItems() end)
+end
+
 local function Tooltip(owner, title, text)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:AddLine(title)
@@ -607,11 +611,14 @@ local pages, subcategories = {}, {} -- by id: each sub-page's frame and its cate
 local NAV = { { id = "general", name = L["General"] } } -- the page buttons: page = sub-page id
 for _, page in ipairs(PAGES) do NAV[#NAV + 1] = { id = page.id, name = page.name, page = page.id } end
 
--- A button that opens one of our windows from a page (OpenFromOptions), with its tooltip.
+-- A button that opens one of our windows from a page (OpenFromOptions), with its tooltip;
+-- wider than `width` if its text (other languages) needs it.
 local function WindowButton(p, width, text, open, title, help)
     local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    b:SetSize(width, 22)
     b:SetText(text)
+    local w = b.GetTextWidth and b:GetTextWidth()
+    if issecretvalue(w) or type(w) ~= "number" then w = 0 end
+    b:SetSize(math.max(width, math.ceil(w) + 24), 22)
     b:SetScript("OnClick", open)
     b:SetScript("OnEnter", function(self) Tooltip(self, title, help) end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -771,7 +778,13 @@ end
 local function BuildTooltips(f, p)
     local above = Checks(f, p, "tooltips", Heading(p, L["Tooltips"], "TOPLEFT", p, "TOPLEFT", 18, TOP))
     above = TipGrid(f, p, above)
-    Checks(f, p, "tooltipsMore", above, INDENT)
+    local last, indent = Checks(f, p, "tooltipsMore", above, INDENT)
+    -- The items tooltips leave the counts out of (HiddenItems.lua), as Upgrade weights... on
+    -- its page (owner, 2027-01-02).
+    local b = WindowButton(p, 150, L["Hidden items..."], OpenHiddenItemsFromOptions, L["Hidden items"],
+        L["Choose items whose counts tooltips leave out, such as the Hearthstone, which is left out to start with. Same as /af hidden."])
+    b:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 4 - indent, -6)
+    f.hiddenItems = b
     local heading = Heading(p, L["Tooltip icons"], "TOPLEFT", p, "TOP", RIGHT_COLUMN, TOP)
     f.icons = {}
     local row = heading
@@ -933,6 +946,11 @@ function ns.ShowOptionsMenu(owner, fromOverview)
             for _, key in ipairs(hidden) do
                 shelf:CreateButton(ns.ColoredName(key, ns.db.chars[key]), function() ns.SetCharHidden(key, false) end)
             end
+        end
+        -- The items tooltips leave the counts out of (HiddenItems.lua): from the cog, and from
+        -- the minimap too without an Options page, which has the button otherwise.
+        if fromOverview or not ns.HasSettings() then
+            root:CreateButton(L["Hidden items..."], function() ns.ShowHiddenItems() end)
         end
         -- From the overview's cog only: it's about the windows, and the other menus stay short.
         if fromOverview then

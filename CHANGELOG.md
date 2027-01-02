@@ -1,3 +1,9 @@
+## Alts Forever 1.23.0
+
+- **Hidden items:** choose items whose counts tooltips leave out. Open the new Hidden items window with the button on the Tooltips settings page, from the cog menu in the overview, or with `/af hidden`. Then drag an item in from your bags, tick one of those in your bags, or search for anything your characters have; untick an item to bring its counts back. The list is shared by all your characters. Thanks to larrys for the idea.
+- **The Hearthstone is hidden to start with,** as every character has one. Untick it in the window to see its counts again.
+- Only the counts, the Total and the guild bank lines go: Can craft, recipes and upgrades still show, and a hidden item is still in the bags window and the search.
+
 ## Alts Forever 1.22.3
 
 - **Recipes known in another language:** if you play two accounts in different languages and sync them, recipe items said "Can learn" for a character from the other account who already knew the recipe. They now say "Known". Nothing needs syncing or scanning again, unless a character hasn't opened that profession in a long time: then open it once on them and sync. Thanks to ChRK77, who reported it and found the cause.

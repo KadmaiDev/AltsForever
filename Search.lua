@@ -253,6 +253,7 @@ local function Rank(low, text, words)
     end
     return 4
 end
+ns.NameRank = Rank -- also the Hidden items window's search (HiddenItems.lua)
 
 local function Better(a, b)
     if a.rank ~= b.rank then return a.rank < b.rank end

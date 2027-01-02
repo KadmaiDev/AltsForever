@@ -869,6 +869,14 @@ function M.load(files)
     M.cursor, M.attachClicks = nil, nil
     CursorHasItem = function() return M.cursor ~= nil end
     ClearCursor = function() M.cursor = nil end
+    -- What's on it: an item's kind, ID and link, as the game gives them.
+    GetCursorInfo = function()
+        local c = M.cursor
+        if not c then return nil end
+        if c.kind then return c.kind, c.id end
+        local id = M.bags[c.bag][c.slot].id
+        return "item", id, "|Hitem:" .. id .. "|h[Item " .. id .. "]|h"
+    end
     ClickSendMailItemButton = function(i)
         local c = M.cursor
         if not c or M.outbox[i] then return end

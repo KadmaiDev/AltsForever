@@ -286,7 +286,7 @@ local DB_FIELDS = {
     factionGroups = "table", factionHeadings = "table", setSteps = "table",
     currencyGroups = "table", currencyHeadings = "table", hiddenChars = "table", hideHintSeen = "boolean", openAtLogin = "boolean", specArt = "table", talentTrees = "table",
     guildBanks = "table", guildBankOff = "boolean",
-    accountNames = "table",
+    accountNames = "table", tipItems = "table",
 }
 
 -- Keeps only entries whose key and value are of these types (value nil = any).
@@ -494,6 +494,10 @@ local function Repair(saved)
     if saved.forgotten then KeepOnly(saved.forgotten, "string", "number") end
     if saved.hiddenChars then KeepOnly(saved.hiddenChars, "string", "boolean") end
     if saved.cooldownsHidden then KeepOnly(saved.cooldownsHidden, "string", "boolean") end
+    if saved.tipItems then -- HiddenItems.lua
+        KeepOnly(saved.tipItems, "number", "boolean")
+        if next(saved.tipItems) == nil then saved.tipItems = nil end
+    end
     if saved.specArt then
         KeepOnly(saved.specArt, "string", "table")
         for _, known in pairs(saved.specArt) do KeepOnly(known, "number", "string") end
@@ -1193,6 +1197,10 @@ function commands.guildbank(arg)
     end
 end
 
+-- /af hidden: the items whose counts tooltips leave out (HiddenItems.lua).
+function commands.hidden() ns.ShowHiddenItems() end
+commands.hiddenitems = commands.hidden
+
 -- /af shift lists each part of item tooltips with its choice (Always, Shift, Never);
 -- /af shift <part> puts that part on Shift, or back to Always.
 local SHIFT_WORDS = { counts = "counts", total = "total", crafting = "crafting", craft = "crafting",
@@ -1516,6 +1524,7 @@ function commands.help()
     Print(L["/af counts turns the item counts in tooltips on or off (if another addon, such as Baganator, already shows them)."])
     Print(L["/af guildbank turns guild banks on or off: their line in item tooltips, the Guild bank view in the bags window, and reading them at all. /af guildbank forget and a guild's name forgets its bank."])
     Print(L["/af shift <part> puts a part on Shift, or back to Always: counts, total, guildbank, crafting, skillups, recipes, upgrades, crates, rulesets."])
+    Print(L["/af hidden opens Hidden items: the items whose counts tooltips leave out, such as the Hearthstone."])
     Print(L["/af bags or /af bank, with a name for another character, shows their bags or bank slot by slot."])
     Print(L["/af prof, with a name for another character, shows their professions and recipes."])
     Print(L["/af icons picks the icons item tooltips use for bags, bank, mail and worn items."])

@@ -14,6 +14,9 @@ local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
 -- Newest first. Each release adds its highlights here: three to five short lines, each
 -- translated like any other text. Older entries can go once a few newer ones are listed.
 ns.WHATS_NEW = {
+    { "1.23.0", {
+        L["Hidden items: choose items whose counts tooltips leave out. The Hearthstone is left out to start with. Use Hidden items... on the Tooltips settings page, or /af hidden."],
+    } },
     { "1.22.3", {
         L["Recipe tooltips: characters synced from a game in another language now show as Known for the recipes they know."],
     } },
