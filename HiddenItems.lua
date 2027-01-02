@@ -109,7 +109,7 @@ local function ReadNames()
 end
 
 local function Typed()
-    return ((box and box:GetText()) or ""):lower():match("^%s*(.-)%s*$")
+    return ns.Lower((box and box:GetText()) or ""):match("^%s*(.-)%s*$")
 end
 
 local function Better(a, b)
@@ -128,7 +128,7 @@ local function Part(title, ids, text, words)
             name = ItemName(id) or false
             pool[id] = name
         end
-        local low = name and name:lower()
+        local low = name and ns.Lower(name)
         local rank = text == "" and 0 or low and ns.NameRank(low, text, words)
         -- A name still loading goes last, as its number.
         if rank then found[#found + 1] = { id = id, rank = low and rank or 9, low = low or "" } end
@@ -168,6 +168,22 @@ local function QualityColor(id)
     return c and c.r or 1, c and c.g or 1, c and c.b or 1
 end
 
+-- The item's own tooltip, as its tick leaves it.
+local function RowTip(row)
+    if not row.id then return end
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:SetItemByID(row.id)
+    GameTooltip:Show()
+end
+
+-- A tooltip open on a row, once the row was ticked or shows another item: part of every
+-- redraw, so what a click or A would tick is always the item in the tooltip.
+local function FollowTip()
+    local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
+    if not (owner and owner.index and rows[owner.index] == owner) then return end
+    if owner.id then RowTip(owner) else GameTooltip:Hide() end
+end
+
 local function Render()
     offset = max(0, min(offset, #entries - ROWS))
     for i = 1, ROWS do
@@ -190,27 +206,12 @@ local function Render()
     frame.down:SetEnabled(offset + ROWS < #entries)
     local text = Typed()
     frame.status:SetText(#entries == 0 and text ~= "" and L["Nothing matching '%s'."]:format(text) or "")
-end
-
--- The item's own tooltip, as its tick leaves it.
-local function RowTip(row)
-    if not row.id then return end
-    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    GameTooltip:SetItemByID(row.id)
-    GameTooltip:Show()
-end
-
--- A tooltip open on a row, once the row was ticked or shows another item.
-local function FollowTip()
-    local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
-    if not (owner and owner.index and rows[owner.index] == owner) then return end
-    if owner.id then RowTip(owner) else GameTooltip:Hide() end
+    FollowTip()
 end
 
 local function Scroll(by)
     offset = offset + by
     Render()
-    FollowTip()
 end
 
 -- From the top, with everything in its own part.
@@ -247,8 +248,8 @@ local function Dropped()
     ns.SetItemHidden(id, true)
     if Typed() ~= "" then box:SetText("") end
     if ReadNames() then RetryNames() end
-    Refresh()
-    lit = id
+    offset, lit = 0, id
+    List(true)
     for i, e in ipairs(entries) do
         if e.id == id then
             offset = i - ROWS -- as far down as it takes, no further
@@ -264,7 +265,6 @@ local function RowClick(row)
     ns.SetItemHidden(row.id, not ns.ItemHidden(row.id))
     lit = nil
     Render()
-    FollowTip()
 end
 
 local function Place(f, i)
@@ -410,6 +410,15 @@ local function CreateWindow()
     f:Hide()
     ns.GamepadWindow(f)
     ns.ScaleWindow(f)
+end
+
+-- Your bags or bank were read again (Scanner.lua): what's new is listed and can be searched
+-- for. What's been ticked stays where it was, and so does the scrolling.
+function ns.HiddenItemsScanned()
+    if not (frame and frame:IsShown()) then return end
+    if ReadNames() then RetryNames() end
+    List()
+    Render()
 end
 
 -- Opens the window, or brings it to the front.

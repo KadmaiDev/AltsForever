@@ -288,6 +288,94 @@ test("hidden items window: names still loading are asked for and filled in, with
     eq(#wow.timers, 0)
 end)
 
+test("hidden items window: when a redraw puts another item under the mouse, the tooltip changes with it", function()
+    local ns = hiStart()
+    wow.itemNames[ORE] = nil -- Copper Ore's name comes late, so it starts below Linen Cloth
+    ns.ShowHiddenItems()
+    eq(listed(), "= Hidden from tooltips, x Hearthstone, = In your bags, - Linen Cloth, - Item 2770")
+    local row = rowFor("Linen Cloth")
+    row.scripts.OnEnter(row)
+    eq(GameTooltip.itemID, LINEN)
+    wow.itemNames[ORE] = "Copper Ore"
+    table.remove(wow.timers)()
+    eq(row.name.text, "Copper Ore", "the order changed under the mouse")
+    eq(GameTooltip.itemID, ORE, "a click now ticks the item in the tooltip")
+    row.scripts.OnClick(row, "LeftButton")
+    eq(AltsForeverDB.tipItems[ORE], true); eq(AltsForeverDB.tipItems[LINEN], nil)
+    -- Typing and dropping redraw too.
+    search("silk")
+    eq(GameTooltip:IsShown(), false, "nothing on that row now: no tooltip")
+    AltsForeverDB.tipItems = nil
+    search("")
+    row = rowFor("Hearthstone")
+    row.scripts.OnEnter(row)
+    search("linen")
+    eq(row.name.text, "Linen Cloth"); eq(GameTooltip.itemID, LINEN)
+    search("")
+    eq(row.name.text, "Hearthstone"); eq(GameTooltip.itemID, HEARTH)
+    C_Container.PickupContainerItem(0, 3)
+    AltsForeverHiddenItemsFrame.scripts.OnReceiveDrag(AltsForeverHiddenItemsFrame)
+    eq(row.name.text, "Copper Ore"); eq(GameTooltip.itemID, ORE)
+end)
+
+test("hidden items window: what's looted while it's open is listed and found, with the ticks and scrolling kept", function()
+    local ns = hiStart()
+    ns.ShowHiddenItems()
+    press("Linen Cloth")
+    wow.itemNames[2835] = "Rough Stone"
+    wow.setBag(0, 16, { [1] = { HEARTH, 1 }, [2] = { LINEN, 20 }, [3] = { ORE, 5 }, [4] = { 2835, 1 } })
+    wow.fire("BAG_UPDATE", 0); wow.fire("BAG_UPDATE_DELAYED")
+    eq(listed(), "= Hidden from tooltips, x Hearthstone, = In your bags, - Copper Ore, x Linen Cloth, - Rough Stone")
+    search("rough")
+    wow.itemNames[2836] = "Rough Blasting Powder"
+    wow.setBag(0, 16, { [1] = { HEARTH, 1 }, [4] = { 2835, 1 }, [5] = { 2836, 1 } })
+    wow.fire("BAG_UPDATE", 0); wow.fire("BAG_UPDATE_DELAYED")
+    eq(listed(), "= Your characters' items, - Rough Blasting Powder, - Rough Stone")
+    -- Scrolled down a long list, it stays there.
+    search("")
+    local bags = {}
+    for i = 1, 30 do
+        bags[i] = { 1000 + i, 1 }
+        wow.itemNames[1000 + i] = ("Item no. %02d"):format(i)
+    end
+    wow.setBag(0, 32, bags)
+    wow.fire("BAG_UPDATE", 0); wow.fire("BAG_UPDATE_DELAYED")
+    local f = AltsForeverHiddenItemsFrame
+    f.down.scripts.OnClick(f.down)
+    local before = listed()
+    wow.itemNames[1031] = "Item no. 31"
+    bags[31] = { 1031, 1 }
+    wow.setBag(0, 32, bags)
+    wow.fire("BAG_UPDATE", 0); wow.fire("BAG_UPDATE_DELAYED")
+    eq(listed(), before)
+    -- The bank, read as it's opened.
+    wow.itemNames[2840] = "Copper Bar"
+    search("bar")
+    eq(listed(), "")
+    wow.setBag(Enum.BagIndex.CharacterBankTab_1, 48, { [1] = { 2840, 6 } })
+    wow.fire("BANKFRAME_OPENED")
+    eq(listed(), "= Your characters' items, - Copper Bar")
+    wow.fire("BANKFRAME_CLOSED")
+    search("")
+    -- Closed, a scan does nothing for it.
+    f:Hide()
+    wow.itemLoads = {}
+    wow.itemNames[1031] = nil
+    wow.setBag(0, 32, { bags[31] })
+    wow.fire("BAG_UPDATE", 0); wow.fire("BAG_UPDATE_DELAYED")
+    eq(#wow.itemLoads, 0)
+end)
+
+test("hidden items window: the search ignores capitals with accents too", function()
+    local ns = hiStart()
+    wow.itemNames[LINEN] = "Éclair de lin"
+    ns.ShowHiddenItems()
+    search("éclair")
+    eq(listed(), "= Your characters' items, - Éclair de lin")
+    search("ÉCLAIR")
+    eq(listed(), "= Your characters' items, - Éclair de lin")
+end)
+
 test("hidden items window: opened from a button on the Tooltips settings page, and the overview's cog menu", function()
     local ns = hiStart()
     showOptionsPage()
