@@ -267,7 +267,7 @@ local CHAR_FIELDS = {
     skills = "table", notLevelling = "table", notLevellingAt = "number",
     doneLevelling = "boolean", doneLevellingAt = "number", currencies = "table",
     spec1 = "number", spec2 = "number", specGroup = "number", talents = "table", respecs = "table",
-    roleAt = "number", mailSent = "table", autoAccount = "string", guild = "string",
+    roleAt = "number", mailSent = "table", autoAccount = "string", guild = "string", quests = "string",
 }
 local DB_FIELDS = {
     icons = "table", goldDays = "table", goldDaysBy = "table", factions = "table",
@@ -440,6 +440,7 @@ local function RepairChar(c)
         end
         if next(c.cooldowns) == nil then c.cooldowns = nil end
     end
+    if c.quests and not c.quests:find("^[%d,]*;[%d,]*;[%d,]*;%d+$") then c.quests = nil end -- read again at login
     if c.saves then KeepOnly(c.saves, "string", "number") end
     if c.saveKills then KeepOnly(c.saveKills, "string", "string") end
     if c.runs then
@@ -776,6 +777,7 @@ function ns.CharsShownChanged()
     if ns.UpgradesChanged then ns.UpgradesChanged() end
     if ns.RefreshOverview then ns.RefreshOverview() end
     if ns.LockoutsChanged then ns.LockoutsChanged() end
+    if ns.DungeonsChanged then ns.DungeonsChanged() end
     if ns.ReputationChanged then ns.ReputationChanged() end
     if ns.CharacterSheetChanged then ns.CharacterSheetChanged() end
 end
@@ -1011,6 +1013,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.StartReputation()
     ns.StartCurrency()
     ns.StartLockouts()
+    ns.StartDungeons()
     ns.StartSync()
     ns.StartOptions()
     ns.StartBroker()
@@ -1501,6 +1504,12 @@ function commands.lockouts()
     ns.ToggleLockouts()
 end
 
+-- /af dungeons: the Dungeons window (Dungeons.lua).
+function commands.dungeons()
+    ns.ToggleDungeons()
+end
+commands.dungeon = commands.dungeons
+
 -- /af sync First Last: swaps characters with your character on another game account (Sync.lua).
 function commands.sync(arg)
     ns.SyncWith(arg)
@@ -1544,6 +1553,7 @@ function commands.help()
     Print(L["/af legacy lists each character's Legacy points to spend and Well Rested rank; /af legacy on or off turns the reminders on or off."])
     Print(L["/af mailrules lists which items always go to which character by mail; make rules from the arrow beside the To box at the mailbox."])
     Print(L["/af lockouts opens your characters' raid lockouts and the instances each game account has entered this hour."])
+    Print(L["/af dungeons opens the dungeon quests each of your characters has finished and still has to do."])
     Print(L["/af cooldowns lists your characters' profession cooldowns (Mooncloth, transmutes...) and when each is ready; /af cooldowns on or off turns the reminders on or off."])
     Print(L["/af new shows what's new in recent versions; /af new on or off turns the note in chat after an update on or off."])
     Print(L["/af sync and the name of your character on another game account swaps characters with it, so both accounts see all of them. Both need to be online at the same time, on the same ruleset and faction."])

@@ -453,7 +453,7 @@ test("our windows use the game's current frame, with a close button, an inset an
     eq(f.Inset.template, "InsetFrameTemplate")
     -- The border and title bar are drawn by a child frame at level 500: the buttons on the
     -- title bar must be above it, or they can't be seen or clicked.
-    for _, name in ipairs({ "cog", "repButton", "lockoutsButton", "profsButton", "bagsButton", "searchButton", "exportButton", "syncButton" }) do
+    for _, name in ipairs({ "cog", "repButton", "lockoutsButton", "dungeonsButton", "profsButton", "bagsButton", "searchButton", "exportButton", "syncButton" }) do
         assert(f[name].level > 500, name .. " is over the title bar")
     end
     assert(f.CloseButton.level > 500, "the close button too")

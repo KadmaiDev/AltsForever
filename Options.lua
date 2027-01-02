@@ -68,6 +68,50 @@ end
 -- After a window changes its maxScale.
 function ns.FitWindow(f) Rescale(f, ScaleFor(f)) end
 
+-- For a list window that never grows past the screen (Lockouts.lua, Dungeons.lua): the
+-- screen's width and height in the window's units, 0 = not known, no limit. A window size so
+-- big that even its narrowest layout or fewest rows don't fit (300% on a small screen): it's
+-- drawn smaller, just enough to fit.
+function ns.ScreenRoom(f, minWidth, minHeight)
+    local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+    local most = math.huge
+    if w > 0 then most = w / minWidth end
+    if h > 0 then most = math.min(most, h / minHeight) end
+    f.maxScale = most < ns.WindowScale() and math.floor(most * 100) / 100 or nil
+    ns.FitWindow(f)
+    local scale = math.min(ns.WindowScale(), f.maxScale or math.huge)
+    return w / scale, h / scale
+end
+
+-- Which of a list window's rows[1..n] show, from `offset` rows down, in `room` units of
+-- height but at least `least` of them: the offset (never past the last page) and the last row
+-- shown. Measured by where the rows sit (row.top), as the gaps between sections take room too.
+-- Sets the window's page buttons and footer (f.up, f.down, f.footer) and f.pageRows.
+function ns.PageRows(f, rows, n, offset, height, least, room)
+    local function Fits(from, to) return rows[from].top - (rows[to].top - height) <= room end
+    local function LastFrom(from)
+        local i = from
+        while i < n and Fits(from, i + 1) do i = i + 1 end
+        return math.max(i, math.min(n, from + least - 1))
+    end
+    local paging = LastFrom(1) < n
+    if paging then
+        local lowest = n -- the first row of the last page
+        while lowest > 1 and Fits(lowest - 1, n) do lowest = lowest - 1 end
+        offset = math.max(0, math.min(offset, lowest - 1))
+    else
+        offset = 0
+    end
+    local last = LastFrom(offset + 1)
+    f.pageRows = last - offset
+    f.footer:SetText(paging and ("|cff9d9d9d" .. (offset + 1) .. "-" .. last .. " " .. L["of %d (scroll for more)"]:format(n) .. "|r") or "")
+    f.up:SetShown(paging)
+    f.down:SetShown(paging)
+    f.up:SetEnabled(offset > 0)
+    f.down:SetEnabled(last < n)
+    return offset, last, paging
+end
+
 local function ApplyScale()
     for _, f in ipairs(windows) do Rescale(f, ScaleFor(f)) end
     if ns.BagsWindowChanged then ns.BagsWindowChanged() end -- its default height is a share of the screen
@@ -266,6 +310,7 @@ function ns.ForgetCharacter(key)
     ns.PruneRecipeInfo()
     ns.InvalidateCache()
     if ns.LockoutsChanged then ns.LockoutsChanged() end -- an open Lockouts window may list them
+    if ns.DungeonsChanged then ns.DungeonsChanged() end -- and an open Dungeons window
     if ns.ReputationChanged then ns.ReputationChanged() end -- and an open Reputation panel
     if ns.RecipesChanged then ns.RecipesChanged() end -- closes their profession window
     -- The character sheet's anvils may list what they could craft.

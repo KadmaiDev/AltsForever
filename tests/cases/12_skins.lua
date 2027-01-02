@@ -228,7 +228,7 @@ end)
 ---------------------------------------------------------------------------
 -- ElvUI look (its Skins module)
 -- The overview's title-bar icon buttons, right to left.
-OVERVIEW_ICONS = { "cog", "repButton", "lockoutsButton", "profsButton", "bagsButton", "searchButton", "exportButton", "syncButton" }
+OVERVIEW_ICONS = { "cog", "repButton", "lockoutsButton", "dungeonsButton", "profsButton", "bagsButton", "searchButton", "exportButton", "syncButton" }
 
 test("with ElvUI, every window takes its look when first created", function()
     wow.withElvUI = true

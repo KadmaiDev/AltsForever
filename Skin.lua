@@ -64,7 +64,7 @@ end
 -- The overview's title-bar icon buttons (Overview.lua), by field name: ipairs over a table
 -- of the buttons themselves would stop at the first one missing. Only the overview's: the
 -- bags window has a searchButton of its own, left as it was.
-local ICON_BUTTONS = { "cog", "repButton", "lockoutsButton", "profsButton", "bagsButton",
+local ICON_BUTTONS = { "cog", "repButton", "lockoutsButton", "dungeonsButton", "profsButton", "bagsButton",
     "searchButton", "exportButton", "syncButton" }
 
 local function ElvWindow(f)
