@@ -14,11 +14,9 @@ local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
 -- Newest first. Each release adds its highlights here: three to five short lines, each
 -- translated like any other text. Older entries can go once a few newer ones are listed.
 ns.WHATS_NEW = {
-    { "1.24.0", {
+    { "1.23.0", {
         L["Dungeons: a new window shows how many of each dungeon's quests each character has finished (\"4/5\"). Click a dungeon to see which quests are done and which are still to do. Use the dragon's head in the overview's title bar, or /af dungeons."],
         L["Dungeons: log in once on each character to fill in theirs. Quests finished long ago count too."],
-    } },
-    { "1.23.0", {
         L["Hidden items: choose items whose counts tooltips leave out. The Hearthstone is left out to start with. Use Hidden items... on the Tooltips settings page, or /af hidden."],
     } },
     { "1.22.3", {

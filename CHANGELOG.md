@@ -1,14 +1,12 @@
-## Alts Forever 1.24.0
+## Alts Forever 1.23.0
 
 - **Dungeons:** a new window shows which dungeon quests each of your characters has finished: dungeons down the side with their levels, characters across the top, and "4/5" or a tick in each cell. Yellow means one of them is in that character's quest log. Point at a cell for the quests, or click a dungeon to see each of its quests with who has done it, who is on it and who still needs it. Open it with the dragon's head in the overview's title bar, or with `/af dungeons`. Thanks to the two players who asked for it.
 - **Everything already finished counts:** the game remembers every quest a character has ever finished, so log in once on each character and their column fills in. Until then it shows "?". Characters synced from another account come along.
 - **What counts:** quests given, done or handed in inside the dungeon that the character's faction and class can take. Repeatable quests, and ones that only lead you to the dungeon and can be skipped, are left out. It counts quests, not how often you've been there. If a quest is missing or shouldn't be there, please tell me.
-
-## Alts Forever 1.23.0
-
 - **Hidden items:** choose items whose counts tooltips leave out. Open the new Hidden items window with the button on the Tooltips settings page, from the cog menu in the overview, or with `/af hidden`. Then drag an item in from your bags, tick one of those in your bags, or search for anything your characters have; untick an item to bring its counts back. The list is shared by all your characters. Thanks to larrys for the idea.
 - **The Hearthstone is hidden to start with,** as every character has one. Untick it in the window to see its counts again.
-- Only the counts, the Total and the guild bank lines go: Can craft, recipes and upgrades still show, and a hidden item is still in the bags window and the search.
+- **Everything else about a hidden item stays:** only its counts, the Total and the guild bank lines go. Can craft, recipes and upgrades still show, and it's still in the bags window and the search.
+- **Smaller fixes:** the Lockouts window adjusts straight away when you change the window size with it open, and its page up button no longer skips a row.
 
 ## Alts Forever 1.22.3
 
