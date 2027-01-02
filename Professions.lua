@@ -327,6 +327,24 @@ local function StoredNames(prof)
     return names
 end
 
+-- The recipe ID in a db.recipeInfo value; nil if saved before 1.4.0.
+local function RecipeID(v)
+    return type(v) == "string" and tonumber(v:match("^%d*;[^;]*;[^;]*;(%d+)")) or nil
+end
+
+-- A profession's recorded recipes: each stored name's recipe ID, and the set of those IDs.
+-- One ID can have several names: a character synced from a client in another language may
+-- call the profession the same (Alchemy is "Alquimia" in Spanish and in Portuguese), and
+-- this client's recipe list never gives their name for it.
+local function RecordedIDs(prof)
+    local idOf, ids = {}, {}
+    for lname, v in pairs(ns.db.recipeInfo and ns.db.recipeInfo[prof] or {}) do
+        local id = RecipeID(v)
+        if id then idOf[lname], ids[id] = id, true end
+    end
+    return idOf, ids
+end
+
 -- Removes recipes that don't belong to the profession from every character's lists and
 -- from recipeInfo. `mine` is authoritative for every stored name (all were checked).
 -- Old `true` craft values can't be checked and are left alone.
@@ -379,8 +397,9 @@ function ns.ScanRecipes(c)
     end
     local whole = true
     local stored = StoredNames(prof)
+    local idOf, recorded = RecordedIDs(prof)
     local ids = TS.GetAllRecipeIDs()
-    local mine, found = {}, false
+    local mine, mineIDs, found = {}, {}, false
     local learned, crafts, reagentsOf, madeOf, learnedIDs = {}, {}, {}, {}, {}
     local unchecked, cats = nil, {}
     for _, id in ipairs(ids) do
@@ -389,11 +408,11 @@ function ns.ScanRecipes(c)
             whole = false
         else
             local lname = r.name:lower()
-            if r.learned or stored[lname] then
+            if r.learned or stored[lname] or recorded[id] then
                 local ours = Mine(id)
                 if ours == nil then whole = false end
                 if ours then
-                    found, mine[lname] = true, true
+                    found, mine[lname], mineIDs[id] = true, true, true
                     RecordCategory(cats, r.categoryID)
                     if r.learned then
                         learned[lname], learnedIDs[id] = r, r.name
@@ -465,6 +484,9 @@ function ns.ScanRecipes(c)
         c.recipesAt[prof] = 0
     end
     if whole then
+        for lname, id in pairs(idOf) do
+            if mineIDs[id] then mine[lname] = true end
+        end
         Repair(prof, mine)
         ns.PruneRecipeInfo() -- other professions' strays too (a few hundred lookups, window open only)
     end
@@ -1484,9 +1506,20 @@ local function RecipeName(name)
     return after or name
 end
 
+-- The item a recipe item teaches you to make: its tooltip data links it (checked in game
+-- 2026-10-05, Upgrades.lua). An enchant's has none, or the recipe item's own.
+local function MadeItem(data)
+    local link = data and data.hyperlink
+    if issecretvalue(link) or type(link) ~= "string" then return nil end
+    return (GetItemInfoInstant(link))
+end
+
 local function ParseRecipe(tt, id, data)
     local p = parsed[id]
-    if p ~= nil then return p end
+    if p ~= nil then
+        p.made = p.made or MadeItem(data)
+        return p
+    end
     local prof, req
     local n = data and data.lines and #data.lines or tt:NumLines()
     -- The last "Requires X (N)" is the recipe's own; earlier ones belong to the
@@ -1503,7 +1536,7 @@ local function ParseRecipe(tt, id, data)
     -- ("Retrieving item information", or lines still arriving, as in the auction house):
     -- nothing is remembered, and the next hover reads it again.
     if issecretvalue(name) or not (prof and name) then return false end
-    p = { prof = prof, req = req, name = RecipeName(name):lower() }
+    p = { prof = prof, req = req, name = RecipeName(name):lower(), made = MadeItem(data) }
     if parsedCount >= 200 then
         wipe(parsed)
         parsedCount = 0
@@ -1513,12 +1546,102 @@ local function ParseRecipe(tt, id, data)
     return p
 end
 
+-- Recipes are kept under the names their character's client gave them, so an alt synced from
+-- a client in another language has theirs in that language (issue #67, 2027-01-01: German
+-- alts read "Can learn" on an English client for recipes they knew). The recipe's ID is the
+-- same in every language, and is also its spell's: the game names it in this client's.
+local function NameOf(id)
+    local get = C_Spell and C_Spell.GetSpellName
+    if not (id and get) then return nil end
+    local ok, name = pcall(get, id)
+    if not ok or issecretvalue(name) or type(name) ~= "string" or name == "" then return nil end
+    return name:lower()
+end
+
+-- "Recipe: Transmute Iron to Gold" teaches "Transmute: Iron to Gold".
+local function NoColon(name) return (name:gsub(":", "")) end
+
+-- Per profession: this client's name for a recipe -> the other names it's stored under. Only
+-- those that differ, so nearly empty with one language. Made when a recipe item is hovered
+-- that someone doesn't have by its name, and again once recipes change (ns.craftVersion).
+-- `unread`: the recipes among them whose name the game didn't give, asked about again.
+local otherNames, unread, otherVer = {}, {}, nil
+
+local function AddOther(t, stored, name)
+    name = NoColon(name)
+    if name == stored then return end
+    t[name] = t[name] or {}
+    t[name][#t[name] + 1] = stored
+end
+
+local function OtherNames(prof)
+    if otherVer ~= ns.craftVersion then
+        otherVer = ns.craftVersion
+        wipe(otherNames)
+        wipe(unread)
+    end
+    local t = otherNames[prof]
+    if not t then
+        t = {}
+        otherNames[prof] = t
+        local info = ns.db.recipeInfo and ns.db.recipeInfo[prof]
+        for stored, v in pairs(info or {}) do
+            local id = RecipeID(v)
+            local name = NameOf(id)
+            if id and not name then unread[#unread + 1] = { t = t, stored = stored, id = id } end
+            AddOther(t, stored, name or stored)
+        end
+    end
+    return t
+end
+
+-- Asks again for the names the game didn't give. True if it now has any (peer review,
+-- 2027-01-02).
+local function ReadNames()
+    local found = false
+    for i = #unread, 1, -1 do
+        local u = unread[i]
+        local name = NameOf(u.id)
+        if name then
+            AddOther(u.t, u.stored, name)
+            table.remove(unread, i)
+            found = true
+        end
+    end
+    return found
+end
+
+-- Items that two recipes of one profession make: Essence of Earth and of Water (two
+-- transmutes each) and the Goblin Mortar. From AtlasLoot's list of Classic's recipes,
+-- 2027-01-02; any Forever added aren't known.
+local SHARED = { [7076] = true, [7080] = true, [10577] = true }
+
+-- Whether a character knows the recipe an item teaches; `prof` is their name for its
+-- profession.
+local function Knows(c, prof, p)
+    local known = c.recipes and c.recipes[prof]
+    if not known then return false end
+    if known[p.name] then return true end
+    local others = OtherNames(prof)[NoColon(p.name)]
+    for i = 1, others and #others or 0 do
+        if known[others[i]] then return true end
+    end
+    -- A recipe the game can't name here, under a profession this client calls something else:
+    -- by the item it makes. Not for one it does name, nor an item two recipes make: theirs
+    -- may be the other one.
+    local made = prof ~= p.prof and p.made and not SHARED[p.made] and c.crafts and c.crafts[prof]
+    local stored = made and made[p.made]
+    if type(stored) ~= "string" or not known[stored] then return false end
+    local info = ns.db.recipeInfo and ns.db.recipeInfo[prof]
+    return NameOf(RecipeID(info and info[stored])) == nil
+end
+
 local function Status(c, p)
     local prof = ns.ProfKey(c, p.prof)
     local skill = c.profs and c.profs[prof]
     if not skill then return nil end
     local known = c.recipes and c.recipes[prof]
-    if known and known[p.name] then return KNOWN end
+    if Knows(c, prof, p) then return KNOWN end
     if skill < p.req then return NEEDS_SKILL, skill end
     if not known or (c.recipesAt and c.recipesAt[prof] == 0) then return NOT_SCANNED end -- 0: read in part
     return CAN_LEARN
@@ -1534,7 +1657,7 @@ end
 
 -- Rows are reused between hovers: keys, statuses, skills and texts in parallel arrays.
 local rowKey, rowStatus, rowSkill, rowText = {}, {}, {}, {}
-local lastId, lastVer, rows = nil, nil, 0
+local lastId, lastVer, lastMade, rows = nil, nil, nil, 0
 
 local function Before(i, j)
     if rowStatus[i] ~= rowStatus[j] then return rowStatus[i] < rowStatus[j] end
@@ -1577,8 +1700,9 @@ function ns.AddRecipeLines(tt, id, data)
     if classID ~= RECIPE_CLASS then return end
     local p = ParseRecipe(tt, id, data)
     if not p then return end
-    if id ~= lastId or ns.version ~= lastVer then
-        lastId, lastVer = id, ns.version
+    -- Also when the tooltip has since got the link to what it makes, or the game a name.
+    if ReadNames() or id ~= lastId or ns.version ~= lastVer or p.made ~= lastMade then
+        lastId, lastVer, lastMade = id, ns.version, p.made
         BuildRows(p)
     end
     if rows == 0 then return end

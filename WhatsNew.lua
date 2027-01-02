@@ -14,6 +14,9 @@ local floor, ipairs, type, tonumber = math.floor, ipairs, type, tonumber
 -- Newest first. Each release adds its highlights here: three to five short lines, each
 -- translated like any other text. Older entries can go once a few newer ones are listed.
 ns.WHATS_NEW = {
+    { "1.22.3", {
+        L["Recipe tooltips: characters synced from a game in another language now show as Known for the recipes they know."],
+    } },
     { "1.22.2", {
         L["Cooldowns: Mooncloth, transmutes and the Salt Shaker no longer turn Ready too early on characters you're not playing. Log in once on each to put a wrong time right."],
         L["Cooldowns: a craft counts even if you close the profession window before it's done."],

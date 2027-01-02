@@ -1,3 +1,9 @@
+## Alts Forever 1.22.3
+
+- **Recipes known in another language:** if you play two accounts in different languages and sync them, recipe items said "Can learn" for a character from the other account who already knew the recipe. They now say "Known". Nothing needs syncing or scanning again, unless a character hasn't opened that profession in a long time: then open it once on them and sync. Thanks to ChRK77, who reported it and found the cause.
+- **Transmute recipes:** the recipe items for transmutes said "Can learn" for alchemists who already knew them, because the item's name is written slightly differently from the recipe's. They now say "Known".
+- **Two languages, one profession name:** opening a profession no longer removes the recipes of a synced character whose language calls that profession the same as yours, such as Alquimia in Spanish and Portuguese.
+
 ## Alts Forever 1.22.2
 
 - **Cooldowns no longer turn Ready too early:** Mooncloth, transmutes and the Salt Shaker could show "Ready" on a character whose cooldown was still running. The game sometimes says there's no cooldown, or only a few seconds of one, before it has loaded the real one, and Alts Forever took that at its word. A running cooldown now ends when its time is up. If a character shows a wrong time now, log in on them once. Thanks to the player who reported it.

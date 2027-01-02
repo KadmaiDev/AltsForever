@@ -746,3 +746,4 @@ L["World buffs: the Cozy Sleeping Bag's Well-Rested buff shows too, and the colu
 L["Cooldowns: Mooncloth, transmutes and the Salt Shaker no longer turn Ready too early on characters you're not playing. Log in once on each to put a wrong time right."] = "冷卻：月布、轉化和鹽瓶不再在你未登入的角色上過早顯示為「可用」。每個角色登入一次即可修正錯誤的時間。"
 L["Cooldowns: a craft counts even if you close the profession window before it's done."] = "冷卻：即使在製作完成前關閉專業視窗，也會計入冷卻。"
 L["The overview's Level and profession columns always show their whole number and icon, whatever font your game uses."] = "總覽的等級和專業欄始終完整顯示數字和圖示，無論遊戲使用什麼字型。"
+L["Recipe tooltips: characters synced from a game in another language now show as Known for the recipes they know."] = "配方提示：從其他語言的遊戲用戶端同步來的角色，已學會的配方現在會正確顯示為已學會。"

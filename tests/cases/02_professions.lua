@@ -162,6 +162,182 @@ test("cooldowns recorded under the window's name move to the skill list's name, 
     eq(c.cooldowns.Costura["Tela de hechizo"], NOW + 7200, "kept while unreadable")
 end)
 
+-- An alt synced from a client in another language (issue #67, 2027-01-01): their professions
+-- and recipes are saved in theirs. The game names a recipe's ID in this client's language.
+local function germanAlts(data, mine)
+    local ns = wow.load(FILES)
+    wow.profs = mine or { { "Cooking", 20, line = 185 } }
+    wow.spellNames[99001] = "Filigreed Shadow Leggings"
+    wow.spellNames[99002] = "Runed Shadow Robe"
+    wow.spellNames[17561] = "Transmute: Earth to Water"
+    wow.spellNames[17563] = "Transmute: Undeath to Water"
+    wow.spellNames[13898] = "Enchant Weapon - Fiery Weapon"
+    wow.login({ v = 2, chars = data.chars, recipeInfo = data.info,
+        profArt = { Schneiderei = "197;", Alchemie = "171;", Verzauberkunst = "333;",
+            Tailoring = "197;", Alchemy = "171;", Enchanting = "333;" } })
+    return ns
+end
+
+-- What the recipe item's tooltip says of a character, without the colour codes.
+local function recipeSays(who, id, name, prof, req, made)
+    local text = wow.recipeItem(id, name, prof, req)
+    for _, l in ipairs(wow.hover(GameTooltip, id, text, made and ("|Hitem:" .. made .. "|h[x]|h"))) do
+        if l[1]:find(who, 1, true) then return (l[2]:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    end
+end
+
+test("recipe tooltip: an alt from a client in another language is known by the recipe's ID", function()
+    germanAlts({ chars = {
+        Greta = alt("Greta", "MAGE", { profs = { Schneiderei = 220, Verzauberkunst = 270 },
+            recipes = { Schneiderei = { ["filigrane schattengamaschen"] = 1 }, Verzauberkunst = { ["waffe - feurige waffe"] = true } },
+            crafts = { Schneiderei = { [253943] = "filigrane schattengamaschen" }, Verzauberkunst = {} } }),
+        Hilde = alt("Hilde", "MAGE", { profs = { Schneiderei = 220 },
+            recipes = { Schneiderei = { ["runenverzierte schattenrobe"] = 1 } }, crafts = { Schneiderei = { [253950] = "runenverzierte schattenrobe" } } }),
+    }, info = {
+        Schneiderei = { ["filigrane schattengamaschen"] = "230;Filigrane Schattengamaschen;,4305:2;99001;5;6",
+            ["runenverzierte schattenrobe"] = "230;Runenverzierte Schattenrobe;;99002" },
+        Verzauberkunst = { ["waffe - feurige waffe"] = "290;Waffe - Feurige Waffe;;13898" },
+    } })
+    local leggings = { 6000, "Pattern: Filigreed Shadow Leggings", "Tailoring", 200, 253943 }
+    eq(recipeSays("Greta", unpack(leggings)), "Known")
+    eq(recipeSays("Hilde", unpack(leggings)), "Can learn", "a German alt who doesn't have it still can")
+    eq(recipeSays("Greta", 6001, "Pattern: Runed Shadow Robe", "Tailoring", 200, 253950), "Can learn")
+    eq(recipeSays("Hilde", 6001, "Pattern: Runed Shadow Robe", "Tailoring", 200, 253950), "Known")
+    eq(recipeSays("Greta", 6001, "Pattern: Runed Shadow Robe", "Tailoring", 225, 253950), "Can learn", "the tooltip is remembered per item")
+    eq(recipeSays("Greta", 6002, "Formula: Enchant Weapon - Fiery Weapon", "Enchanting", 265), "Known", "an enchant makes no item")
+end)
+
+test("recipe tooltip: two transmutes for one item are told apart in any language; the colon isn't in the recipe's item", function()
+    local ns = germanAlts({ chars = {
+        Greta = alt("Greta", "MAGE", { profs = { Alchemie = 280 },
+            recipes = { Alchemie = { ["transmutieren: erde in wasser"] = 1 } }, crafts = { Alchemie = { [7080] = "transmutieren: erde in wasser" } } }),
+        Mary = alt("Mary", "MAGE", { profs = { Alchemy = 280 },
+            recipes = { Alchemy = { ["transmute: undeath to water"] = 1 } }, crafts = { Alchemy = { [7080] = "transmute: undeath to water" } } }),
+        Nell = alt("Nell", "MAGE", { profs = { Alchemy = 280 }, -- saved before recipe IDs were
+            recipes = { Alchemy = { ["transmute: earth to water"] = 1 } }, crafts = { Alchemy = { [7080] = "transmute: earth to water" } } }),
+    }, info = {
+        Alchemie = { ["transmutieren: erde in wasser"] = "300;Transmutieren: Erde in Wasser;;17561" },
+        Alchemy = { ["transmute: undeath to water"] = "300;Transmute: Undeath to Water;;17563",
+            ["transmute: earth to water"] = "300;Transmute: Earth to Water;" },
+    } })
+    local earth = { 6010, "Recipe: Transmute Earth to Water", "Alchemy", 275, 7080 }
+    local undeath = { 6011, "Recipe: Transmute Undeath to Water", "Alchemy", 275, 7080 }
+    eq(recipeSays("Greta", unpack(earth)), "Known")
+    eq(recipeSays("Greta", unpack(undeath)), "Can learn", "the other transmute makes the same item")
+    eq(recipeSays("Mary", unpack(earth)), "Can learn")
+    eq(recipeSays("Mary", unpack(undeath)), "Known")
+    eq(recipeSays("Nell", unpack(earth)), "Known")
+    eq(recipeSays("Nell", unpack(undeath)), "Can learn", "no ID, this client's language: the name decides, not the item")
+    -- A recipe learnt since counts at the next look.
+    ns.db.chars.Greta.recipes.Alchemie["transmutieren: untod in wasser"] = 1
+    ns.db.recipeInfo.Alchemie["transmutieren: untod in wasser"] = "300;Transmutieren: Untod in Wasser;;17563"
+    ns.InvalidateCache()
+    eq(recipeSays("Greta", unpack(undeath)), "Known")
+end)
+
+-- Alchemy is "Alquimia" in Spanish and in Portuguese: one list, two names for a recipe.
+test("recipe tooltip: two languages with one name for the profession", function()
+    local ns = germanAlts({ chars = {
+        Ines = alt("Ines", "MAGE", { profs = { Alquimia = 280 }, recipes = { Alquimia = { ["transmutar: tierra en agua"] = 1 } } }),
+        Joana = alt("Joana", "MAGE", { profs = { Alquimia = 280 }, recipes = { Alquimia = { ["transmutar: terra em agua"] = 1 } } }),
+        Katia = alt("Katia", "MAGE", { profs = { Alquimia = 280 }, recipes = { Alquimia = {} } }),
+    }, info = { Alquimia = { ["transmutar: tierra en agua"] = "300;Transmutar: Tierra en agua;;17561",
+        ["transmutar: terra em agua"] = "300;Transmutar: Terra em agua;;17561" } } })
+    ns.db.profArt.Alquimia = "171;"
+    local earth = { 6010, "Recipe: Transmute Earth to Water", "Alchemy", 275, 7080 }
+    eq(recipeSays("Ines", unpack(earth)), "Known")
+    eq(recipeSays("Joana", unpack(earth)), "Known")
+    eq(recipeSays("Katia", unpack(earth)), "Can learn")
+end)
+
+test("recipe tooltip: another language's recipe the game can't name here goes by the item it makes", function()
+    germanAlts({ chars = {
+        Greta = alt("Greta", "MAGE", { profs = { Schneiderei = 220 }, -- no IDs, or an ID without a name
+            recipes = { Schneiderei = { ["filigrane schattengamaschen"] = 1, ["seidenrobe"] = 1, ["alte robe"] = 1 } },
+            crafts = { Schneiderei = { [253943] = "filigrane schattengamaschen", [4313] = "seidenrobe", [4314] = true, [4315] = "vergessen" } } }),
+    }, info = { Schneiderei = { ["filigrane schattengamaschen"] = "230;Filigrane Schattengamaschen;", ["seidenrobe"] = "230;Seidenrobe;;77777" } } })
+    eq(recipeSays("Greta", 6000, "Pattern: Filigreed Shadow Leggings", "Tailoring", 200, 253943), "Known")
+    eq(recipeSays("Greta", 6001, "Pattern: Silk Robe", "Tailoring", 200, 4313), "Known")
+    eq(recipeSays("Greta", 6002, "Pattern: Old Robe", "Tailoring", 200, 4314), "Can learn", "no recipe name kept with the item")
+    eq(recipeSays("Greta", 6003, "Pattern: Lost Robe", "Tailoring", 200, 4315), "Can learn", "a recipe they no longer have")
+    eq(recipeSays("Greta", 6004, "Pattern: New Robe", "Tailoring", 200, 4399), "Can learn")
+    eq(recipeSays("Greta", 6005, "Pattern: Linkless Robe", "Tailoring", 200), "Can learn")
+    wow.spellNames[77777] = wow.SECRET -- a name that can't be read is no name
+    eq(recipeSays("Greta", 6001, "Pattern: Silk Robe", "Tailoring", 200, 4313), "Known")
+    wow.spellNames[77777] = "Silk Gown" -- the game names theirs: another recipe for the same item
+    eq(recipeSays("Greta", 6001, "Pattern: Silk Robe", "Tailoring", 200, 4313), "Can learn")
+    eq(recipeSays("Greta", 6006, "Pattern: Silk Gown", "Tailoring", 200, 4313), "Known")
+end)
+
+test("recipe tooltip: the item a recipe makes is taken up once its tooltip has it", function()
+    local ns = germanAlts({ chars = {
+        Greta = alt("Greta", "MAGE", { profs = { Schneiderei = 220 }, recipes = { Schneiderei = { ["seidenrobe"] = 1 } },
+            crafts = { Schneiderei = { [4313] = "seidenrobe" } } }),
+    }, info = { Schneiderei = { ["seidenrobe"] = "230;Seidenrobe;" } } })
+    eq(recipeSays("Greta", 6001, "Pattern: Silk Robe", "Tailoring", 200), "Can learn", "no link yet")
+    eq(recipeSays("Greta", 6001, "Pattern: Silk Robe", "Tailoring", 200, 4313), "Known", "at the very next look")
+end)
+
+test("recipe tooltip: an item two recipes make proves neither (peer review, 2027-01-02)", function()
+    for _, id in ipairs({ "", ";77777" }) do -- no recipe ID, or one the game can't name
+        germanAlts({ chars = {
+            Greta = alt("Greta", "MAGE", { profs = { Alchemie = 280 }, recipes = { Alchemie = { ["transmutieren: erde in wasser"] = 1, ["eisen in gold"] = 1 } },
+                crafts = { Alchemie = { [7080] = "transmutieren: erde in wasser", [3577] = "eisen in gold" } } }),
+        }, info = { Alchemie = { ["transmutieren: erde in wasser"] = "300;Transmutieren: Erde in Wasser;" .. id, ["eisen in gold"] = "300;Eisen in Gold;" .. id } } })
+        eq(recipeSays("Greta", 6011, "Recipe: Transmute Undeath to Water", "Alchemy", 275, 7080), "Can learn")
+        eq(recipeSays("Greta", 6012, "Recipe: Transmute Iron to Gold", "Alchemy", 225, 3577), "Known", "only one makes Gold Bars")
+    end
+end)
+
+test("recipe tooltip: a recipe's name the game gives late counts at the next look, recipes unchanged", function()
+    germanAlts({ chars = {
+        Greta = alt("Greta", "MAGE", { profs = { Verzauberkunst = 270 }, recipes = { Verzauberkunst = { ["waffe - feurige waffe"] = true } } }),
+    }, info = { Verzauberkunst = { ["waffe - feurige waffe"] = "290;Waffe - Feurige Waffe;;13898" } } })
+    local fiery = { 6002, "Formula: Enchant Weapon - Fiery Weapon", "Enchanting", 265 }
+    wow.spellNames[13898] = nil
+    eq(recipeSays("Greta", 6003, "Formula: Enchant Boots - Speed", "Enchanting", 225), "Can learn")
+    eq(recipeSays("Greta", unpack(fiery)), "Can learn", "the game has no name yet")
+    wow.spellNames[13898] = "Enchant Weapon - Fiery Weapon"
+    eq(recipeSays("Greta", unpack(fiery)), "Known", "the same item again")
+    germanAlts({ chars = {
+        Greta = alt("Greta", "MAGE", { profs = { Verzauberkunst = 270 }, recipes = { Verzauberkunst = { ["waffe - feurige waffe"] = true } } }),
+    }, info = { Verzauberkunst = { ["waffe - feurige waffe"] = "290;Waffe - Feurige Waffe;;13898" } } })
+    wow.spellNames[13898] = nil
+    eq(recipeSays("Greta", 6003, "Formula: Enchant Boots - Speed", "Enchanting", 225), "Can learn")
+    wow.spellNames[13898] = "Enchant Weapon - Fiery Weapon"
+    eq(recipeSays("Greta", unpack(fiery)), "Known", "its first look, after another's")
+end)
+
+-- A Spanish client reads its own Alquimia; the Portuguese alt's has the same name.
+test("reading a profession keeps the recipes of an alt from another language that calls it the same", function()
+    local ns = germanAlts({ chars = {
+        Joana = alt("Joana", "MAGE", { profs = { Alquimia = 280 },
+            recipes = { Alquimia = { ["transmutar: terra em agua"] = 1, ["elixir antigo"] = 1, ["armadura de couro"] = 1 } },
+            crafts = { Alquimia = { [7080] = "transmutar: terra em agua", [2302] = "armadura de couro" } } }),
+    }, info = { Alquimia = { ["transmutar: terra em agua"] = "300;Transmutar: Terra em agua;;17561",
+        ["elixir antigo"] = "200;Elixir antigo;;17600", ["armadura de couro"] = "60;Armadura de couro;;2160" } } },
+        { { "Alquimia", 280, 300, line = 171 } })
+    ns.db.profArt.Alquimia = "171;"
+    wow.spellNames[17561] = "Transmutar: Tierra en agua"
+    wow.tradeskill.prof = "Alquimia"
+    wow.tradeskill.recipes = {
+        [17561] = { name = "Transmutar: Tierra en agua", learned = false, item = 7080 }, -- not learned here
+        [17600] = { name = "Elixir viejo", learned = true, item = 9000 },
+        [2160] = { name = "Armadura de cuero", learned = false, prof = "Peleteria" }, -- a stray in the list
+    }
+    wow.fire("TRADE_SKILL_SHOW")
+    local joana = ns.db.chars.Joana
+    eq(ns.char.recipes.Alquimia["elixir viejo"], true, "the scan was made")
+    eq(joana.recipes.Alquimia["transmutar: terra em agua"], 1)
+    eq(joana.recipes.Alquimia["elixir antigo"], 1)
+    eq(joana.crafts.Alquimia[7080], "transmutar: terra em agua")
+    assert(ns.db.recipeInfo.Alquimia["transmutar: terra em agua"], "and its facts")
+    eq(joana.recipes.Alquimia["armadura de couro"], nil, "another profession's still goes")
+    eq(joana.crafts.Alquimia[2302], nil)
+    eq(ns.db.recipeInfo.Alquimia["armadura de couro"], nil)
+    eq(recipeSays("Joana", 6010, "Receta: Transmutar Tierra en agua", "Alquimia", 275, 7080), "Known")
+end)
+
 test("recipe tooltip: only characters with the profession, you first, then by status", function()
     wow.load(FILES)
     wow.profs = { { "Engineering", 80 } }
