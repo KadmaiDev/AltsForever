@@ -68,8 +68,78 @@ end
 -- After a window changes its maxScale.
 function ns.FitWindow(f) Rescale(f, ScaleFor(f)) end
 
+-- For a list window that never grows past the screen (Lockouts.lua, Dungeons.lua): the
+-- screen's width and height in the window's units, 0 = not known, no limit. A window size so
+-- big that even its narrowest layout or fewest rows don't fit (300% on a small screen): it's
+-- drawn smaller, just enough to fit.
+function ns.ScreenRoom(f, minWidth, minHeight)
+    local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+    local most = math.huge
+    if w > 0 then most = w / minWidth end
+    if h > 0 then most = math.min(most, h / minHeight) end
+    f.maxScale = most < ns.WindowScale() and math.floor(most * 100) / 100 or nil
+    ns.FitWindow(f)
+    local scale = math.min(ns.WindowScale(), f.maxScale or math.huge)
+    return w / scale, h / scale
+end
+
+-- Which of a list window's rows[1..n] show, from `offset` rows down, in `room` units of
+-- height but at least `least` of them: the offset (never past the last page) and the last row
+-- shown. Measured by where the rows sit (row.top), as the gaps between sections take room too.
+-- Sets the window's page buttons and footer (f.up, f.down, f.footer), and how many rows a
+-- page down and a page up go (f.pageRows, f.pageUp).
+function ns.PageRows(f, rows, n, offset, height, least, room)
+    local function Fits(from, to) return rows[from].top - (rows[to].top - height) <= room end
+    local function LastFrom(from)
+        local i = from
+        while i < n and Fits(from, i + 1) do i = i + 1 end
+        return math.max(i, math.min(n, from + least - 1))
+    end
+    local paging = LastFrom(1) < n
+    if paging then
+        local lowest = n -- the first row of the last page
+        while lowest > 1 and Fits(lowest - 1, n) do lowest = lowest - 1 end
+        offset = math.max(0, math.min(offset, lowest - 1))
+    else
+        offset = 0
+    end
+    local last = LastFrom(offset + 1)
+    f.pageRows = last - offset
+    -- The page before may hold fewer rows than this one (gaps): as many as fit above this one's
+    -- first row, so none is skipped on the way up.
+    local first = offset
+    while first > 1 and (Fits(first - 1, offset) or offset - first + 2 <= least) do first = first - 1 end
+    f.pageUp = offset - math.max(first, 1) + 1
+    f.footer:SetText(paging and ("|cff9d9d9d" .. (offset + 1) .. "-" .. last .. " " .. L["of %d (scroll for more)"]:format(n) .. "|r") or "")
+    f.up:SetShown(paging)
+    f.down:SetShown(paging)
+    f.up:SetEnabled(offset > 0)
+    f.down:SetEnabled(last < n)
+    return offset, last, paging
+end
+
+-- Lays the open ones of those windows out again: another size is another number of columns
+-- and rows that fit.
+local function Refit()
+    for _, f in ipairs(windows) do
+        if f.refit and f:IsShown() then f.refit() end
+    end
+end
+
+-- Such a window, once, when it's created: `fill` lays it out and fills it. Done again while
+-- it's open when our window size, the game's UI scale or the screen changes.
+local fitting
+function ns.FitsScreen(f, fill)
+    f.refit = fill
+    if fitting then return end
+    fitting = true
+    ns.On("UI_SCALE_CHANGED", Refit)
+    ns.On("DISPLAY_SIZE_CHANGED", Refit)
+end
+
 local function ApplyScale()
     for _, f in ipairs(windows) do Rescale(f, ScaleFor(f)) end
+    Refit()
     if ns.BagsWindowChanged then ns.BagsWindowChanged() end -- its default height is a share of the screen
 end
 
@@ -266,6 +336,7 @@ function ns.ForgetCharacter(key)
     ns.PruneRecipeInfo()
     ns.InvalidateCache()
     if ns.LockoutsChanged then ns.LockoutsChanged() end -- an open Lockouts window may list them
+    if ns.DungeonsChanged then ns.DungeonsChanged() end -- and an open Dungeons window
     if ns.ReputationChanged then ns.ReputationChanged() end -- and an open Reputation panel
     if ns.RecipesChanged then ns.RecipesChanged() end -- closes their profession window
     -- The character sheet's anvils may list what they could craft.
@@ -353,6 +424,10 @@ end
 
 local function OpenWeightsFromOptions()
     OpenFromOptions(function() ns.ShowWeights() end)
+end
+
+local function OpenHiddenItemsFromOptions()
+    OpenFromOptions(function() ns.ShowHiddenItems() end)
 end
 
 local function Tooltip(owner, title, text)
@@ -607,11 +682,14 @@ local pages, subcategories = {}, {} -- by id: each sub-page's frame and its cate
 local NAV = { { id = "general", name = L["General"] } } -- the page buttons: page = sub-page id
 for _, page in ipairs(PAGES) do NAV[#NAV + 1] = { id = page.id, name = page.name, page = page.id } end
 
--- A button that opens one of our windows from a page (OpenFromOptions), with its tooltip.
+-- A button that opens one of our windows from a page (OpenFromOptions), with its tooltip;
+-- wider than `width` if its text (other languages) needs it.
 local function WindowButton(p, width, text, open, title, help)
     local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-    b:SetSize(width, 22)
     b:SetText(text)
+    local w = b.GetTextWidth and b:GetTextWidth()
+    if issecretvalue(w) or type(w) ~= "number" then w = 0 end
+    b:SetSize(math.max(width, math.ceil(w) + 24), 22)
     b:SetScript("OnClick", open)
     b:SetScript("OnEnter", function(self) Tooltip(self, title, help) end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -771,7 +849,13 @@ end
 local function BuildTooltips(f, p)
     local above = Checks(f, p, "tooltips", Heading(p, L["Tooltips"], "TOPLEFT", p, "TOPLEFT", 18, TOP))
     above = TipGrid(f, p, above)
-    Checks(f, p, "tooltipsMore", above, INDENT)
+    local last, indent = Checks(f, p, "tooltipsMore", above, INDENT)
+    -- The items tooltips leave the counts out of (HiddenItems.lua), as Upgrade weights... on
+    -- its page (owner, 2027-01-02).
+    local b = WindowButton(p, 150, L["Hidden items..."], OpenHiddenItemsFromOptions, L["Hidden items"],
+        L["Choose items whose counts tooltips leave out, such as the Hearthstone, which is left out to start with. Same as /af hidden."])
+    b:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 4 - indent, -6)
+    f.hiddenItems = b
     local heading = Heading(p, L["Tooltip icons"], "TOPLEFT", p, "TOP", RIGHT_COLUMN, TOP)
     f.icons = {}
     local row = heading
@@ -933,6 +1017,11 @@ function ns.ShowOptionsMenu(owner, fromOverview)
             for _, key in ipairs(hidden) do
                 shelf:CreateButton(ns.ColoredName(key, ns.db.chars[key]), function() ns.SetCharHidden(key, false) end)
             end
+        end
+        -- The items tooltips leave the counts out of (HiddenItems.lua): from the cog, and from
+        -- the minimap too without an Options page, which has the button otherwise.
+        if fromOverview or not ns.HasSettings() then
+            root:CreateButton(L["Hidden items..."], function() ns.ShowHiddenItems() end)
         end
         -- From the overview's cog only: it's about the windows, and the other menus stay short.
         if fromOverview then

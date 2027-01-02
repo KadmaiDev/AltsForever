@@ -149,13 +149,14 @@ test("/af sync: hello, then each side asks for what it lacks or has older, and t
     eq(sent[5].n, 2)
     assert(syncPrinted():find("Sent 2 characters to Bob Smith.", 1, true))
 
-    -- Theirs arrive, with the Lockouts window open: it shows them as they come.
+    -- Theirs arrive, with the Lockouts and Dungeons windows open: they show as they come.
     SlashCmdList.ALTSFOREVER("lockouts")
+    SlashCmdList.ALTSFOREVER("dungeons")
     assert(not lockoutWindow():find("Bob's account", 1, true), lockoutWindow())
     local link = "|cff1eff00|Hitem:2589::::::::|h[Linen Cloth]|h|r"
     syncFrom(ns, "Bob Smith-Realm", { k = "char", key = "Bob Smith",
         c = alt("Bob Smith", "WARRIOR", { updated = NOW, bags = { [2589] = 3 },
-            gear = { [1] = link }, saves = { ["Molten Core"] = NOW + DAY }, recipes = { Tailoring = { ["bolt of linen cloth"] = true } },
+            gear = { [1] = link }, quests = "5723;;;1", saves = { ["Molten Core"] = NOW + DAY }, recipes = { Tailoring = { ["bolt of linen cloth"] = true } },
             account = "theirs", runs = { { at = NOW - 600, left = NOW - 60, map = 389, zone = 53, name = "Ragefire Chasm" } },
             cooldowns = { Tailoring = { Mooncloth = NOW + 5 * HOUR } } }),
         ri = { Tailoring = { ["bolt of linen cloth"] = "75;Bolt of Linen Cloth;2996,2589:2" } }, fn = { [72] = "Stormwind" } })
@@ -170,7 +171,11 @@ test("/af sync: hello, then each side asks for what it lacks or has older, and t
     assert(syncPrinted():find("Got 3 characters from Bob Smith.", 1, true), syncPrinted())
     local window = lockoutWindow()
     assert(window:find("Bob's account | 1/10", 1, true) and window:find("Molten Core | Saved", 1, true), window)
+    local named = false
+    for _, fs in ipairs(AltsForeverDungeonsFrame.names.texts) do named = named or fs:IsShown() and fs.text:find("Bob", 1, true) end
+    assert(named, "in the Dungeons window")
     local bob = ns.db.chars["Bob Smith"]
+    eq(bob.quests, "5723;;;1")
     eq(bob.bags[2589], 3); eq(bob.gear[1], link); eq(bob.saves["Molten Core"], NOW + DAY)
     eq(bob.account, "theirs"); eq(bob.runs[1].zone, 53); eq(bob.runs[1].name, "Ragefire Chasm")
     eq(ns.db.chars["New Alt"].class, "MAGE")

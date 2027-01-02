@@ -8,6 +8,7 @@ M.SECRET = SECRET
 
 -- Events this fake client knows; registering anything else throws, like Forever does.
 local KNOWN_EVENTS = {
+    QUEST_ACCEPTED = true, QUEST_REMOVED = true, QUEST_TURNED_IN = true, QUEST_DATA_LOAD_RESULT = true,
     ADDON_LOADED = true, GLOBAL_MOUSE_DOWN = true, UI_SCALE_CHANGED = true, DISPLAY_SIZE_CHANGED = true, SPELLS_CHANGED = true, PLAYER_LOGIN = true, PLAYER_LOGOUT = true,
     BAG_UPDATE = true, BAG_UPDATE_DELAYED = true, BAG_CONTAINER_UPDATE = true,
     PLAYER_EQUIPMENT_CHANGED = true, INSPECT_READY = true,
@@ -616,6 +617,7 @@ function M.load(files)
         return M.player.name
     end
     UnitClass = function() return "Mage", M.player.class end
+    UnitRace = function() return "Race", "Race", M.player.race end -- M.player.race: the race's ID
     UnitFactionGroup = function() return M.player.faction or "Alliance" end
     GetNormalizedRealmName = function() return M.player.realm end
     GetRealmName = function() return M.player.realm end
@@ -869,6 +871,14 @@ function M.load(files)
     M.cursor, M.attachClicks = nil, nil
     CursorHasItem = function() return M.cursor ~= nil end
     ClearCursor = function() M.cursor = nil end
+    -- What's on it: an item's kind, ID and link, as the game gives them.
+    GetCursorInfo = function()
+        local c = M.cursor
+        if not c then return nil end
+        if c.kind then return c.kind, c.id end
+        local id = M.bags[c.bag][c.slot].id
+        return "item", id, "|Hitem:" .. id .. "|h[Item " .. id .. "]|h"
+    end
     ClickSendMailItemButton = function(i)
         local c = M.cursor
         if not c or M.outbox[i] then return end
@@ -1066,6 +1076,24 @@ function M.load(files)
     -- The frame under the mouse (M.mouseFocus), as GetMouseFoci's first entry.
     M.mouseFocus = nil
     GetMouseFoci = function() return { M.mouseFocus } end
+    -- Quests: M.questsDone / M.questsOn = { [quest ID] = true }; M.questTitles = { [ID] = name }
+    -- (an ID without one isn't loaded: M.questAsks lists those asked for). M.noQuests: the
+    -- game hasn't got the finished ones yet. Quest 1, no dungeon's, is finished to start with.
+    M.questsDone, M.questsOn, M.questTitles, M.questAsks, M.noQuests = { [1] = true }, {}, {}, {}, nil
+    C_QuestLog = {
+        IsQuestFlaggedCompleted = function(id) return not M.noQuests and M.questsDone[id] or false end,
+        IsOnQuest = function(id) return M.questsOn[id] or false end,
+        GetAllCompletedQuestIDs = function()
+            local out = {}
+            if not M.noQuests then for id in pairs(M.questsDone) do out[#out + 1] = id end end
+            return out
+        end,
+        GetTitleForQuestID = function(id) return M.questTitles[id] end,
+        RequestLoadQuestByID = function(id) M.questAsks[#M.questAsks + 1] = id end,
+    }
+    -- The names of areas the game knows (M.areas = { [area ID] = name }).
+    M.areas = {}
+    C_Map = { GetAreaInfo = function(id) return M.areas[id] end }
     C_Reputation = {
         GetNumFactions = function() return #M.factions end,
         GetFactionDataByIndex = function(i) M.factionReads = M.factionReads + 1 return factionData(M.factions[i]) end,

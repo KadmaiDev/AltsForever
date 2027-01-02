@@ -674,17 +674,8 @@ function FillPanel()
     ns.PruneSaves(now)
     -- The screen in the window's units: it never grows past it (peer review). Too many
     -- characters to fit across: the raid grid repeats in blocks of what fits; too many rows:
-    -- it scrolls (mouse wheel or the page buttons). A window size so big that even its
-    -- narrowest layout or fewest rows don't fit (300% on a small screen): it's drawn smaller,
-    -- just enough to fit. 0 = not known, no limit.
-    local w, h = UIParent:GetWidth(), UIParent:GetHeight()
-    local most = math.huge
-    if w > 0 then most = w / MIN_WIDTH end
-    if h > 0 then most = math.min(most, h / (30 + MIN_ROWS * ROW_HEIGHT + 16 + 66)) end -- title, rows, two gaps, footer
-    panel.maxScale = most < ns.WindowScale() and floor(most * 100) / 100 or nil
-    ns.FitWindow(panel)
-    local scale = math.min(ns.WindowScale(), panel.maxScale or math.huge)
-    local sw, sh = w / scale, h / scale
+    -- it scrolls (mouse wheel or the page buttons). The height: title, rows, two gaps, footer.
+    local sw, sh = ns.ScreenRoom(panel, MIN_WIDTH, 30 + MIN_ROWS * ROW_HEIGHT + 16 + 66)
     local delay = 60
     local n, y = 0, -30
     local function Next(gap)
@@ -782,26 +773,10 @@ function FillPanel()
         end
     end
 
-    -- The rows that fit, from the offset; the rest hidden. Measured by where they sit, as
-    -- the gaps between sections take room too. The title above, the footer below.
-    local room = sh > 0 and sh - 30 - 50 or math.huge
-    local function Fits(from, to) return lines[from].top - (lines[to].top - ROW_HEIGHT) <= room end
-    local function LastFrom(from)
-        local i = from
-        while i < n and Fits(from, i + 1) do i = i + 1 end
-        return math.max(i, math.min(n, from + MIN_ROWS - 1))
-    end
-    local paging = LastFrom(1) < n
-    if paging then
-        local lowest = n -- the first row of the last page
-        while lowest > 1 and Fits(lowest - 1, n) do lowest = lowest - 1 end
-        offset = math.max(0, math.min(offset, lowest - 1))
-    else
-        offset = 0
-    end
+    -- The rows that fit, from the offset; the rest hidden. The title above, the footer below.
+    local last, paging
+    offset, last, paging = ns.PageRows(panel, lines, n, offset, ROW_HEIGHT, MIN_ROWS, sh > 0 and sh - 30 - 50 or math.huge)
     local first = offset + 1
-    local last = LastFrom(first)
-    local fit = last - first + 1
     local shift = lines[first].top + 30 -- the first shown row at the top
     for i = 1, #lines do
         local r = lines[i]
@@ -813,12 +788,6 @@ function FillPanel()
             r:SetPoint("RIGHT", panel, "RIGHT", -8, 0)
         end
     end
-    panel.pageRows = fit
-    panel.footer:SetText(paging and (GREY .. first .. "-" .. last .. " " .. L["of %d (scroll for more)"]:format(n) .. "|r") or "")
-    panel.up:SetShown(paging)
-    panel.down:SetShown(paging)
-    panel.up:SetEnabled(offset > 0)
-    panel.down:SetEnabled(last < n)
     local width = 8 + NAME_WIDTH + across * CELL_WIDTH + 16
     panel:SetWidth(width > MIN_WIDTH and width or MIN_WIDTH)
     panel:SetHeight(-(lines[last].top - shift - ROW_HEIGHT) + 14 + (paging and 22 or 0))
@@ -855,13 +824,14 @@ local function CreatePanel()
     -- Page buttons when it doesn't all fit (a controller has no mouse wheel).
     f.down = ns.PageButton(f, false, function() Scroll(f.pageRows or MIN_ROWS) end)
     f.down:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 6)
-    f.up = ns.PageButton(f, true, function() Scroll(-(f.pageRows or MIN_ROWS)) end)
+    f.up = ns.PageButton(f, true, function() Scroll(-(f.pageUp or MIN_ROWS)) end)
     f.up:SetPoint("RIGHT", f.down, "LEFT", -2, 0)
     ns.EscapeCloses(f)
     ns.SkinWindow(f)
     f:Hide()
     ns.GamepadWindow(f)
     ns.ScaleWindow(f)
+    ns.FitsScreen(f, FillPanel)
 end
 
 -- Opens the window beside the overview if it's open (ns.DockToOverview); again closes it.

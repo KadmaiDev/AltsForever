@@ -198,7 +198,8 @@ test("a Lockouts window too big for the screen repeats the grid in blocks and sc
     local runs = {}
     for i = 1, 10 do runs[i] = { at = NOW - 3000, left = NOW - 600 + i * 60, map = 389, name = "Ragefire Chasm" } end
     ns.db.chars["Alt02"].account, ns.db.chars["Alt02"].runs = "other", runs
-    ns.SetWindowScale(3)
+    ns.SetWindowScale(3) -- with it open
+    eq(f.width * f.scale <= 1280 and f.height * f.scale <= 720, true, "fits at once: " .. f.width * f.scale .. " x " .. f.height * f.scale)
     SlashCmdList.ALTSFOREVER("lockouts"); SlashCmdList.ALTSFOREVER("lockouts")
     eq(f.scale < 3, true, "smaller than chosen: " .. f.scale)
     eq(f.width * f.scale <= 1280, true, "fits across: " .. f.width * f.scale)

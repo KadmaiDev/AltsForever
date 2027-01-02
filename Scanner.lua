@@ -201,6 +201,7 @@ function ns.StartScanner()
         ScanInto(BAGS, char.bags)
         ns.version = ns.version + 1
         ns.BagsWindowChanged()
+        ns.HiddenItemsScanned() -- the Hidden items window, if open
         if ns.RecipesChanged then ns.RecipesChanged() end -- how many they could make
         if ns.RefreshOverview then ns.RefreshOverview() end -- its Bags and Bank columns, if open
     end
@@ -240,6 +241,7 @@ function ns.StartScanner()
         char.bankAt = time()
         ns.version = ns.version + 1
         ns.BagsWindowChanged()
+        ns.HiddenItemsScanned() -- the Hidden items window, if open
         if ns.RecipesChanged then ns.RecipesChanged() end -- how many they could make
         if ns.RefreshOverview then ns.RefreshOverview() end -- its Bags and Bank columns, if open
     end
