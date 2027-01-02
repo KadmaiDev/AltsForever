@@ -121,15 +121,17 @@ end
 local done, on, never = {}, {}, {}
 local turned = {} -- handed in this session: the game may say so a moment late
 
+-- Returns false if the game couldn't say yet: worth another look.
 function ns.ScanQuests(c)
     local Q = C_QuestLog
-    if not (Q and Q.IsQuestFlaggedCompleted and Q.IsOnQuest) then return end
+    if not (Q and Q.IsQuestFlaggedCompleted and Q.IsOnQuest) then return true end
     Load()
     wipe(done)
     wipe(on)
     wipe(never)
     local race = UnitRace and select(3, UnitRace("player"))
     if issecretvalue(race) then race = nil end
+    local told = false -- the game itself names a finished one; those just handed in don't show that
     for i = 1, #unique do
         local id = unique[i]
         if Offered(c, id) then
@@ -137,7 +139,8 @@ function ns.ScanQuests(c)
                 never[#never + 1] = id
             else
                 local finished, going = Q.IsQuestFlaggedCompleted(id), Q.IsOnQuest(id)
-                if issecretvalue(finished) or issecretvalue(going) then return end
+                if issecretvalue(finished) or issecretvalue(going) then return false end
+                told = told or finished
                 if finished or turned[id] then
                     done[#done + 1] = id
                 elseif going then
@@ -149,14 +152,16 @@ function ns.ScanQuests(c)
     -- None of them finished, where some were before or the character is no beginner: the game
     -- may not have its list yet. It has if any other quest is finished (a character deleted and
     -- made again under the same name is believed then).
-    if #done == 0 and ((c.quests and c.quests:find("^%d")) or (c.level or 1) > 5) then
+    if not told and ((c.quests and c.quests:find("^%d")) or (c.level or 1) > 5) then
         local all = Q.GetAllCompletedQuestIDs and Q.GetAllCompletedQuestIDs()
-        if issecretvalue(all) or type(all) ~= "table" or #all == 0 then return end
+        if issecretvalue(all) or type(all) ~= "table" or #all == 0 then return false end
     end
     local now = concat(done, ",") .. ";" .. concat(on, ",") .. ";" .. concat(never, ",") .. ";" .. LIST_VERSION
-    if now == c.quests then return end
-    c.quests = now
-    ns.DungeonsChanged()
+    if now ~= c.quests then
+        c.quests = now
+        ns.DungeonsChanged()
+    end
+    return true
 end
 
 ---------------------------------------------------------------------------
@@ -231,6 +236,7 @@ end
 ---------------------------------------------------------------------------
 local ROW, CELL, LEFT, MIN_WIDTH = 18, 64, 270, 420 -- LEFT: the names' column, on both pages
 local STRIP, HEAD, TOP = -30, -62, -80 -- the line under the title, the names, the rows
+local GAP = 8 -- above a line of names between two blocks
 local MIN_ROWS = 8 -- shown however small the screen
 local panel
 local rows, plan, keys = {}, {}, {}
@@ -439,7 +445,8 @@ function Fill()
     end
     -- Never past the screen, as the Lockouts window: characters that don't fit across go in
     -- another block of rows below, rows that don't fit scroll.
-    local sw, sh = ns.ScreenRoom(panel, MIN_WIDTH, -TOP + MIN_ROWS * ROW + 50)
+    -- The fewest rows may have a gap at every second one (a dungeon with one quest for them).
+    local sw, sh = ns.ScreenRoom(panel, MIN_WIDTH, -TOP + MIN_ROWS * ROW + MIN_ROWS / 2 * GAP + 50)
     local across = #keys
     if sw > 0 then across = max(1, min(across, floor((sw - 8 - LEFT - 32) / CELL))) end
     wipe(plan)
@@ -447,7 +454,7 @@ function Fill()
     for from = 1, #keys, across do
         local to = min(#keys, from + across - 1)
         if from > 1 then
-            y = y - 8
+            y = y - GAP
             plan[#plan + 1] = { from = from, to = to, top = y }
             y = y - ROW
         end
@@ -583,7 +590,7 @@ local function CreatePanel()
     -- Page buttons when it doesn't all fit (a controller has no mouse wheel).
     f.down = ns.PageButton(f, false, function() Scroll(f.pageRows or MIN_ROWS) end)
     f.down:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 6)
-    f.up = ns.PageButton(f, true, function() Scroll(-(f.pageRows or MIN_ROWS)) end)
+    f.up = ns.PageButton(f, true, function() Scroll(-(f.pageUp or MIN_ROWS)) end)
     f.up:SetPoint("RIGHT", f.down, "LEFT", -2, 0)
     f:SetScript("OnHide", function()
         if tipped then Leave(tipped) end
@@ -602,6 +609,7 @@ local function CreatePanel()
         return true
     end
     ns.ScaleWindow(f)
+    ns.FitsScreen(f, Fill)
 end
 
 -- Opens the window beside the overview if it's open (ns.DockToOverview); again closes it.
@@ -609,16 +617,24 @@ function ns.ToggleDungeons()
     if not panel then CreatePanel() end
     if panel:IsShown() then return panel:Hide() end
     opened, offset = nil, 0
+    ns.ScanQuests(ns.char) -- as of now
     Fill()
     ns.PlaceWindow(panel)
     panel:Show()
 end
 
 function ns.StartDungeons()
-    local char, pending = ns.char, false
+    local char, pending, tries = ns.char, false, 0
+    -- While the game has no answer yet it's asked again, five times at most; after that the
+    -- next dungeon quest or the window opening does.
     local function Scan()
         pending = false
-        ns.ScanQuests(char)
+        if ns.ScanQuests(char) then
+            tries = 0
+        elseif tries < 5 and C_Timer and C_Timer.After then
+            tries = tries + 1
+            C_Timer.After(10, Scan)
+        end
     end
     -- One reading for a burst: handing in one quest often brings the next.
     local function Soon(id)

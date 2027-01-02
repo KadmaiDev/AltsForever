@@ -1041,6 +1041,7 @@ local function WorldKnown()
     if ns.GuildWorldKnown then ns.GuildWorldKnown() end
     if ns.UpgradesChanged then ns.UpgradesChanged() end
     if ns.RefreshOverview then ns.RefreshOverview() end
+    if ns.DungeonsChanged then ns.DungeonsChanged() end -- the other faction's quests go
     return c.realm and c.faction and true or false
 end
 

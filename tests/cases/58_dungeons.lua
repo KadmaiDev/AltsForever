@@ -124,6 +124,7 @@ end)
 
 test("dungeons: picked up, handed in and dropped quests are read a moment later, once for a burst", function()
     local ns = duStart()
+    wow.questsDone = {}
     runTimers()
     eq(ns.char.quests, nil, "a level 20 with no quest finished at all: the game hasn't said yet")
     wow.questsDone, wow.timers = set(5), {}
@@ -153,15 +154,52 @@ test("dungeons: what was read is never lost to a game that hasn't its list yet",
     wow.questsDone, wow.noQuests = set(5723), true
     runTimers()
     eq(ns.char.quests, "5723;5724;;1", "kept")
+    -- One handed in before the list is there: still kept, and both counted once it is.
+    wow.fire("QUEST_TURNED_IN", 5722, 100, 0)
+    runTimers()
+    eq(ns.char.quests, "5723;5724;;1", "not replaced by the one just handed in")
+    wow.noQuests = nil
+    wow.questsOn = set(5724)
+    wow.fire("QUEST_REMOVED", 5722, false)
+    runTimers()
+    eq(ns.char.quests, "5723,5722;5724;;1")
+end)
+
+test("dungeons: asked again while the game has no answer, and when the window opens", function()
+    -- By itself: no dungeon quest picked up or handed in.
+    local ns = duStart()
+    wow.questsDone, wow.noQuests = set(5723), true
+    runTimers()
+    eq(ns.char.quests, nil)
+    runTimers()
+    eq(ns.char.quests, nil)
+    wow.noQuests = nil
+    runTimers()
+    eq(ns.char.quests, "5723;;;1")
+    runTimers()
+    wow.timers = {}
+    -- Five times at most.
+    ns = duStart()
+    wow.questsDone, wow.noQuests = set(5723), true
+    for _ = 1, 20 do runTimers() end
+    eq(#wow.timers, 0, "given up")
+    wow.noQuests = nil
+    SlashCmdList.ALTSFOREVER("dungeons")
+    eq(ns.char.quests, "5723;;;1", "read as the window opens")
+    eq(rowNamed("Ragefire").cells[1].text.text, "1/6")
+end)
+
+test("dungeons: a new character under a forgotten one's name starts afresh", function()
+    local ns = duStart({ v = 2, chars = { ["Aldric"] = alt("Aldric", "HUNTER", { faction = "Horde", quests = "5723;5724;;1" }) } })
     -- Other quests finished, none of these: a new character under the same name.
-    wow.questsDone, wow.noQuests = set(5), nil
-    wow.fire("QUEST_ACCEPTED", 5723)
+    wow.questsDone = set(5)
     runTimers()
     eq(ns.char.quests, ";;;1")
 end)
 
 test("dungeons: a beginner with nothing finished is read as such; secrets change nothing", function()
     local ns = duStart(nil, 3)
+    wow.questsDone = {}
     runTimers()
     eq(ns.char.quests, ";;;1")
     wow.questsDone = set(5723)
@@ -381,11 +419,71 @@ test("dungeons window: never bigger than the screen; characters in blocks, rows 
     eq(f.rows[1].highlightLocked, false); eq(GameTooltip:IsShown(), false)
     f.scripts.OnMouseWheel(f, 1)
     eq(f.rows[4].names[1]:IsShown(), true, "between the blocks")
+    -- Page by page, down and up again: every row comes by, though a page with the line of
+    -- names holds fewer.
+    local function shown() return f.footer.text:match("(%d+)%-(%d+) of 57") end
+    f.scripts.OnMouseWheel(f, 100)
+    local a, b = shown()
+    while f.down:IsEnabled() do
+        f.down.scripts.OnClick(f.down)
+        local from, to = shown()
+        assert(tonumber(from) <= b + 1, "down from " .. a .. "-" .. b .. " to " .. from .. "-" .. to)
+        a, b = from, to
+    end
+    eq(tonumber(b), 57)
+    while f.up:IsEnabled() do
+        f.up.scripts.OnClick(f.up)
+        local from, to = shown()
+        assert(tonumber(from) < tonumber(a) and tonumber(to) >= a - 1, "up from " .. a .. "-" .. b .. " to " .. from .. "-" .. to)
+        a, b = from, to
+    end
+    eq(tonumber(a), 1)
     UIParent.height = 720
-    -- 300% on the same screen: drawn smaller, just enough to fit.
+    -- 300% on the same screen, chosen while it's open: drawn smaller, just enough to fit.
     ns.SetWindowScale(3)
-    ns.DungeonsChanged()
     eq(f.scale < 3 and f.width * f.scale <= 1280 and f.height * f.scale <= 720, true, f.width * f.scale .. " x " .. f.height * f.scale)
+    -- A smaller screen, or another UI scale.
+    UIParent.width, UIParent.height = 800, 600
+    wow.fire("DISPLAY_SIZE_CHANGED")
+    eq(f.width * f.scale <= 800 and f.height * f.scale <= 600, true, f.width * f.scale .. " x " .. f.height * f.scale)
+    UIParent.width, UIParent.height = 700, 500
+    wow.fire("UI_SCALE_CHANGED")
+    eq(f.width * f.scale <= 700 and f.height * f.scale <= 500, true, f.width * f.scale .. " x " .. f.height * f.scale)
+    f:Hide()
+    local fills = f.width
+    UIParent.width, UIParent.height = 1280, 720
+    wow.fire("UI_SCALE_CHANGED")
+    eq(f.width, fills, "closed: laid out as it opens")
+end)
+
+test("dungeons window: a dungeon with one quest for them still fits a small screen at 300%", function()
+    local saved = { v = 2, chars = {} }
+    for i = 1, 20 do
+        local key = ("Lock%02d"):format(i)
+        saved.chars[key] = alt(key, "WARLOCK", { faction = "Alliance", level = 30, quests = ";;;1" })
+    end
+    local ns = wow.load(FILES)
+    wow.player.class, wow.player.faction = "WARLOCK", "Alliance"
+    wow.login(saved)
+    UIParent.width, UIParent.height = 1280, 720
+    ns.SetWindowScale(3)
+    SlashCmdList.ALTSFOREVER("dungeons")
+    local f, row = window(), rowNamed("Shadowfang")
+    row.scripts.OnClick(row)
+    eq(#rowsShown() >= 8, true, "the fewest rows")
+    eq(f.width * f.scale <= 1280 and f.height * f.scale <= 720, true, f.width * f.scale .. " x " .. f.height * f.scale)
+end)
+
+test("dungeons window: a faction only known after login takes the other one's quests away", function()
+    local ns = wow.load(FILES)
+    wow.player.class, wow.player.faction, wow.player.race = "HUNTER", "", 2
+    wow.login(nil)
+    SlashCmdList.ALTSFOREVER("dungeons")
+    eq(#rowsShown(), 28, "either side's")
+    wow.player.faction = "Horde"
+    wow.fire("PLAYER_ENTERING_WORLD")
+    eq(ns.char.faction, "Horde")
+    eq(#rowsShown(), 26, "not the Deadmines or the Stockade")
 end)
 
 test("dungeons window: with a controller, no frame is made while it's open, and B goes back first", function()

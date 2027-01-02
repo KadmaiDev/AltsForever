@@ -824,13 +824,14 @@ local function CreatePanel()
     -- Page buttons when it doesn't all fit (a controller has no mouse wheel).
     f.down = ns.PageButton(f, false, function() Scroll(f.pageRows or MIN_ROWS) end)
     f.down:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 6)
-    f.up = ns.PageButton(f, true, function() Scroll(-(f.pageRows or MIN_ROWS)) end)
+    f.up = ns.PageButton(f, true, function() Scroll(-(f.pageUp or MIN_ROWS)) end)
     f.up:SetPoint("RIGHT", f.down, "LEFT", -2, 0)
     ns.EscapeCloses(f)
     ns.SkinWindow(f)
     f:Hide()
     ns.GamepadWindow(f)
     ns.ScaleWindow(f)
+    ns.FitsScreen(f, FillPanel)
 end
 
 -- Opens the window beside the overview if it's open (ns.DockToOverview); again closes it.

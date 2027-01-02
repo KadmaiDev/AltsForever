@@ -1078,8 +1078,8 @@ function M.load(files)
     GetMouseFoci = function() return { M.mouseFocus } end
     -- Quests: M.questsDone / M.questsOn = { [quest ID] = true }; M.questTitles = { [ID] = name }
     -- (an ID without one isn't loaded: M.questAsks lists those asked for). M.noQuests: the
-    -- game hasn't got the finished ones yet.
-    M.questsDone, M.questsOn, M.questTitles, M.questAsks, M.noQuests = {}, {}, {}, {}, nil
+    -- game hasn't got the finished ones yet. Quest 1, no dungeon's, is finished to start with.
+    M.questsDone, M.questsOn, M.questTitles, M.questAsks, M.noQuests = { [1] = true }, {}, {}, {}, nil
     C_QuestLog = {
         IsQuestFlaggedCompleted = function(id) return not M.noQuests and M.questsDone[id] or false end,
         IsOnQuest = function(id) return M.questsOn[id] or false end,

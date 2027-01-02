@@ -86,7 +86,8 @@ end
 -- Which of a list window's rows[1..n] show, from `offset` rows down, in `room` units of
 -- height but at least `least` of them: the offset (never past the last page) and the last row
 -- shown. Measured by where the rows sit (row.top), as the gaps between sections take room too.
--- Sets the window's page buttons and footer (f.up, f.down, f.footer) and f.pageRows.
+-- Sets the window's page buttons and footer (f.up, f.down, f.footer), and how many rows a
+-- page down and a page up go (f.pageRows, f.pageUp).
 function ns.PageRows(f, rows, n, offset, height, least, room)
     local function Fits(from, to) return rows[from].top - (rows[to].top - height) <= room end
     local function LastFrom(from)
@@ -104,6 +105,11 @@ function ns.PageRows(f, rows, n, offset, height, least, room)
     end
     local last = LastFrom(offset + 1)
     f.pageRows = last - offset
+    -- The page before may hold fewer rows than this one (gaps): as many as fit above this one's
+    -- first row, so none is skipped on the way up.
+    local first = offset
+    while first > 1 and (Fits(first - 1, offset) or offset - first + 2 <= least) do first = first - 1 end
+    f.pageUp = offset - math.max(first, 1) + 1
     f.footer:SetText(paging and ("|cff9d9d9d" .. (offset + 1) .. "-" .. last .. " " .. L["of %d (scroll for more)"]:format(n) .. "|r") or "")
     f.up:SetShown(paging)
     f.down:SetShown(paging)
@@ -112,8 +118,28 @@ function ns.PageRows(f, rows, n, offset, height, least, room)
     return offset, last, paging
 end
 
+-- Lays the open ones of those windows out again: another size is another number of columns
+-- and rows that fit.
+local function Refit()
+    for _, f in ipairs(windows) do
+        if f.refit and f:IsShown() then f.refit() end
+    end
+end
+
+-- Such a window, once, when it's created: `fill` lays it out and fills it. Done again while
+-- it's open when our window size, the game's UI scale or the screen changes.
+local fitting
+function ns.FitsScreen(f, fill)
+    f.refit = fill
+    if fitting then return end
+    fitting = true
+    ns.On("UI_SCALE_CHANGED", Refit)
+    ns.On("DISPLAY_SIZE_CHANGED", Refit)
+end
+
 local function ApplyScale()
     for _, f in ipairs(windows) do Rescale(f, ScaleFor(f)) end
+    Refit()
     if ns.BagsWindowChanged then ns.BagsWindowChanged() end -- its default height is a share of the screen
 end
 
